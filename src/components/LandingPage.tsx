@@ -88,7 +88,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <div className="fixed top-0 left-1/2 -translate-x-1/2 w-[680px] h-[280px] bg-gradient-to-b from-emerald-500/10 via-teal-500/5 to-transparent blur-3xl pointer-events-none rounded-full -z-10" />
 
       {/* Clean 3-Zone Header */}
-      <header className="w-full bg-[#090d16]/90 backdrop-blur-xl border-b border-slate-800/80 sticky top-0 z-30">
+      <header className="w-full bg-[#090d16]/96 md:bg-[#090d16]/90 md:backdrop-blur-xl border-b border-slate-800/80 sticky top-0 z-30">
         <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2">
           {/* Brand Zone (wordmark only) */}
           <button
@@ -201,7 +201,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
       {/* Main Hero Area */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-12 flex items-center justify-center relative z-10">
-        <div className="clsend-enter w-full bg-[#0d1320]/95 rounded-2xl sm:rounded-3xl shadow-2xl shadow-black/70 border border-slate-800/90 hover:border-emerald-500/35 p-5 sm:p-9 lg:p-12 backdrop-blur-xl relative overflow-hidden transition-colors duration-300">
+        <div className="clsend-enter w-full bg-[#0d1320]/96 rounded-2xl sm:rounded-3xl shadow-2xl shadow-black/70 border border-slate-800/90 hover:border-emerald-500/35 p-5 sm:p-9 lg:p-12 md:backdrop-blur-xl relative overflow-hidden transition-colors duration-200">
           <div className="absolute -top-28 -left-28 w-72 h-72 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
           <div className="absolute -bottom-28 -right-28 w-72 h-72 bg-teal-500/10 rounded-full blur-3xl pointer-events-none" />
 
@@ -292,7 +292,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       id="mobile-direct-install-cta-btn"
                       type="button"
                       onClick={handleMobileDownloadClick}
-                      className="min-h-[46px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-sm shadow-lg shadow-emerald-500/20 transition-all active:scale-[0.98] cursor-pointer"
+                      className="min-h-[46px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-sm shadow-lg shadow-emerald-500/20 transition-[background-color,transform] duration-150 active:scale-[0.98] cursor-pointer"
                     >
                       <Smartphone className="w-4 h-4 stroke-[2.5] text-slate-950 shrink-0" />
                       <span>{pick('Cài Đặt PWA (1-Chạm)', 'Install PWA (1-Tap)', '一键安装 PWA')}</span>
@@ -302,7 +302,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       id="landing-use-web-btn"
                       type="button"
                       onClick={onEnterApp}
-                      className="min-h-[46px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl border border-emerald-500/70 hover:bg-emerald-500/15 text-emerald-300 hover:text-emerald-200 font-bold text-sm transition-all active:scale-[0.98] cursor-pointer bg-[#101827]"
+                      className="min-h-[46px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl border border-emerald-500/70 hover:bg-emerald-500/15 text-emerald-300 hover:text-emerald-200 font-bold text-sm transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98] cursor-pointer bg-[#101827]"
                     >
                       <Globe className="w-4 h-4 shrink-0" />
                       <span>{isLoggedIn ? pick('Vào ứng dụng', 'Open App', '进入应用') : pick('Dùng ngay bản web', 'Use Web Version', '使用网页版')}</span>
@@ -326,7 +326,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     id="landing-use-web-btn"
                     type="button"
                     onClick={onEnterApp}
-                    className="min-h-[46px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-sm shadow-lg shadow-emerald-500/20 transition-all active:scale-[0.98] cursor-pointer"
+                    className="min-h-[46px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-sm shadow-lg shadow-emerald-500/20 transition-[background-color,transform] duration-150 active:scale-[0.98] cursor-pointer"
                   >
                     <Globe className="w-4 h-4 stroke-[2.2]" />
                     <span>{isLoggedIn ? pick('Vào ứng dụng', 'Open App', '进入应用') : pick('Dùng ngay bản web', 'Launch Web App', '立即使用网页版')}</span>
@@ -336,7 +336,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     id="landing-download-pc-btn"
                     type="button"
                     onClick={() => onOpenDownload('pc')}
-                    className="min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#11192a] hover:bg-[#172136] text-emerald-300 hover:text-white font-bold text-sm border border-emerald-500/30 transition-all active:scale-[0.98] cursor-pointer"
+                    className="min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#11192a] hover:bg-[#172136] text-emerald-300 hover:text-white font-bold text-sm border border-emerald-500/30 transition-[background-color,color,transform] duration-150 active:scale-[0.98] cursor-pointer"
                   >
                     <Monitor className="w-4 h-4 text-emerald-400" />
                     <span>{pick('Cài PWA cho PC', 'Desktop PWA Guide', '电脑端 PWA 安装')}</span>
@@ -346,7 +346,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     id="landing-download-mobile-btn"
                     type="button"
                     onClick={() => onOpenDownload('mobile')}
-                    className="min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-slate-700 hover:border-emerald-500/60 hover:bg-emerald-500/10 text-slate-200 hover:text-emerald-300 font-bold text-sm transition-all active:scale-[0.98] cursor-pointer bg-[#0a101b]"
+                    className="min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-slate-700 hover:border-emerald-500/60 hover:bg-emerald-500/10 text-slate-200 hover:text-emerald-300 font-bold text-sm transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98] cursor-pointer bg-[#0a101b]"
                   >
                     <Smartphone className="w-4 h-4 text-emerald-400" />
                     <span>{pick('Mở trên điện thoại (QR)', 'Open on Phone (QR)', '手机端扫码使用')}</span>

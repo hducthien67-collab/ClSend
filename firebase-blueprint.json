@@ -49,7 +49,9 @@
         "lastSeen": { "type": "string" },
         "currentRoomId": { "type": "string" },
         "equippedBadgeId": { "type": "string" },
-        "isWebAdmin": { "type": "boolean" }
+        "isWebAdmin": { "type": "boolean" },
+        "ipHash": { "type": "string" },
+        "subnetHash": { "type": "string" }
       },
       "required": ["uid", "displayName", "deviceName", "status", "lastSeen"]
     },

@@ -14,7 +14,9 @@ import {
   QrCode,
   ArrowRight,
   ShieldCheck,
-  Layers
+  Layers,
+  Zap,
+  Terminal
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { isPwaStandalone } from '../utils/desktopNotification';
@@ -159,9 +161,9 @@ export const DesktopInstallModal: React.FC<DesktopInstallModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/88 md:backdrop-blur-md animate-in fade-in duration-150">
       <div 
-        className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200"
+        className="clsend-modal-enter w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
@@ -212,7 +214,7 @@ export const DesktopInstallModal: React.FC<DesktopInstallModalProps> = ({
                   setInstallStatusMessage(null);
                   if (basePage) pushPageRoute([basePage, 'install', 'mobile']);
                 }}
-                className={`clsend-nav-item flex items-center justify-center gap-2 py-2 px-3 rounded-xl font-bold transition-all cursor-pointer ${
+                className={`clsend-nav-item flex items-center justify-center gap-2 py-2 px-3 rounded-xl font-bold transition-colors duration-150 cursor-pointer ${
                   activeTab === 'mobile'
                     ? 'bg-emerald-600 text-white shadow-md'
                     : 'text-slate-400 hover:text-slate-200'
@@ -229,7 +231,7 @@ export const DesktopInstallModal: React.FC<DesktopInstallModalProps> = ({
                   setInstallStatusMessage(null);
                   if (basePage) pushPageRoute([basePage, 'install', 'pc']);
                 }}
-                className={`clsend-nav-item flex items-center justify-center gap-2 py-2 px-3 rounded-xl font-bold transition-all cursor-pointer ${
+                className={`clsend-nav-item flex items-center justify-center gap-2 py-2 px-3 rounded-xl font-bold transition-colors duration-150 cursor-pointer ${
                   activeTab === 'pc'
                     ? 'bg-emerald-600 text-white shadow-md'
                     : 'text-slate-400 hover:text-slate-200'
@@ -261,7 +263,7 @@ export const DesktopInstallModal: React.FC<DesktopInstallModalProps> = ({
                   <div className="p-5 rounded-2xl bg-gradient-to-br from-emerald-950/50 via-slate-900 to-slate-950 border border-emerald-500/40 space-y-3.5 shadow-xl">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
                         <h4 className="font-bold text-white text-sm">
                           {pick('Cài Đặt 1-Chạm Về Điện Thoại', '1-Tap Install on Phone', '一键安装到手机')}
                         </h4>
@@ -279,7 +281,7 @@ export const DesktopInstallModal: React.FC<DesktopInstallModalProps> = ({
                       id="mobile-instant-install-btn"
                       type="button"
                       onClick={handleInstallMobilePwa}
-                      className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 active:from-emerald-600 active:to-teal-500 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-xl shadow-emerald-500/25 transition-all cursor-pointer active:scale-[0.98]"
+                      className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 active:from-emerald-600 active:to-teal-500 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-xl shadow-emerald-500/25 transition-[background-color,transform] duration-150 cursor-pointer active:scale-[0.98]"
                     >
                       <Download className="w-5 h-5 text-slate-950" />
                       <span>{pick('Cài Đặt Vào Màn Hình Chính', 'Install to Home Screen', '安装到主屏幕')}</span>
@@ -316,11 +318,22 @@ export const DesktopInstallModal: React.FC<DesktopInstallModalProps> = ({
                         </div>
                         <div className="flex items-start gap-2.5 p-2 rounded-xl bg-slate-900 border border-slate-800">
                           <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold flex items-center justify-center shrink-0 text-[11px]">2</span>
-                          <p>{pick('Chọn "Cài đặt ứng dụng" hoặc "Thêm vào màn hình chính".', 'Select "Install app" or "Add to Home screen".', '选择“安装应用”或“添加到主屏幕”。')}</p>
+                          <p>{pick('Chọn "Cài đặt ứng dụng" hoặc "Thêm vào màn hình chính" để hiện trong menu Chia sẻ (Share Sheet) của mọi app!', 'Select "Install app" or "Add to Home screen" so ClSend appears in Android Share Sheet!', '选择“安装应用”或“添加到主屏幕”，即可在任意应用的分享菜单中直接调用 ClSend！')}</p>
                         </div>
                       </div>
                     </div>
                   )}
+
+                  <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 flex items-start gap-2.5 text-xs text-emerald-200">
+                    <Zap className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <p className="leading-relaxed">
+                      {pick(
+                        'Sau khi cài về máy, khi dùng Album ảnh, Tệp tin hay TikTok/Zalo/Chrome bạn chỉ cần bấm Chia sẻ → ClSend để bắn thẳng qua máy tính mà không cần mở trình duyệt!',
+                        'Once installed, tap Share → ClSend from Photos, Files or any app to send straight to your PC without opening a browser!',
+                        '安装后，在相册、文件管理器或任意应用中点击“分享 → ClSend”即可直接发送！'
+                      )}
+                    </p>
+                  </div>
                 </>
               ) : (
                 <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-b from-slate-900 via-slate-950 to-slate-950 border border-slate-800 flex flex-col items-center text-center space-y-4 shadow-xl">
@@ -404,7 +417,7 @@ export const DesktopInstallModal: React.FC<DesktopInstallModalProps> = ({
                     <button
                       type="button"
                       onClick={handleInstallPWA}
-                      className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 transition-all cursor-pointer hover:scale-105 active:scale-95"
+                      className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 transition-[background-color,transform] duration-150 cursor-pointer hover:scale-[1.02] active:scale-95"
                     >
                       <Download className="w-4 h-4" />
                       <span>{pick('Cài Đặt Lên PC Ngay', 'Install to PC Now', '立即安装到电脑')}</span>
@@ -416,16 +429,61 @@ export const DesktopInstallModal: React.FC<DesktopInstallModalProps> = ({
               {/* Direct Desktop Shortcut Script (.cmd) */}
               <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-4">
                 <div className="space-y-1">
-                  <h5 className="text-xs font-bold text-white">{pick('Tải bộ tạo biểu tượng Desktop (.cmd)', 'Download Desktop Shortcut Creator (.cmd)', '下载桌面快捷方式创建器 (.cmd)')}</h5>
-                  <p className="text-[11px] text-slate-400">{pick('Tự động tạo shortcut ClSend với icon sắc nét ngoài Desktop Windows 10/11', 'Automatically creates a crisp ClSend shortcut on your Windows 10/11 Desktop', '自动在 Windows 10/11 桌面创建高清 ClSend 快捷方式')}</p>
+                  <h5 className="text-xs font-bold text-white">{pick('Tải bộ cài App Windows & Chuột phải SendTo (.cmd)', 'Download Windows Standalone & Right-Click SendTo (.cmd)', '下载 Windows 桌面与右键 SendTo 脚本 (.cmd)')}</h5>
+                  <p className="text-[11px] text-slate-400">
+                    {pick(
+                      'Mở ClSend như phần mềm độc lập (App Mode) không cần mở Chrome + thêm menu Chuột phải vào tệp → Send to → ClSend.',
+                      'Launches ClSend in standalone window mode without Chrome tabs + adds Right-Click → Send to → ClSend.',
+                      '以独立窗口模式运行（无需打开 Chrome 标签页）并支持右键“发送到 → ClSend”。'
+                    )}
+                  </p>
                 </div>
                 <a
                   href="/api/download-desktop"
                   download="ClSend-Desktop-Setup.cmd"
-                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white border border-slate-700 text-xs font-bold transition-all shrink-0 cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white border border-slate-700 text-xs font-bold transition-colors shrink-0 cursor-pointer whitespace-nowrap"
                 >
                   {pick('Tải .cmd', 'Get .cmd', '下载 .cmd')}
                 </a>
+              </div>
+
+              {/* Local LAN Turbo Agent */}
+              <div className="p-4 rounded-2xl bg-cyan-950/25 border border-cyan-500/30 flex items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <h5 className="text-xs font-bold text-cyan-300 flex items-center gap-1.5">
+                    <Zap className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>{pick('ClSend LAN Agent — Truyền nội bộ tối đa băng thông', 'ClSend LAN Agent — Max-Speed Local Relay', 'ClSend 局域网代理 — 极速本地传输')}</span>
+                  </h5>
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    {pick(
+                      'Chạy nhẹ ở cổng 53317 bằng `node ClSend-LAN-Agent.mjs`: tự dò máy chung Wi-Fi, nhận tệp thẳng từ chuột phải Windows và lưu thẳng về Downloads/ClSend.',
+                      'Runs on port 53317 via `node ClSend-LAN-Agent.mjs`: auto-discovers same-Wi-Fi PCs, handles Windows SendTo files & saves to Downloads/ClSend.',
+                      '通过 `node ClSend-LAN-Agent.mjs` 在 53317 端口运行：自动发现同局域网设备并直接保存文件到 Downloads/ClSend。'
+                    )}
+                  </p>
+                </div>
+                <a
+                  href="/api/download-lan-agent"
+                  download="ClSend-LAN-Agent.mjs"
+                  className="px-4 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 hover:text-white border border-cyan-500/40 text-xs font-bold transition-colors shrink-0 cursor-pointer whitespace-nowrap"
+                >
+                  {pick('Tải Agent', 'Get Agent', '下载代理')}
+                </a>
+              </div>
+
+              {/* Native Tauri / Electron info */}
+              <div className="p-3.5 rounded-2xl bg-slate-950/50 border border-slate-800/80 flex items-start gap-2.5 text-[11px] text-slate-400">
+                <Terminal className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-semibold text-slate-200">
+                    {pick('Hỗ trợ Desktop App gốc (Electron / Tauri): ', 'Native Desktop App Support (Electron / Tauri): ', '原生桌面端支持 (Electron / Tauri)：')}
+                  </span>
+                  {pick(
+                    'Chạy ẩn khay hệ thống, phím tắt Ctrl+Shift+G gửi nhanh Clipboard từ mọi phần mềm đang mở.',
+                    'Runs in system tray with global Ctrl+Shift+G shortcut to quick-send Clipboard from any app.',
+                    '支持系统托盘后台运行及 Ctrl+Shift+G 全局快捷键快速发送剪贴板。'
+                  )}
+                </div>
               </div>
 
               {/* Landing preview */}
@@ -436,7 +494,7 @@ export const DesktopInstallModal: React.FC<DesktopInstallModalProps> = ({
                     onClose();
                     window.location.href = '/?page=landing';
                   }}
-                  className="w-full py-2.5 px-4 rounded-xl bg-slate-950 hover:bg-slate-800/80 border border-slate-800 text-slate-300 hover:text-white text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer"
+                  className="w-full py-2.5 px-4 rounded-xl bg-slate-950 hover:bg-slate-800/80 border border-slate-800 text-slate-300 hover:text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <ExternalLink className="w-3.5 h-3.5 text-emerald-400" />
                   <span>{pick('Mở Trang Giới Thiệu (ClSend Web & PWA)', 'Open Overview Page (ClSend Web & PWA)', '打开详细介绍页 (ClSend Web & PWA)')}</span>

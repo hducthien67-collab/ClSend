@@ -37,6 +37,7 @@ import { registerToastListener, showGlobalToast } from './utils/toast';
 import { SilkFabricBackground } from './components/SilkFabricBackground';
 import { sendDesktopMessageNotification, sendDesktopFileNotification, isDesktopOrStandaloneApp } from './utils/desktopNotification';
 import { cleanAllPwaCachesAndBloat } from './utils/pwaStorageCleaner';
+import { pullStagedFilesFromLanAgent } from './utils/lanAgentClient';
 import { MobileLayout } from './components/mobile/MobileLayout';
 import { PerfDebugWidget } from './components/PerfDebugWidget';
 import { db, auth } from './firebase/config';
@@ -453,6 +454,90 @@ function MainApp() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
+
+  // Electron desktop companion global shortcut quick-send bridge
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const api = (window as any).electronAPI;
+    if (!api?.onQuickSend) return;
+    const unsub = api.onQuickSend((payload: any) => {
+      setIsLandingTab(false);
+      setActiveTab('send');
+      replacePageRoute(['send']);
+      setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('clsend:electron-quick-send', { detail: payload }));
+      }, 140);
+    });
+    return () => {
+      if (typeof unsub === 'function') unsub();
+    };
+  }, []);
+
+  // PWA Web Share Target (?share_target=1) & LAN Agent Context Menu Staging (?agent_staged=1)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !currentUser) return;
+    const params = new URLSearchParams(window.location.search);
+    const hasShareTarget = params.get('share_target') === '1';
+    const hasAgentStaged = params.get('agent_staged') === '1';
+    if (!hasShareTarget && !hasAgentStaged) return;
+
+    let cancelled = false;
+    (async () => {
+      const files: File[] = [];
+      let sharedText = [params.get('title'), params.get('text'), params.get('url')]
+        .filter(Boolean)
+        .join('\n')
+        .trim();
+
+      if (hasShareTarget && 'caches' in window) {
+        try {
+          const cache = await caches.open('clsend-share-target');
+          const metaRes = await cache.match('/share-target-payload');
+          if (metaRes) {
+            const meta = await metaRes.json();
+            const combined = [meta?.title, meta?.text, meta?.url].filter(Boolean).join('\n').trim();
+            if (combined && !sharedText) sharedText = combined;
+            const fileEntries = Array.isArray(meta?.fileEntries) ? meta.fileEntries : [];
+            for (const entry of fileEntries) {
+              try {
+                const fileRes = await cache.match(entry.key);
+                if (fileRes) {
+                  const blob = await fileRes.blob();
+                  files.push(new File([blob], entry.name || 'shared_file', { type: entry.type || blob.type || 'application/octet-stream' }));
+                }
+              } catch {}
+            }
+          }
+          await caches.delete('clsend-share-target');
+        } catch {}
+      }
+
+      if (hasAgentStaged) {
+        try {
+          const agentFiles = await pullStagedFilesFromLanAgent();
+          files.push(...agentFiles);
+        } catch {}
+      }
+
+      if (cancelled) return;
+      setIsLandingTab(false);
+      setActiveTab('send');
+      replacePageRoute(['send']);
+      if (files.length > 0 || sharedText) {
+        setTimeout(() => {
+          window.dispatchEvent(
+            new CustomEvent('clsend:share-target-received', {
+              detail: { files, text: sharedText },
+            })
+          );
+        }, 160);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser?.uid]);
 
   useEffect(() => {
     const unregister = registerErrorChatListener((info) => {
@@ -1617,7 +1702,7 @@ function MainApp() {
     }
   }, [activeTab]);
 
-  // Real-time WebRTC P2P Signaling & Zero-Cloud Direct File Reception
+  // Real-time WebRTC P2P Signaling & Zero-Cloud Direct File + Text Reception
   useEffect(() => {
     if (!currentUser?.uid) {
       clsendWebRtcClient.disconnect();
@@ -1634,17 +1719,24 @@ function MainApp() {
         if (settings?.soundEnabled) {
           playReceiveSound();
         }
+        const routePrefix = item.connectionType === 'lan' ? '⚡ LAN P2P' : '⚡ P2P';
         showGlobalToast(
           pick(
-            '⚡ Đã nhận trực tiếp P2P "{name}" từ {sender}!',
-            '⚡ Received P2P direct "{name}" from {sender}!',
-            '⚡ 已通过 P2P 直传接收来自 {sender} 的 “{name}”！'
+            `${routePrefix} Đã nhận trực tiếp "{name}" từ {sender}!`,
+            `${routePrefix} Received direct "{name}" from {sender}!`,
+            `${routePrefix} 已直传接收来自 {sender} 的 “{name}”！`
           )
             .replace('{name}', item.fileName)
             .replace('{sender}', item.senderName),
           'success',
           { category: 'transfer' }
         );
+        sendDesktopFileNotification({
+          fileName: item.fileName,
+          fileSize: formatFileSize(item.fileSize || 0),
+          senderName: item.senderName,
+          onClick: () => handleTabChange('receive'),
+        });
       }
       if (settings?.autoAccept && item.blobUrl) {
         try {
@@ -1659,10 +1751,31 @@ function MainApp() {
       }
     });
 
+    const unsubscribeP2PText = clsendWebRtcClient.onTextReceived((item) => {
+      const allowTransferNotify = settings?.notifyFileTransfer !== false;
+      if (!allowTransferNotify) return;
+      if (settings?.soundEnabled) {
+        playReceiveSound();
+      }
+      const routePrefix = item.connectionType === 'lan' ? '⚡ LAN P2P' : '⚡ P2P';
+      showGlobalToast(
+        `${routePrefix} ${item.senderName}: ${item.textContent.slice(0, 72)}${item.textContent.length > 72 ? '...' : ''}`,
+        'success',
+        { category: 'transfer' }
+      );
+      sendDesktopMessageNotification({
+        senderName: `${item.senderName} (${item.connectionType === 'lan' ? 'LAN P2P' : 'P2P'})`,
+        text: item.textContent,
+        category: 'transfer',
+        onClick: () => handleTabChange('receive'),
+      });
+    });
+
     return () => {
       unsubscribeP2P();
+      unsubscribeP2PText();
     };
-  }, [currentUser?.uid, userProfile?.displayName, settings?.deviceName, settings?.soundEnabled, settings?.autoAccept]);
+  }, [currentUser?.uid, userProfile?.displayName, settings?.deviceName, settings?.soundEnabled, settings?.autoAccept, settings?.notifyFileTransfer]);
 
   const returnBackLabels = React.useMemo(() => {
     if (!currentReturnOrigin) return null;
@@ -1743,7 +1856,7 @@ function MainApp() {
           <button
             type="button"
             onClick={popReturnOrigin}
-            className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold transition-all shadow-md active:scale-95"
+            className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold transition-[background-color,transform] duration-150 shadow-md active:scale-95"
           >
             {returnBackLabels?.full || pick('Quay lại ứng dụng CloudSend', 'Back to ClSend App', '返回 ClSend 应用')}
           </button>

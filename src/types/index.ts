@@ -96,6 +96,8 @@ export interface PresenceDevice {
   isWebAdmin?: boolean;
   isVerified?: boolean;
   isGuest?: boolean;
+  ipHash?: string;
+  subnetHash?: string;
 }
 
 export interface RoomMember {
@@ -216,6 +218,7 @@ export interface DirectTransfer {
   isTeraBox?: boolean;
   isUrlLink?: boolean;
   transferMode?: 'p2p_webrtc' | 'cloud_relay';
+  connectionType?: 'lan' | 'direct' | 'relay' | 'unknown';
   expiresAt?: string;
 }
 

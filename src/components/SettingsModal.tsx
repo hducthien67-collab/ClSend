@@ -13,8 +13,7 @@ import {
   Code2,
   Trophy,
   Bug,
-  Scale,
-  Maximize2
+  Scale
 } from 'lucide-react';
 import { LoginSession } from './types';
 import { getDeviceTypeInfo, generateDefaultDeviceName } from '../utils/device';
@@ -1066,7 +1065,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               type="button"
               onClick={handleSave}
               disabled={isSaving}
-              className="w-full py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-98 disabled:opacity-50"
+              className="w-full py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-md transition-[background-color,transform] duration-150 flex items-center justify-center gap-1.5 cursor-pointer active:scale-98 disabled:opacity-50"
             >
               {isSaving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4 stroke-[3]" />}
               <span>{t('settings.save_changes_btn')}</span>
@@ -1260,17 +1259,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* TAB 4: 100 THÀNH TỰU CLSEND */}
           {activeTab === 'achievements' && (
             <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
-              {onOpenAchievementsPage && (
-                <button
-                  type="button"
-                  onClick={onOpenAchievementsPage}
-                  className="absolute top-3 right-28 z-20 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-emerald-300 transition-colors cursor-pointer"
-                >
-                  <Maximize2 className="w-3 h-3" />
-                  <span>{pick('Toàn màn hình', 'Full view', '全屏查看')}</span>
-                </button>
-              )}
-              <AchievementsShowcase />
+              <AchievementsShowcase onOpenFullView={onOpenAchievementsPage} />
             </div>
           )}
 

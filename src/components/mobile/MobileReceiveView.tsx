@@ -11,7 +11,7 @@ import {
   deleteDoc,
 } from 'firebase/firestore';
 import { DirectTransfer } from '../../types';
-import { P2PReceivedFile, clsendWebRtcClient } from '../../utils/webrtcP2P';
+import { P2PReceivedFile, P2PReceivedText, clsendWebRtcClient } from '../../utils/webrtcP2P';
 import {
   Download,
   Copy,
@@ -27,6 +27,7 @@ import {
   Check,
   FileText,
   Link as LinkIcon,
+  Zap,
 } from 'lucide-react';
 import { downloadFileSafely } from '../../utils/fileDownload';
 import { formatFileSize } from '../../utils/device';
@@ -145,16 +146,33 @@ export const MobileReceiveView: React.FC = () => {
       fileType: detail.fileType,
       fileUrl: detail.blobUrl,
       transferMode: 'p2p_webrtc',
+      connectionType: detail.connectionType,
       status: 'completed',
       createdAt: detail.receivedAt,
     });
 
-    const recent = clsendWebRtcClient.getRecentReceivedFiles().filter((d) => Boolean(d.blobUrl));
+    const mapP2PTextToTransfer = (detail: P2PReceivedText): DirectTransfer => ({
+      id: detail.id,
+      senderId: detail.senderUid,
+      senderName: detail.senderName,
+      senderDevice: detail.senderDevice,
+      receiverId: currentUser.uid,
+      receiverName: settings.deviceName,
+      textContent: detail.textContent,
+      transferMode: 'p2p_webrtc',
+      connectionType: detail.connectionType,
+      status: 'completed',
+      createdAt: detail.receivedAt,
+    });
+
+    const recentFiles = clsendWebRtcClient.getRecentReceivedFiles().filter((d) => Boolean(d.blobUrl)).map(mapP2PToTransfer);
+    const recentTexts = clsendWebRtcClient.getRecentReceivedTexts().filter((d) => Boolean(d.textContent)).map(mapP2PTextToTransfer);
+    const recent = [...recentFiles, ...recentTexts];
     if (recent.length > 0) {
       setP2pTransfers((prev) => {
         const existingIds = new Set(prev.map((x) => x.id));
-        const added = recent.filter((d) => !existingIds.has(d.id)).map(mapP2PToTransfer);
-        return added.length > 0 ? [...added, ...prev].slice(0, 30) : prev;
+        const added = recent.filter((d) => !existingIds.has(d.id));
+        return added.length > 0 ? [...added, ...prev].slice(0, 40) : prev;
       });
     }
 
@@ -162,10 +180,22 @@ export const MobileReceiveView: React.FC = () => {
       const detail = (ev as CustomEvent<P2PReceivedFile>).detail;
       if (!detail || !detail.blobUrl) return;
       const item = mapP2PToTransfer(detail);
-      setP2pTransfers((prev) => [item, ...prev.filter((x) => x.id !== item.id)].slice(0, 30));
+      setP2pTransfers((prev) => [item, ...prev.filter((x) => x.id !== item.id)].slice(0, 40));
     };
+
+    const onP2PTextReceived = (ev: Event) => {
+      const detail = (ev as CustomEvent<P2PReceivedText>).detail;
+      if (!detail || !detail.textContent) return;
+      const item = mapP2PTextToTransfer(detail);
+      setP2pTransfers((prev) => [item, ...prev.filter((x) => x.id !== item.id)].slice(0, 40));
+    };
+
     window.addEventListener('clsend:p2p-received', onP2PReceived as EventListener);
-    return () => window.removeEventListener('clsend:p2p-received', onP2PReceived as EventListener);
+    window.addEventListener('clsend:p2p-text-received', onP2PTextReceived as EventListener);
+    return () => {
+      window.removeEventListener('clsend:p2p-received', onP2PReceived as EventListener);
+      window.removeEventListener('clsend:p2p-text-received', onP2PTextReceived as EventListener);
+    };
   }, [currentUser?.uid, settings.deviceName]);
 
   const handleDownload = (transfer: DirectTransfer) => {
@@ -426,11 +456,16 @@ export const MobileReceiveView: React.FC = () => {
                   <>
                     {/* Simplified Mobile Text Card */}
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0 text-xs text-slate-400">
+                      <div className="flex items-center gap-1.5 min-w-0 text-xs text-slate-400">
                         <span className="w-6 h-6 rounded-lg bg-teal-500/15 text-teal-400 flex items-center justify-center shrink-0">
                           {firstUrl ? <LinkIcon className="w-3.5 h-3.5" /> : <FileText className="w-3.5 h-3.5" />}
                         </span>
                         <span className="font-semibold text-white truncate">{senderLabel}</span>
+                        {item.transferMode === 'p2p_webrtc' && (
+                          <span className="text-emerald-400 inline-flex items-center gap-0.5 font-semibold shrink-0">
+                            <Zap className="w-3 h-3" /> {item.connectionType === 'lan' ? 'LAN' : 'P2P'}
+                          </span>
+                        )}
                         {isGuestSender && <span className="text-amber-400 shrink-0">· {pick('Khách', 'Guest')}</span>}
                         <span className="tabular-nums shrink-0">· {timeStr}</span>
                       </div>
@@ -521,9 +556,16 @@ export const MobileReceiveView: React.FC = () => {
                         <h4 className="text-xs sm:text-sm font-semibold text-white truncate" title={item.fileName}>
                           {item.fileName || pick('Tệp nhận được', 'Received file', '收到的文件')}
                         </h4>
-                        <p className="text-[11px] text-slate-400 truncate mt-0.5 tabular-nums">
-                          {item.fileSize ? `${formatFileSize(item.fileSize)} · ` : ''}
-                          {senderLabel} · {timeStr}
+                        <p className="text-[11px] text-slate-400 truncate mt-0.5 tabular-nums flex items-center gap-1">
+                          <span>
+                            {item.fileSize ? `${formatFileSize(item.fileSize)} · ` : ''}
+                            {senderLabel} · {timeStr}
+                          </span>
+                          {item.transferMode === 'p2p_webrtc' && (
+                            <span className="text-emerald-400 font-semibold inline-flex items-center gap-0.5 shrink-0">
+                              · <Zap className="w-3 h-3" /> {item.connectionType === 'lan' ? 'LAN' : 'P2P'}
+                            </span>
+                          )}
                         </p>
                       </div>
 

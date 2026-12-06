@@ -374,87 +374,83 @@ export const DeveloperModePanel: React.FC<DeveloperModePanelProps> = ({
           )}
         </div>
 
-        <div className="pt-2.5 border-t border-slate-800/80 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label
-              htmlFor="dev-audio-overclock-input"
-              className="text-[11px] font-semibold text-slate-300"
-            >
-              {pick(
-                `Giới hạn tối đa (${AUDIO_OVERCLOCK_MIN}% – ${AUDIO_OVERCLOCK_MAX}%):`,
-                `Overclock ceiling (${AUDIO_OVERCLOCK_MIN}% – ${AUDIO_OVERCLOCK_MAX}%):`,
-                `超频上限（${AUDIO_OVERCLOCK_MIN}% – ${AUDIO_OVERCLOCK_MAX}%）：`
-              )}
-            </label>
+        {settings.audioOverclockEnabled && (
+          <div className="pt-2.5 border-t border-slate-800/80 space-y-2.5 animate-in fade-in duration-150">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label
+                htmlFor="dev-audio-overclock-input"
+                className="text-[11px] font-semibold text-slate-300"
+              >
+                {pick(
+                  `Giới hạn tối đa (${AUDIO_OVERCLOCK_MIN}% – ${AUDIO_OVERCLOCK_MAX}%):`,
+                  `Overclock ceiling (${AUDIO_OVERCLOCK_MIN}% – ${AUDIO_OVERCLOCK_MAX}%):`,
+                  `超频上限（${AUDIO_OVERCLOCK_MIN}% – ${AUDIO_OVERCLOCK_MAX}%）：`
+                )}
+              </label>
 
-            <div className="flex items-center gap-1.5">
-              <div className="relative flex items-center">
-                <input
-                  id="dev-audio-overclock-input"
-                  type="number"
-                  min={AUDIO_OVERCLOCK_MIN}
-                  max={AUDIO_OVERCLOCK_MAX}
-                  step={5}
-                  inputMode="numeric"
-                  value={overclockInput}
-                  onChange={(e) => setOverclockInput(e.target.value)}
-                  onBlur={() => commitOverclockLimit(overclockInput, true)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      commitOverclockLimit(overclockInput, false);
-                    }
-                  }}
-                  className="w-24 pl-2.5 pr-6 py-1.5 rounded-lg bg-slate-900 border border-slate-700 focus:border-rose-400 focus:outline-none text-xs font-mono font-bold text-white tabular-nums"
-                />
-                <span className="absolute right-2 text-[11px] font-mono text-slate-400 pointer-events-none">
-                  %
-                </span>
+              <div className="flex items-center gap-1.5">
+                <div className="relative flex items-center">
+                  <input
+                    id="dev-audio-overclock-input"
+                    type="number"
+                    min={AUDIO_OVERCLOCK_MIN}
+                    max={AUDIO_OVERCLOCK_MAX}
+                    step={5}
+                    inputMode="numeric"
+                    value={overclockInput}
+                    onChange={(e) => setOverclockInput(e.target.value)}
+                    onBlur={() => commitOverclockLimit(overclockInput, true)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        commitOverclockLimit(overclockInput, false);
+                      }
+                    }}
+                    className="w-24 pl-2.5 pr-6 py-1.5 rounded-lg bg-slate-900 border border-slate-700 focus:border-rose-400 focus:outline-none text-xs font-mono font-bold text-white tabular-nums"
+                  />
+                  <span className="absolute right-2 text-[11px] font-mono text-slate-400 pointer-events-none">
+                    %
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => commitOverclockLimit(overclockInput, false)}
+                  className="px-2.5 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/35 text-rose-200 text-xs font-bold cursor-pointer"
+                >
+                  {pick('Áp dụng', 'Apply', '应用')}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {[500, 750, 1000].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => commitOverclockLimit(preset, false)}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-mono font-bold border transition-colors cursor-pointer ${
+                      settings.audioOverclockMax === preset
+                        ? 'bg-rose-500/25 border-rose-400/50 text-rose-200'
+                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+                    }`}
+                  >
+                    {preset}%
+                  </button>
+                ))}
               </div>
 
-              <button
-                type="button"
-                onClick={() => commitOverclockLimit(overclockInput, false)}
-                className="px-2.5 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/35 text-rose-200 text-xs font-bold cursor-pointer"
-              >
-                {pick('Áp dụng', 'Apply', '应用')}
-              </button>
+              <span className="text-[10px] text-slate-400">
+                {pick(
+                  `Đang đồng bộ sang Thông báo & Âm thanh (kéo tới ${settings.audioOverclockMax}%)`,
+                  `Synced to Notifications & Sound (draggable up to ${settings.audioOverclockMax}%)`,
+                  `已同步至“通知与声音”（最高可拖动至 ${settings.audioOverclockMax}%）`
+                )}
+              </span>
             </div>
           </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {[500, 750, 1000].map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => commitOverclockLimit(preset, false)}
-                  className={`px-2 py-1 rounded-lg text-[10px] font-mono font-bold border transition-colors cursor-pointer ${
-                    settings.audioOverclockMax === preset
-                      ? 'bg-rose-500/25 border-rose-400/50 text-rose-200'
-                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
-                  }`}
-                >
-                  {preset}%
-                </button>
-              ))}
-            </div>
-
-            <span className="text-[10px] text-slate-400">
-              {settings.audioOverclockEnabled
-                ? pick(
-                    `Đang đồng bộ sang Thông báo & Âm thanh (kéo tới ${settings.audioOverclockMax}%)`,
-                    `Synced to Notifications & Sound (draggable up to ${settings.audioOverclockMax}%)`,
-                    `已同步至“通知与声音”（最高可拖动至 ${settings.audioOverclockMax}%）`
-                  )
-                : pick(
-                    'Bật công tắc phía trên để áp dụng sang Thông báo & Âm thanh',
-                    'Turn on the switch above to extend sliders in Notifications & Sound',
-                    '打开上方开关即可同步扩展“通知与声音”中的滑块'
-                  )}
-            </span>
-          </div>
-        </div>
+        )}
       </div>
 
       {/* 2. Local Performance & Visual Inspection Toggles */}

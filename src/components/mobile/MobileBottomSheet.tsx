@@ -39,11 +39,11 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col justify-end bg-slate-950/80 backdrop-blur-[2px] animate-in fade-in duration-150 touch-none overscroll-none"
+      className="fixed inset-0 z-50 flex flex-col justify-end bg-slate-950/85 md:backdrop-blur-[2px] animate-in fade-in duration-150 touch-none overscroll-none"
       onClick={onClose}
     >
       <div
-        className={`w-full bg-[#131926] border-t border-slate-700/80 rounded-t-[28px] shadow-2xl flex flex-col ${maxHeight} animate-in slide-in-from-bottom duration-200 overscroll-contain`}
+        className={`w-full bg-[#131926] border-t border-slate-700/80 rounded-t-[28px] shadow-2xl flex flex-col ${maxHeight} animate-sheet-up overscroll-contain`}
         onClick={(e) => e.stopPropagation()}
         style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom, 16px))' }}
       >

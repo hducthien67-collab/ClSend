@@ -1,5 +1,6 @@
 import http from 'http';
 import { WebSocketServer, WebSocket } from 'ws';
+import { getNetworkFingerprintFromRequest } from './networkFingerprint.ts';
 
 interface PeerSocketInfo {
   ws: WebSocket;
@@ -7,6 +8,9 @@ interface PeerSocketInfo {
   deviceId: string;
   displayName: string;
   deviceName: string;
+  ipHash: string;
+  subnetHash: string;
+  isPrivateLan: boolean;
   lastSeenMs: number;
 }
 
@@ -43,17 +47,19 @@ export function attachWebRtcSignalingHub(server: http.Server) {
       if (url.pathname !== '/ws/signaling') {
         return; // Let other handlers (if any) ignore or handle
       }
+      const netFp = getNetworkFingerprintFromRequest(request);
       wss.handleUpgrade(request, socket, head, (ws) => {
-        wss.emit('connection', ws);
+        wss.emit('connection', ws, netFp);
       });
     } catch {
       socket.destroy();
     }
   });
 
-  wss.on('connection', (ws: WebSocket) => {
+  wss.on('connection', (ws: WebSocket, netFp?: { ipHash: string; subnetHash: string; isPrivateLan: boolean }) => {
     let boundDeviceId = '';
     let boundUid = '';
+    const clientNet = netFp || { ipHash: '', subnetHash: '', isPrivateLan: false };
 
     ws.on('message', (raw) => {
       let msg: any;
@@ -78,10 +84,18 @@ export function attachWebRtcSignalingHub(server: http.Server) {
           deviceId,
           displayName: String(msg.displayName || '').slice(0, 100),
           deviceName: String(msg.deviceName || '').slice(0, 100),
+          ipHash: clientNet.ipHash,
+          subnetHash: clientNet.subnetHash,
+          isPrivateLan: clientNet.isPrivateLan,
           lastSeenMs: Date.now(),
         });
 
-        sendSafe(ws, { type: 'peer:registered', uid, deviceId });
+        sendSafe(ws, {
+          type: 'peer:registered',
+          uid,
+          deviceId,
+          network: clientNet,
+        });
         return;
       }
 
@@ -97,11 +111,20 @@ export function attachWebRtcSignalingHub(server: http.Server) {
         const targetUid = typeof msg.targetUid === 'string' ? msg.targetUid.trim() : '';
         const targetDeviceId = typeof msg.targetDeviceId === 'string' ? msg.targetDeviceId.trim() : '';
         const targets = findTargetSockets(targetUid, targetDeviceId);
+        const sameIp = Boolean(
+          clientNet.ipHash && targets.some((t) => t.ipHash && t.ipHash === clientNet.ipHash)
+        );
+        const sameSubnet = Boolean(
+          clientNet.subnetHash && targets.some((t) => t.subnetHash && t.subnetHash === clientNet.subnetHash)
+        );
         sendSafe(ws, {
           type: 'peer:check_result',
           requestId: msg.requestId,
           online: targets.length > 0,
           targetDeviceIds: targets.map((t) => t.deviceId),
+          sameIp,
+          sameSubnet,
+          sameNetwork: sameIp || sameSubnet,
         });
         return;
       }

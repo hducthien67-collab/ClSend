@@ -14,7 +14,7 @@ import {
   writeBatch
 } from 'firebase/firestore';
 import { DirectTransfer, DeviceType } from './types';
-import { P2PReceivedFile, clsendWebRtcClient } from '../utils/webrtcP2P';
+import { P2PReceivedFile, P2PReceivedText, clsendWebRtcClient } from '../utils/webrtcP2P';
 import { getPageSegments, getPrimaryPage, pushPageRoute } from '../utils/urlRoute';
 import { 
   Download, 
@@ -56,7 +56,8 @@ import {
   Play,
   Ban,
   ShieldCheck,
-  ShieldAlert
+  ShieldAlert,
+  Zap
 } from 'lucide-react';
 import { formatFileSize } from '../utils/device';
 import { playReceiveSound, playDeleteSound } from '../utils/sound';
@@ -228,7 +229,7 @@ const ReceiveViewComponent: React.FC = () => {
     return () => unsubscribe();
   }, [currentUser, settings.autoAccept, settings.soundEnabled, blockedSet, guardMode]);
 
-  // Listen to live WebRTC P2P received files so user can download/preview immediately without Cloud download
+  // Listen to live WebRTC P2P received files & instant text so user gets them without touching the server
   useEffect(() => {
     if (typeof window === 'undefined' || !currentUser) return;
     const mapP2PToTransfer = (detail: P2PReceivedFile): DirectTransfer => ({
@@ -243,16 +244,33 @@ const ReceiveViewComponent: React.FC = () => {
       fileType: detail.fileType,
       fileUrl: detail.blobUrl,
       transferMode: 'p2p_webrtc',
+      connectionType: detail.connectionType,
       status: 'completed',
       createdAt: detail.receivedAt,
     });
 
-    const recent = clsendWebRtcClient.getRecentReceivedFiles().filter((d) => Boolean(d.blobUrl));
+    const mapP2PTextToTransfer = (detail: P2PReceivedText): DirectTransfer => ({
+      id: detail.id,
+      senderId: detail.senderUid,
+      senderName: detail.senderName,
+      senderDevice: detail.senderDevice,
+      receiverId: currentUser.uid,
+      receiverName: settings.deviceName,
+      textContent: detail.textContent,
+      transferMode: 'p2p_webrtc',
+      connectionType: detail.connectionType,
+      status: 'completed',
+      createdAt: detail.receivedAt,
+    });
+
+    const recentFiles = clsendWebRtcClient.getRecentReceivedFiles().filter((d) => Boolean(d.blobUrl)).map(mapP2PToTransfer);
+    const recentTexts = clsendWebRtcClient.getRecentReceivedTexts().filter((d) => Boolean(d.textContent)).map(mapP2PTextToTransfer);
+    const recent = [...recentFiles, ...recentTexts];
     if (recent.length > 0) {
       setP2pTransfers((prev) => {
         const existingIds = new Set(prev.map((x) => x.id));
-        const added = recent.filter((d) => !existingIds.has(d.id)).map(mapP2PToTransfer);
-        return added.length > 0 ? [...added, ...prev].slice(0, 30) : prev;
+        const added = recent.filter((d) => !existingIds.has(d.id));
+        return added.length > 0 ? [...added, ...prev].slice(0, 40) : prev;
       });
     }
 
@@ -260,10 +278,22 @@ const ReceiveViewComponent: React.FC = () => {
       const detail = (ev as CustomEvent<P2PReceivedFile>).detail;
       if (!detail || !detail.blobUrl) return;
       const item = mapP2PToTransfer(detail);
-      setP2pTransfers((prev) => [item, ...prev.filter((x) => x.id !== item.id)].slice(0, 30));
+      setP2pTransfers((prev) => [item, ...prev.filter((x) => x.id !== item.id)].slice(0, 40));
     };
+
+    const onP2PTextReceived = (ev: Event) => {
+      const detail = (ev as CustomEvent<P2PReceivedText>).detail;
+      if (!detail || !detail.textContent) return;
+      const item = mapP2PTextToTransfer(detail);
+      setP2pTransfers((prev) => [item, ...prev.filter((x) => x.id !== item.id)].slice(0, 40));
+    };
+
     window.addEventListener('clsend:p2p-received', onP2PReceived as EventListener);
-    return () => window.removeEventListener('clsend:p2p-received', onP2PReceived as EventListener);
+    window.addEventListener('clsend:p2p-text-received', onP2PTextReceived as EventListener);
+    return () => {
+      window.removeEventListener('clsend:p2p-received', onP2PReceived as EventListener);
+      window.removeEventListener('clsend:p2p-text-received', onP2PTextReceived as EventListener);
+    };
   }, [currentUser?.uid, settings.deviceName]);
 
   // Handle Accept
@@ -325,17 +355,21 @@ const ReceiveViewComponent: React.FC = () => {
 
   // Handle Clear All
   const handleClearAllTransfers = async () => {
-    if (!currentUser || transfers.length === 0) return;
+    if (!currentUser || allTransfers.length === 0) return;
     playDeleteSound();
     setIsClearingAll(true);
+    const cloudToDelete = [...transfers];
+    setP2pTransfers([]);
     setTransfers([]);
     try {
-      const batch = writeBatch(db);
-      transfers.forEach((item) => {
-        const docRef = doc(db, 'transfers', item.id);
-        batch.delete(docRef);
-      });
-      await batch.commit();
+      if (cloudToDelete.length > 0) {
+        const batch = writeBatch(db);
+        cloudToDelete.forEach((item) => {
+          const docRef = doc(db, 'transfers', item.id);
+          batch.delete(docRef);
+        });
+        await batch.commit();
+      }
       setShowClearConfirm(false);
       showToast(pick('Đã xóa sạch toàn bộ lịch sử nhận tệp!', 'Cleared all received history!', '已清空全部接收记录！'), 'success');
     } catch (err: any) {
@@ -1099,6 +1133,11 @@ const ReceiveViewComponent: React.FC = () => {
                             {isGuestSender && <span className="text-amber-400 font-medium">· {pick('Khách', 'Guest', '访客')}</span>}
                             <span>·</span>
                             <span className="tabular-nums">{timeStr}</span>
+                            {item.transferMode === 'p2p_webrtc' && (
+                              <span className="text-emerald-400 inline-flex items-center gap-1 font-semibold">
+                                · <Zap className="w-3 h-3" /> {item.connectionType === 'lan' ? pick('Trực tiếp LAN', 'LAN Direct', '局域网直传') : pick('Trực tiếp P2P', 'P2P Direct', 'P2P 直传')}
+                              </span>
+                            )}
                             {isSavedInCloud && (
                               <span className="text-sky-400 inline-flex items-center gap-1 font-medium">
                                 · <Cloud className="w-3 h-3" /> {pick('Đã lưu Cloud', 'Cloud', '已存云盘')}
@@ -1150,6 +1189,11 @@ const ReceiveViewComponent: React.FC = () => {
                             <span className="truncate max-w-[180px]">{senderLabel}</span>
                             <span>·</span>
                             <span className="tabular-nums">{timeStr}</span>
+                            {item.transferMode === 'p2p_webrtc' && (
+                              <span className="text-emerald-400 inline-flex items-center gap-1 font-semibold">
+                                · <Zap className="w-3 h-3" /> {item.connectionType === 'lan' ? pick('Trực tiếp LAN', 'LAN Direct', '局域网直传') : pick('Trực tiếp P2P', 'P2P Direct', 'P2P 直传')}
+                              </span>
+                            )}
                             {isGuestSender && <span className="text-amber-400">· {pick('Khách', 'Guest', '访客')}</span>}
                             {isTeraBox && <span className="text-sky-400 font-medium">· TeraBox</span>}
                             {isSavedInCloud && (

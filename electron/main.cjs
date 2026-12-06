@@ -9,10 +9,49 @@
  * - Single instance lock
  */
 
-const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, shell, session } = require('electron');
+const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, shell, session, globalShortcut, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
+
+function getClSendDownloadsDir() {
+  const dir = path.join(app.getPath('downloads'), 'ClSend');
+  try {
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+  } catch {}
+  return dir;
+}
+
+function triggerQuickSendFromClipboard() {
+  try {
+    let text = '';
+    try {
+      text = clipboard.readText() || '';
+    } catch {}
+    let hasImage = false;
+    let imageDataUrl = '';
+    try {
+      const img = clipboard.readImage();
+      if (img && !img.isEmpty()) {
+        hasImage = true;
+        imageDataUrl = img.toDataURL();
+      }
+    } catch {}
+
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+      mainWindow.webContents.send('desktop-quick-send', {
+        text,
+        hasImage,
+        imageDataUrl,
+      });
+    }
+  } catch {}
+}
 
 // Chrome User-Agent without Electron tokens to ensure Google OAuth works directly inside the desktop app
 const CHROME_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
@@ -363,6 +402,16 @@ function createTray() {
         },
       },
       {
+        label: 'Gửi nhanh từ Clipboard (Ctrl+Shift+G)',
+        click: () => triggerQuickSendFromClipboard(),
+      },
+      {
+        label: 'Mở thư mục nhận tệp (ClSend)',
+        click: () => {
+          shell.openPath(getClSendDownloadsDir());
+        },
+      },
+      {
         label: 'Trạng thái: Đang trực tuyến',
         enabled: false,
       },
@@ -486,6 +535,12 @@ app.whenReady().then(() => {
   createMainWindow();
   createTray();
 
+  try {
+    globalShortcut.register('CommandOrControl+Shift+G', triggerQuickSendFromClipboard);
+  } catch (err) {
+    console.warn('Global shortcut registration notice:', err);
+  }
+
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       createMainWindow();
@@ -494,6 +549,12 @@ app.whenReady().then(() => {
       mainWindow.focus();
     }
   });
+});
+
+app.on('will-quit', () => {
+  try {
+    globalShortcut.unregisterAll();
+  } catch {}
 });
 
 app.on('before-quit', () => {

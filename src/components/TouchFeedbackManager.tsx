@@ -78,13 +78,19 @@ export const TouchFeedbackManager: React.FC = () => {
         playClickSound();
       }
 
-      if (isMotionReduced() || interactiveEl.dataset.noRipple === 'true') return;
+      if (
+        isMotionReduced() ||
+        interactiveEl.dataset.noRipple === 'true' ||
+        interactiveEl.getAttribute('role') === 'switch'
+      ) {
+        return;
+      }
 
       const node = pool[cursor];
       cursor = (cursor + 1) % pool.length;
 
       const isTouch = e.pointerType === 'touch' || e.pointerType === 'pen';
-      const baseSize = isTouch ? 56 : 44;
+      const baseSize = isTouch ? 40 : 28;
       const accent = resolveAccentColor(interactiveEl);
 
       node.style.left = `${e.clientX - baseSize / 2}px`;
@@ -92,28 +98,23 @@ export const TouchFeedbackManager: React.FC = () => {
       node.style.width = `${baseSize}px`;
       node.style.height = `${baseSize}px`;
       node.style.borderColor = accent;
-      node.style.background = `radial-gradient(circle, ${accent} 0%, transparent 72%)`;
+      node.style.background = `radial-gradient(circle, ${accent} 0%, transparent 68%)`;
 
       try {
         node.getAnimations().forEach((anim) => anim.cancel());
         node.animate(
           [
             {
-              opacity: 0.9,
-              transform: 'translate3d(0, 0, 0) scale(0.28)',
-            },
-            {
-              opacity: 0.55,
-              transform: 'translate3d(0, 0, 0) scale(1.05)',
-              offset: 0.45,
+              opacity: isTouch ? 0.62 : 0.42,
+              transform: 'translate3d(0, 0, 0) scale(0.45)',
             },
             {
               opacity: 0,
-              transform: 'translate3d(0, 0, 0) scale(1.65)',
+              transform: 'translate3d(0, 0, 0) scale(1.26)',
             },
           ],
           {
-            duration: 360,
+            duration: 210,
             easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
             fill: 'forwards',
           }

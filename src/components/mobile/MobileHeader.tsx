@@ -74,7 +74,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
             <button
               type="button"
               onClick={onOpenDevPage || onOpenSettings}
-              className="flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/50 text-[8.5px] font-bold text-amber-300 shadow-sm active:scale-95 transition-all cursor-pointer"
+              className="flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/50 text-[8.5px] font-bold text-amber-300 shadow-sm active:scale-95 transition-colors cursor-pointer"
               title={pick('Nhấn để mở Quản trị DEV DataStore trực tiếp trên điện thoại', 'Tap to open DEV DataStore console directly on mobile', '点击直接打开 DEV DataStore 管理后台')}
             >
               <Crown className="w-2.5 h-2.5 text-amber-400 fill-amber-400" />
@@ -82,7 +82,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
             </button>
           ) : (
             <div className="flex items-center gap-0.5 px-1.5 py-0.2 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[8px] font-semibold text-emerald-400">
-              <span className="w-1 h-1 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
               <span>{t('mobile_send.device_type_mobile')}</span>
             </div>
           )}
@@ -95,7 +95,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
             <button
               type="button"
               onClick={onOpenInstall}
-              className="flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-500/40 text-[9px] font-bold text-emerald-300 transition-all active:scale-95 shadow-sm cursor-pointer"
+              className="flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-500/40 text-[9px] font-bold text-emerald-300 transition-colors active:scale-95 shadow-sm cursor-pointer"
               title={pick('Cài đặt ClSend về màn hình chính điện thoại (1-Chạm)', 'Install ClSend to your phone home screen (1-Tap)', '一键将 ClSend 安装到手机主屏幕')}
             >
               <Smartphone className="w-2.5 h-2.5 text-emerald-400" />
@@ -107,7 +107,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
           <button
             type="button"
             onClick={handleCopyCode}
-            className="flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700/80 text-[9px] text-slate-300 font-mono transition-all active:scale-95 shadow-sm"
+            className="flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700/80 text-[9px] text-slate-300 font-mono transition-colors active:scale-95 shadow-sm"
             title={pick('Bấm để sao chép mã kết nối nhanh', 'Tap to copy quick connect code', '点击复制快速连接码')}
           >
             <span className="text-slate-400 font-sans text-[8.5px]">{pick('Mã:', 'Code:', '代码：')}</span>

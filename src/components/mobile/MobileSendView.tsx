@@ -35,11 +35,14 @@ import {
   Ban,
   Unlock,
   RefreshCw,
-  Share2
+  Share2,
+  Zap,
+  Lock
 } from 'lucide-react';
 import { MobileBottomSheet } from './MobileBottomSheet';
 import { uploadFileToServer, ensureReadableFileSnapshot, isImageFile, isVideoFile, generateImageThumbnail, generateVideoThumbnail, createClientFallbackFileInfo } from '../../utils/fileUpload';
 import { inspectFileSecurity } from '../../utils/fileSecurity';
+import { trackAchievementActivity } from '../../utils/achievements';
 import {
   usePeerSafety,
   isDeviceVerified,
@@ -49,7 +52,8 @@ import {
 } from '../../utils/peerSafety';
 import { CloudDrivePickerModal } from '../CloudDrivePickerModal';
 import { useLanguage, pickLang } from '../../context/LanguageContext';
-import { clsendWebRtcClient } from '../../utils/webrtcP2P';
+import { clsendWebRtcClient, PeerWarmState } from '../../utils/webrtcP2P';
+import { getClientNetworkFingerprint, isSameNetworkAsClient } from '../../utils/networkContext';
 
 export const MobileSendView: React.FC = () => {
   const { currentUser, userProfile, settings } = useAuth();
@@ -59,6 +63,15 @@ export const MobileSendView: React.FC = () => {
   const [onlineDevices, setOnlineDevices] = useState<PresenceDevice[]>([]);
   const [searchFilter, setSearchFilter] = useState('');
   const [peerFilter, setPeerFilter] = useState<'all' | 'verified' | 'blocked'>('all');
+  const [transferRouteMode, setTransferRouteMode] = useState<'auto_p2p' | 'strict_p2p'>(() => {
+    try {
+      return localStorage.getItem('clsend_transfer_route_mode') === 'strict_p2p' ? 'strict_p2p' : 'auto_p2p';
+    } catch {
+      return 'auto_p2p';
+    }
+  });
+  const [networkReady, setNetworkReady] = useState(false);
+  const [p2pWarmTick, setP2pWarmTick] = useState(0);
   const [selectedTargetDevice, setSelectedTargetDevice] = useState<PresenceDevice | null>(null);
   const [isActionSheetOpen, setIsActionSheetOpen] = useState(false);
   const [isSelectDeviceSheetOpen, setIsSelectDeviceSheetOpen] = useState(false);
@@ -74,6 +87,53 @@ export const MobileSendView: React.FC = () => {
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('clsend_transfer_route_mode', transferRouteMode);
+    } catch {}
+  }, [transferRouteMode]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getClientNetworkFingerprint().then(() => {
+      if (!cancelled) setNetworkReady(true);
+    });
+    const unsubStatus = clsendWebRtcClient.onStatusChange(() => {
+      setP2pWarmTick((n) => n + 1);
+    });
+    return () => {
+      cancelled = true;
+      unsubStatus();
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleShareTarget = (e: Event) => {
+      const detail = (e as CustomEvent<{ files?: File[]; text?: string }>).detail || {};
+      if (detail.files && detail.files.length > 0) {
+        setPendingFiles(detail.files);
+        setIsSelectDeviceSheetOpen(true);
+        showToast(
+          pick(
+            `⚡ Đã nhận ${detail.files.length} tệp chia sẻ. Chọn thiết bị để gửi ngay!`,
+            `⚡ Received ${detail.files.length} shared file(s). Pick a device!`,
+            `⚡ 已接收 ${detail.files.length} 个分享文件，请选择接收设备！`
+          ),
+          'info'
+        );
+      } else if (detail.text && detail.text.trim()) {
+        setTextMessage(detail.text.trim());
+        setIsSelectDeviceSheetOpen(true);
+        showToast(
+          pick('⚡ Đã nhận văn bản chia sẻ. Chọn thiết bị nhận!', '⚡ Received shared text. Pick a target device!', '⚡ 已接收分享文本，请选择设备！'),
+          'info'
+        );
+      }
+    };
+    window.addEventListener('clsend:share-target-received', handleShareTarget);
+    return () => window.removeEventListener('clsend:share-target-received', handleShareTarget);
+  }, [currentLang]);
 
   const showToast = (text: string, type: 'success' | 'error' | 'info' = 'info') => {
     setStatusToast({ type, text });
@@ -122,8 +182,19 @@ export const MobileSendView: React.FC = () => {
     return () => unsubscribe();
   }, [currentUser?.uid]);
 
+  // Auto-warm top 2 same-network peers for zero-delay LAN sends
+  useEffect(() => {
+    if (!currentUser || onlineDevices.length === 0) return;
+    const sameNet = onlineDevices
+      .filter((d) => !blockedSet.has(d.uid) && d.uid !== 'u_clsend_official' && isSameNetworkAsClient(d).sameNetwork)
+      .slice(0, 2);
+    sameNet.forEach((d) => {
+      clsendWebRtcClient.warmPeerConnection(d.uid, d.deviceId);
+    });
+  }, [currentUser?.uid, onlineDevices, networkReady]);
+
   // Handle Send File to target device
-  const handleSendFiles = async (files: FileList | null, targetDev?: PresenceDevice | null) => {
+  const handleSendFiles = async (files: FileList | File[] | null, targetDev?: PresenceDevice | null) => {
     const target = targetDev || selectedTargetDevice;
     if (!files || files.length === 0 || !target || !currentUser) {
       showToast(t('mobile_send.select_device_error'), 'error');
@@ -245,6 +316,16 @@ export const MobileSendView: React.FC = () => {
         .map((_, idx) => idx)
         .filter((idx) => !p2pSucceeded.has(idx));
 
+      if (transferRouteMode === 'strict_p2p' && remainingIndices.length > 0) {
+        throw new Error(
+          pick(
+            '🔒 Chế độ Chỉ trực tiếp (0% máy chủ): Không thể mở kênh P2P tới thiết bị này.',
+            '🔒 Direct-Only Mode (0% server): Direct P2P unavailable, server relay blocked.',
+            '🔒 仅直连模式（0% 服务器）：无法建立 P2P 直连，已阻止走服务器中继。'
+          )
+        );
+      }
+
       if (remainingIndices.length > 0) {
         let cursor = 0;
         const CONCURRENCY = Math.min(2, remainingIndices.length);
@@ -333,14 +414,15 @@ export const MobileSendView: React.FC = () => {
     }
   };
 
-  // Handle Send Text to target device
-  const handleSendText = async () => {
-    if (!textMessage.trim() || !selectedTargetDevice || !currentUser) return;
-    if (blockedSet.has(selectedTargetDevice.uid)) {
+  // Handle Send Text to target device (P2P / LAN first, relay fallback)
+  const handleSendText = async (overrideTarget?: PresenceDevice | null) => {
+    const target = overrideTarget || selectedTargetDevice;
+    if (!textMessage.trim() || !target || !currentUser) return;
+    if (blockedSet.has(target.uid)) {
       showToast(pick('Thiết bị này đang bị chặn.', 'This device is blocked.', '此设备已被屏蔽。'), 'error');
       return;
     }
-    const rate = checkOutgoingRateLimit(selectedTargetDevice.uid);
+    const rate = checkOutgoingRateLimit(target.uid);
     if (!rate.allowed) {
       showToast(
         pick('Đợi {sec}s để tránh spam.', 'Wait {sec}s before sending again.', '请等待 {sec} 秒后重试。').replace('{sec}', String(rate.waitSeconds)),
@@ -348,25 +430,56 @@ export const MobileSendView: React.FC = () => {
       );
       return;
     }
-    recordOutgoingTransfer(selectedTargetDevice.uid);
+    recordOutgoingTransfer(target.uid);
 
     setIsSending(true);
     setIsTextSheetOpen(false);
     await yieldToMain();
 
     try {
+      const cleanText = textMessage.trim();
+      const senderDisplay =
+        userProfile?.displayName || currentUser.displayName || settings?.deviceName || t('mobile_send.device_mobile');
+
+      const p2pTextRes = await clsendWebRtcClient.sendTextToPeer({
+        text: cleanText,
+        targetUid: target.uid,
+        targetDeviceId: target.deviceId,
+        senderUid: currentUser.uid,
+        senderName: senderDisplay,
+        senderDevice: settings?.deviceName || t('mobile_send.phone'),
+      });
+
+      if (p2pTextRes.ok) {
+        trackAchievementActivity(currentUser.uid, 'p2p_transfer').catch(() => {});
+        const label = p2pTextRes.connectionType === 'lan' ? 'LAN P2P ⚡' : 'P2P ⚡';
+        showToast(`${label} ${t('mobile_send.send_text_success').replace('{name}', target.displayName || target.deviceName || '')}`, 'success');
+        setTextMessage('');
+        return;
+      }
+
+      if (transferRouteMode === 'strict_p2p') {
+        showToast(
+          pick('🔒 Chế độ Chỉ trực tiếp: Thiết bị nhận chưa sẵn sàng P2P.', '🔒 Direct-Only Mode: Peer P2P unavailable.', '🔒 仅直连模式：对方 P2P 未就绪。'),
+          'error'
+        );
+        return;
+      }
+
       await addDoc(collection(db, 'transfers'), {
         senderId: currentUser.uid,
-        senderName: userProfile?.displayName || currentUser.displayName || settings?.deviceName || t('mobile_send.device_mobile'),
+        senderName: senderDisplay,
         senderDevice: settings?.deviceName || t('mobile_send.phone'),
-        receiverId: selectedTargetDevice.uid,
-        receiverName: selectedTargetDevice.displayName || selectedTargetDevice.deviceName || t('mobile_send.receiver'),
-        textContent: textMessage.trim(),
+        receiverId: target.uid,
+        receiverName: target.displayName || target.deviceName || t('mobile_send.receiver'),
+        textContent: cleanText,
+        transferMode: 'cloud_relay',
         status: 'pending',
         createdAt: new Date().toISOString()
       });
 
-      showToast(t('mobile_send.send_text_success').replace('{name}', selectedTargetDevice.displayName || selectedTargetDevice.deviceName || ''), 'success');
+      trackAchievementActivity(currentUser.uid, 'p2p_transfer').catch(() => {});
+      showToast(t('mobile_send.send_text_success').replace('{name}', target.displayName || target.deviceName || ''), 'success');
       setTextMessage('');
     } catch (err: any) {
       console.error('Send text error:', err);
@@ -416,13 +529,13 @@ export const MobileSendView: React.FC = () => {
     }
   };
 
-  const CLSEND_DEMO_DEVICE = {
+  const CLSEND_DEMO_DEVICE: PresenceDevice = {
     deviceId: 'official_clsend_relay_node',
     uid: 'u_clsend_official',
     connectCode: 'CLSEND',
     displayName: 'CloudSend Official Hub',
     deviceName: 'CloudSend Relay Node',
-    deviceType: 'desktop' as const,
+    deviceType: 'desktop',
     avatarColor: '#10B981',
     status: 'online',
     lastSeen: new Date().toISOString(),
@@ -441,11 +554,17 @@ export const MobileSendView: React.FC = () => {
       const name = (d.displayName || d.deviceName || '').toLowerCase();
       return !q || name.includes(q) || d.connectCode?.toLowerCase().includes(q);
     });
+
+    const sorted = [...base].sort((a, b) => {
+      const aLan = isSameNetworkAsClient(a).sameNetwork ? 1 : 0;
+      const bLan = isSameNetworkAsClient(b).sameNetwork ? 1 : 0;
+      return bLan - aLan;
+    });
     const wantsClsend = q.includes('clsend') || q.includes('cl') || q.includes('cloudsend');
-    if (peerFilter !== 'blocked' && wantsClsend && !base.some(d => d.connectCode === 'CLSEND')) {
-      return [CLSEND_DEMO_DEVICE, ...base];
+    if (peerFilter !== 'blocked' && wantsClsend && !sorted.some(d => d.connectCode === 'CLSEND')) {
+      return [CLSEND_DEMO_DEVICE, ...sorted];
     }
-    return base;
+    return sorted;
   })();
 
   return (
@@ -584,9 +703,9 @@ export const MobileSendView: React.FC = () => {
         </button>
       </div>
 
-      {/* Shield + Peer Filter & Search */}
+      {/* Shield + Peer Filter & Route Toggle */}
       <div className="space-y-2 flex-1 flex flex-col">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1 p-1 bg-slate-900 border border-slate-800 rounded-xl">
             <button
               type="button"
@@ -618,6 +737,28 @@ export const MobileSendView: React.FC = () => {
               <span>{blockedPeers.length}</span>
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setTransferRouteMode((m) => (m === 'auto_p2p' ? 'strict_p2p' : 'auto_p2p'))}
+            className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border flex items-center gap-1 whitespace-nowrap ${
+              transferRouteMode === 'strict_p2p'
+                ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                : 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+            }`}
+          >
+            {transferRouteMode === 'strict_p2p' ? (
+              <>
+                <Lock className="w-3 h-3" />
+                <span>{pick('Chỉ P2P', 'Direct Only', '仅直连')}</span>
+              </>
+            ) : (
+              <>
+                <Zap className="w-3 h-3" />
+                <span>{pick('LAN/P2P', 'LAN/P2P', 'LAN/P2P')}</span>
+              </>
+            )}
+          </button>
         </div>
 
         <div className="relative">
@@ -674,6 +815,9 @@ export const MobileSendView: React.FC = () => {
               const devName = device.deviceName || device.displayName || pick('Thiết bị', 'Device', '设备');
               const verified = isDeviceVerified(device);
               const guest = isDeviceGuest(device);
+              const sameLan = isSameNetworkAsClient(device).sameNetwork;
+              const warmState: PeerWarmState =
+                p2pWarmTick >= 0 ? clsendWebRtcClient.getPeerLinkState(device.uid, device.deviceId) : 'idle';
 
               return (
                 <div
@@ -692,19 +836,32 @@ export const MobileSendView: React.FC = () => {
                       setIsActionSheetOpen(true);
                     }
                   }}
-                  className="clsend-enter-stagger clsend-card-interactive min-h-[64px] p-3 rounded-2xl bg-slate-900 border border-slate-800 active:border-emerald-500/50 flex items-center justify-between gap-2.5 cursor-pointer"
+                  className={`clsend-enter-stagger clsend-card-interactive min-h-[64px] p-3 rounded-2xl bg-slate-900 border ${
+                    sameLan ? 'border-emerald-500/40' : 'border-slate-800'
+                  } active:border-emerald-500/50 flex items-center justify-between gap-2.5 cursor-pointer`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-11 h-11 rounded-xl bg-slate-800 flex items-center justify-center shrink-0">
                       {getDeviceIcon(device.deviceType)}
                     </div>
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <h3 className="text-sm font-bold text-white truncate">{devName}</h3>
                         {verified ? (
                           <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                         ) : (
                           <ShieldAlert className="w-3.5 h-3.5 text-amber-400/80 shrink-0" />
+                        )}
+                        {(sameLan || warmState === 'ready_lan') && (
+                          <span className="inline-flex items-center gap-0.5 text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
+                            <Zap className="w-2.5 h-2.5" />
+                            {warmState === 'ready_lan' ? 'LAN ⚡' : pick('Cùng LAN', 'Same LAN', '同局域网')}
+                          </span>
+                        )}
+                        {warmState === 'ready_p2p' && !sameLan && (
+                          <span className="inline-flex items-center gap-0.5 text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 shrink-0">
+                            P2P ⚡
+                          </span>
                         )}
                       </div>
                       <p className="text-[11px] text-slate-400 truncate tabular-nums">
@@ -858,7 +1015,7 @@ export const MobileSendView: React.FC = () => {
 
             <button
               type="button"
-              onClick={handleSendText}
+              onClick={() => handleSendText()}
               disabled={!textMessage.trim()}
               className="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md will-change-transform transform-gpu select-none transition-transform duration-75 ease-out active:scale-95 active:opacity-90 cursor-pointer"
               style={{ transform: 'translateZ(0)', contain: 'layout paint' }}
@@ -867,6 +1024,60 @@ export const MobileSendView: React.FC = () => {
               <Send className="w-3.5 h-3.5" />
             </button>
           </div>
+        </div>
+      </MobileBottomSheet>
+
+      {/* Quick Target Selection Sheet for Share Target */}
+      <MobileBottomSheet
+        isOpen={isSelectDeviceSheetOpen}
+        onClose={() => {
+          setIsSelectDeviceSheetOpen(false);
+          setPendingFiles(null);
+        }}
+        title={
+          pendingFiles && pendingFiles.length > 0
+            ? pick(`Chọn thiết bị nhận (${pendingFiles.length} tệp)`, `Pick receiver (${pendingFiles.length} file(s))`, `选择接收设备 (${pendingFiles.length} 个文件)`)
+            : pick('Chọn thiết bị nhận văn bản', 'Pick receiver for shared text', '选择文本接收设备')
+        }
+        subtitle={pick('Chạm vào thiết bị để gửi trực tiếp ngay lập tức', 'Tap any device to send immediately', '点击设备立即直传')}
+        icon={<Share2 className="w-5 h-5 text-emerald-400" />}
+      >
+        <div className="space-y-2 max-h-72 overflow-y-auto">
+          {filteredDevices.length === 0 ? (
+            <p className="text-xs text-slate-400 text-center py-6">
+              {pick('Chưa thấy thiết bị trực tuyến. Mở ClSend trên máy khác nhé!', 'No online devices found yet.', '暂未发现其他在线设备。')}
+            </p>
+          ) : (
+            filteredDevices.map((dev) => (
+              <button
+                key={dev.deviceId || dev.uid}
+                type="button"
+                onClick={() => {
+                  setSelectedTargetDevice(dev);
+                  setIsSelectDeviceSheetOpen(false);
+                  if (pendingFiles && pendingFiles.length > 0) {
+                    const filesToSend = pendingFiles;
+                    setPendingFiles(null);
+                    void handleSendFiles(filesToSend, dev);
+                  } else if (textMessage.trim()) {
+                    void handleSendText(dev);
+                  }
+                }}
+                className="w-full p-3 rounded-2xl bg-slate-800/90 hover:bg-slate-800 border border-slate-700 flex items-center justify-between gap-3 text-left"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-slate-900 flex items-center justify-center shrink-0">
+                    {getDeviceIcon(dev.deviceType)}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-white truncate">{dev.deviceName || dev.displayName}</p>
+                    <p className="text-[11px] text-slate-400 truncate">{dev.displayName}</p>
+                  </div>
+                </div>
+                <ArrowRight className="w-4 h-4 text-emerald-400 shrink-0" />
+              </button>
+            ))
+          )}
         </div>
       </MobileBottomSheet>
 

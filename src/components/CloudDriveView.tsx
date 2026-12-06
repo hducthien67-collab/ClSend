@@ -933,7 +933,7 @@ const CloudDriveViewComponent: React.FC = () => {
 
       {/* Copy Toast */}
       {copyToast && (
-        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 bg-emerald-500 text-slate-950 font-bold px-4 py-2 rounded-xl shadow-2xl flex items-center gap-2 animate-bounce">
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-emerald-500 text-slate-950 font-bold px-4 py-2 rounded-xl shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-bottom-3 duration-150">
           <CheckCircle2 className="w-4 h-4" />
           <span>{copyToast}</span>
         </div>
@@ -954,7 +954,7 @@ const CloudDriveViewComponent: React.FC = () => {
           }
         }}
         onClick={() => fileInputRef.current?.click()}
-        className={`clsend-enter clsend-card-interactive border-2 border-dashed rounded-2xl p-6 text-center transition-all cursor-pointer ${
+        className={`clsend-enter border-2 border-dashed rounded-2xl p-6 text-center transition-[border-color,background-color,transform] duration-150 cursor-pointer ${
           dragOver
             ? 'border-emerald-400 bg-emerald-500/10 scale-[1.01]'
             : 'border-slate-800 bg-slate-900/40 hover:border-slate-700 hover:bg-slate-900/60'
@@ -1347,7 +1347,7 @@ const CloudDriveViewComponent: React.FC = () => {
           <ViewportModalPortal onClose={() => setPreviewFile(null)}>
             <div
               onClick={() => setPreviewFile(null)}
-              className="fixed inset-0 z-[90] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-150 overscroll-none"
+              className="fixed inset-0 z-[90] bg-slate-950/90 md:backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-150 overscroll-none"
             >
               <div
                 onClick={(e) => e.stopPropagation()}
@@ -1509,7 +1509,7 @@ const CloudDriveViewComponent: React.FC = () => {
       {filePendingDelete && (
         <ViewportModalPortal onClose={() => setFilePendingDelete(null)}>
           <div
-            className="fixed inset-0 z-[100] bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in select-none overscroll-none"
+            className="fixed inset-0 z-[100] bg-slate-950/88 md:backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-150 select-none overscroll-none"
             onClick={() => setFilePendingDelete(null)}
           >
             <div
@@ -1595,7 +1595,7 @@ const CloudDriveViewComponent: React.FC = () => {
       {bulkPendingDelete && (
         <ViewportModalPortal onClose={() => setBulkPendingDelete(null)}>
           <div
-            className="fixed inset-0 z-[100] bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in select-none overscroll-none"
+            className="fixed inset-0 z-[100] bg-slate-950/88 md:backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-150 select-none overscroll-none"
             onClick={() => setBulkPendingDelete(null)}
           >
             <div
@@ -1646,7 +1646,7 @@ const CloudDriveViewComponent: React.FC = () => {
       {isCloudUrlModalOpen && (
         <ViewportModalPortal onClose={() => setIsCloudUrlModalOpen(false)}>
           <div 
-            className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-[2px] animate-in fade-in duration-150 overscroll-none"
+            className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-4 bg-slate-950/88 md:backdrop-blur-[2px] animate-in fade-in duration-150 overscroll-none"
             onClick={() => setIsCloudUrlModalOpen(false)}
           >
             <div 

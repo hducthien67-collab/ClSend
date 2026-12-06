@@ -362,7 +362,7 @@ export const ProfileAppearanceStudio: React.FC<ProfileAppearanceStudioProps> = (
           <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#131823] via-[#131823]/45 to-transparent pointer-events-none" />
 
           {customBadgeText && (
-            <div className="absolute top-3 left-3 z-10 max-w-[75%] px-2.5 py-1 bg-slate-950/75 backdrop-blur-sm border border-white/10 rounded-lg text-[11px] text-amber-200 font-medium truncate pointer-events-none">
+            <div className="absolute top-3 left-3 z-10 max-w-[75%] px-2.5 py-1 bg-slate-950/85 border border-white/10 rounded-lg text-[11px] text-amber-200 font-medium truncate pointer-events-none">
               {customBadgeText}
             </div>
           )}
@@ -370,7 +370,7 @@ export const ProfileAppearanceStudio: React.FC<ProfileAppearanceStudioProps> = (
           <div
             className={`absolute inset-0 z-10 flex flex-col items-center justify-center gap-1.5 transition-opacity pointer-events-none ${
               activeDropZone === 'banner'
-                ? 'opacity-100 bg-sky-950/75 backdrop-blur-[2px]'
+                ? 'opacity-100 bg-sky-950/85 md:backdrop-blur-[2px]'
                 : isDraggingOverSettings && activeDropZone !== 'avatar'
                 ? 'opacity-90 bg-slate-950/55'
                 : isUploadingMedia === 'banner'
@@ -545,7 +545,7 @@ export const ProfileAppearanceStudio: React.FC<ProfileAppearanceStudioProps> = (
             </div>
             <button
               type="button"
-              className="min-h-[42px] px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 font-bold text-xs transition-all cursor-pointer"
+              className="min-h-[42px] px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 font-bold text-xs transition-[background-color,transform] duration-150 cursor-pointer"
             >
               {pick('Nút (Giữ để Click)', 'Button (Hold Click)', '按钮（按住测试）')}
             </button>
@@ -620,7 +620,7 @@ export const ProfileAppearanceStudio: React.FC<ProfileAppearanceStudioProps> = (
       />
 
       {/* TOP BAR CONTRACT */}
-      <header className="shrink-0 h-14 sm:h-16 px-3 sm:px-6 bg-[#0b101b]/95 backdrop-blur-md border-b border-slate-800/80 flex items-center justify-between gap-3 sm:gap-8">
+      <header className="shrink-0 h-14 sm:h-16 px-3 sm:px-6 bg-[#0b101b]/98 md:bg-[#0b101b]/95 md:backdrop-blur-md border-b border-slate-800/80 flex items-center justify-between gap-3 sm:gap-8">
         {/* Zone 1: Back + Title */}
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
           <button

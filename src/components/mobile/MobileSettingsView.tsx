@@ -852,7 +852,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
       className="fixed inset-0 z-50 bg-[#0b0f19] text-slate-100 flex flex-col w-full h-[100dvh] overflow-hidden animate-in fade-in duration-150"
     >
       {/* Mobile Top App Bar (~54px compact sticky header) */}
-      <header className="shrink-0 h-[54px] px-2 bg-[#0b0f19]/95 backdrop-blur-md border-b border-slate-800/80 flex items-center justify-between safe-top safe-left safe-right">
+      <header className="shrink-0 h-[54px] px-2 bg-[#0b0f19]/98 border-b border-slate-800/80 flex items-center justify-between safe-top safe-left safe-right">
         <button
           type="button"
           onClick={() => {
@@ -931,7 +931,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
                   setStudioInitialSection('all');
                   navigateScreen('profile_appearance');
                 }}
-                className="w-full text-left rounded-3xl bg-slate-900/95 border border-slate-800/90 hover:border-emerald-500/40 overflow-hidden shadow-xl active:scale-[0.99] transition-all cursor-pointer group"
+                className="w-full text-left rounded-3xl bg-slate-900/95 border border-slate-800/90 hover:border-emerald-500/40 overflow-hidden shadow-xl active:scale-[0.99] transition-colors duration-150 cursor-pointer group"
               >
                 <div
                   className="h-32 sm:h-36 w-full relative overflow-hidden"
@@ -952,11 +952,11 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
                   <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#0f172a] via-[#0f172a]/50 to-transparent pointer-events-none" />
                   <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none">
                     {customBadgeText ? (
-                      <span className="px-2.5 py-1 rounded-lg bg-slate-950/70 backdrop-blur-md border border-white/10 text-[11px] font-semibold text-emerald-300 truncate max-w-[70%]">
+                      <span className="px-2.5 py-1 rounded-lg bg-slate-950/85 border border-white/10 text-[11px] font-semibold text-emerald-300 truncate max-w-[70%]">
                         {customBadgeText}
                       </span>
                     ) : <span />}
-                    <span className="px-2 py-1 rounded-lg bg-slate-950/70 backdrop-blur-md border border-white/10 text-[10px] font-semibold text-slate-200 shrink-0">
+                    <span className="px-2 py-1 rounded-lg bg-slate-950/85 border border-white/10 text-[10px] font-semibold text-slate-200 shrink-0">
                       {pick('Tùy chỉnh', 'Customize', '自定义')}
                     </span>
                   </div>
@@ -2141,7 +2141,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
               {/* Compact OTP Verification Modal on Mobile */}
               {isOtpSent && (
                 <div
-                  className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm animate-in fade-in duration-150"
+                  className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/85 md:backdrop-blur-sm animate-in fade-in duration-150"
                   onClick={handleCancelEmailOtp}
                 >
                   <form

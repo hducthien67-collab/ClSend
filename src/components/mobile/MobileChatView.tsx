@@ -2353,7 +2353,7 @@ export const MobileChatView: React.FC = () => {
     >
       {/* Dual Large Interactive Drag-Drop Panels: Upper = Send Now | Lower = Add to Composer */}
       {isDraggingOverChat && (
-        <div className="absolute inset-0 z-40 bg-slate-950/90 backdrop-blur-md flex flex-col gap-2.5 p-3 animate-in fade-in duration-150">
+        <div className="absolute inset-0 z-40 bg-slate-950/95 md:backdrop-blur-md flex flex-col gap-2.5 p-3 animate-in fade-in duration-150">
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -2369,7 +2369,7 @@ export const MobileChatView: React.FC = () => {
                 sendFilesImmediately(e.dataTransfer.files);
               }
             }}
-            className={`flex-1 min-h-[140px] rounded-3xl border-2 border-dashed flex flex-col items-center justify-center p-4 text-center transition-all ${
+            className={`flex-1 min-h-[140px] rounded-3xl border-2 border-dashed flex flex-col items-center justify-center p-4 text-center transition-colors duration-150 ${
               dragDropZone === 'feed'
                 ? 'bg-emerald-500/20 border-emerald-400 shadow-2xl'
                 : 'bg-slate-900/75 border-emerald-500/45'
@@ -2405,7 +2405,7 @@ export const MobileChatView: React.FC = () => {
                 attachFilesToComposer(e.dataTransfer.files);
               }
             }}
-            className={`h-36 shrink-0 rounded-3xl border-2 border-dashed flex flex-col items-center justify-center p-4 text-center transition-all ${
+            className={`h-36 shrink-0 rounded-3xl border-2 border-dashed flex flex-col items-center justify-center p-4 text-center transition-colors duration-150 ${
               dragDropZone === 'composer'
                 ? 'bg-sky-500/20 border-sky-400 shadow-2xl'
                 : 'bg-slate-900/75 border-sky-500/45'
@@ -2462,7 +2462,7 @@ export const MobileChatView: React.FC = () => {
             persistCurrentRoomScroll(activeRoomId);
             setViewMode('rooms_list');
           }}
-          className="flex items-center gap-0.5 px-1.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-750 text-slate-300 text-[11px] font-semibold shrink-0 border border-slate-700/60 active:scale-95 transition-all mr-1.5"
+          className="flex items-center gap-0.5 px-1.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-750 text-slate-300 text-[11px] font-semibold shrink-0 border border-slate-700/60 active:scale-95 transition-[background-color,transform] duration-150 mr-1.5"
           title={pick("Chọn phòng khác", "Switch room", "切换房间")}
         >
           <ChevronLeft className="w-3.5 h-3.5 text-emerald-400" />
@@ -2520,7 +2520,7 @@ export const MobileChatView: React.FC = () => {
             <p className="text-[9px] text-slate-400 truncate flex items-center gap-1 tabular-nums">
               {activeRoom.isDirect && activeDmPeer ? (
                 <>
-                  <span className={`w-1.5 h-1.5 rounded-full inline-block ${activeDmPeer.isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
+                  <span className={`w-1.5 h-1.5 rounded-full inline-block ${activeDmPeer.isOnline ? 'bg-emerald-400' : 'bg-slate-500'}`} />
                   <span>
                     {activeDmPeer.isOnline
                       ? pick('Đang hoạt động · Tin nhắn riêng', 'Active now · Direct', '在线 · 私聊')
@@ -2529,7 +2529,7 @@ export const MobileChatView: React.FC = () => {
                 </>
               ) : (
                 <>
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block animate-pulse" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block" />
                   <span>{pick('{count} thành viên', '{count} members', '{count} 位成员').replace('{count}', String(activeRoom.members?.length || activeRoom.membersCount || 1))}</span>
                   <span>·</span>
                   <span className="font-mono text-emerald-400/90">{pick('{count} tin', '{count} msgs', '{count} 条').replace('{count}', String(visibleMessages.length))}</span>
@@ -2545,7 +2545,7 @@ export const MobileChatView: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowResetServerModal(true)}
-              className="w-7 h-7 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 flex items-center justify-center shrink-0 active:scale-95 transition-all"
+              className="w-7 h-7 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 flex items-center justify-center shrink-0 active:scale-95 transition-[background-color,transform] duration-150"
               title={pick("Quyền DEV: Reset máy chủ trò chuyện để chống lag", "DEV Action: Reset chat server to clear lag", "DEV 权限：重置聊天服务器以消除卡顿")}
             >
               <Zap className="w-3.5 h-3.5 text-rose-400 fill-rose-400" />
@@ -2554,7 +2554,7 @@ export const MobileChatView: React.FC = () => {
           <button
             type="button"
             onClick={() => setShowRoomDetails(true)}
-            className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-emerald-400 flex items-center justify-center shrink-0 border border-slate-700/60 active:scale-95 transition-all"
+            className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-emerald-400 flex items-center justify-center shrink-0 border border-slate-700/60 active:scale-95 transition-[background-color,color,transform] duration-150"
             title={pick("Thông tin hội thoại", "Conversation info", "会话信息")}
           >
             <Info className="w-3.5 h-3.5 text-emerald-400" />
@@ -2932,7 +2932,7 @@ export const MobileChatView: React.FC = () => {
               }`}>
                 <div className="flex items-center gap-1.5 min-w-0">
                   {isSevereBlock ? (
-                    <ShieldAlert className="w-3.5 h-3.5 text-rose-300 shrink-0 animate-pulse" />
+                    <ShieldAlert className="w-3.5 h-3.5 text-rose-300 shrink-0" />
                   ) : (
                     <AlertTriangle className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
                   )}
@@ -2960,7 +2960,7 @@ export const MobileChatView: React.FC = () => {
             <button
               type="button"
               onClick={() => cameraInputRef.current?.click()}
-              className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white active:scale-95 transition-all shrink-0"
+              className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white active:scale-95 transition-[color,transform] duration-150 shrink-0"
               title={pick("Chụp ảnh gửi ngay", "Take photo & send now", "拍照并立即发送")}
             >
               <Camera className="w-3.5 h-3.5 text-emerald-400" />
@@ -2970,7 +2970,7 @@ export const MobileChatView: React.FC = () => {
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white active:scale-95 transition-all shrink-0"
+              className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white active:scale-95 transition-[color,transform] duration-150 shrink-0"
               title={pick("Chọn tệp đính kèm từ thiết bị", "Attach file from device", "从设备添加附件")}
             >
               <Paperclip className="w-3.5 h-3.5 text-sky-400" />
@@ -2980,7 +2980,7 @@ export const MobileChatView: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsCloudPickerOpen(true)}
-              className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white active:scale-95 transition-all shrink-0 cursor-pointer"
+              className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white active:scale-95 transition-[color,transform] duration-150 shrink-0 cursor-pointer"
               title={pick("Chọn tệp từ Kho Cloud", "Select files from Cloud Drive", "从云盘选择文件")}
             >
               <Cloud className="w-3.5 h-3.5 text-indigo-400" />
@@ -2990,7 +2990,7 @@ export const MobileChatView: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsGifPickerOpen((prev) => !prev)}
-              className={`px-1.5 py-1 rounded-lg border text-[10px] font-mono font-extrabold active:scale-95 transition-all shrink-0 cursor-pointer whitespace-nowrap ${
+              className={`px-1.5 py-1 rounded-lg border text-[10px] font-mono font-extrabold active:scale-95 transition-[background-color,border-color,color,transform] duration-150 shrink-0 cursor-pointer whitespace-nowrap ${
                 isGifPickerOpen
                   ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
                   : 'bg-slate-800 border-slate-700 text-emerald-400 hover:text-emerald-300'
@@ -3004,7 +3004,7 @@ export const MobileChatView: React.FC = () => {
             <button
               type="button"
               onClick={handlePasteFromClipboard}
-              className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white active:scale-95 transition-all shrink-0"
+              className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white active:scale-95 transition-[color,transform] duration-150 shrink-0"
               title={pick("Dán ảnh hoặc văn bản từ bộ nhớ tạm (Clipboard)", "Paste image or text from clipboard", "从剪贴板粘贴图片或文本")}
             >
               <Clipboard className="w-3.5 h-3.5 text-amber-400" />

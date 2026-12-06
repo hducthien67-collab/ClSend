@@ -425,13 +425,13 @@ export const SecuritySettingsTab: React.FC<SecuritySettingsTabProps> = ({
       {/* Bảng nhỏ xác thực mã OTP 6 chữ số */}
       {isOtpSent && (
         <div
-          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm animate-in fade-in duration-150"
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/85 md:backdrop-blur-sm animate-in fade-in duration-150"
           onClick={onCancelEmailOtp}
         >
           <form
             onSubmit={onVerifyEmailOtp}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm bg-slate-900 border border-slate-700/90 rounded-2xl shadow-2xl p-5 space-y-3.5 animate-in zoom-in-95 duration-150"
+            className="clsend-modal-enter w-full max-w-sm bg-slate-900 border border-slate-700/90 rounded-2xl shadow-2xl p-5 space-y-3.5"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">

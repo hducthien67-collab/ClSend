@@ -14,6 +14,8 @@ import { promisify } from 'util';
 import os from 'os';
 import { registerStorageEngineRoutes } from './server/storageEngine.ts';
 import { attachWebRtcSignalingHub } from './server/signalingHub.ts';
+import { getNetworkFingerprintFromRequest } from './server/networkFingerprint.ts';
+import { generateClSendLanAgentScript } from './server/lanAgentTemplate.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -382,6 +384,17 @@ async function startServer() {
       service: 'CLSend API Server',
       timestamp: new Date().toISOString(),
       maxUploadBytes: 2 * 1024 * 1024 * 1024
+    });
+  });
+
+  app.get('/api/network-fingerprint', (req, res) => {
+    const fp = getNetworkFingerprintFromRequest(req);
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.json({
+      success: true,
+      ipHash: fp.ipHash,
+      subnetHash: fp.subnetHash,
+      isPrivateLan: fp.isPrivateLan,
     });
   });
 
@@ -4643,38 +4656,55 @@ Return strictly valid JSON:
   });
 
   // ==========================================================
-  // REAL DESKTOP INSTALLER & APP SHORTCUT DOWNLOAD (.CMD / .EXE LAUNCHER)
+  // REAL DESKTOP INSTALLER, WINDOWS SEND-TO & LAN AGENT DOWNLOAD
   // ==========================================================
+  app.get('/api/download-lan-agent', (req, res) => {
+    try {
+      const host = req.get('host') || 'localhost:3000';
+      const protocol = req.protocol === 'https' || req.get('x-forwarded-proto') === 'https' ? 'https' : 'http';
+      const appUrl = `${protocol}://${host}`;
+      const script = generateClSendLanAgentScript(appUrl);
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="clsend-lan-agent.mjs"');
+      return res.send(script);
+    } catch (e: any) {
+      return res.status(500).json({ success: false, error: 'Không thể tạo ClSend LAN Agent' });
+    }
+  });
+
   const handleDesktopDownload = (req: express.Request, res: express.Response) => {
     try {
       const host = req.get('host') || 'localhost:3000';
       const protocol = req.protocol === 'https' || req.get('x-forwarded-proto') === 'https' ? 'https' : 'http';
       const appUrl = `${protocol}://${host}`;
 
-      // Create a native Windows batch / command setup script that installs a native desktop shortcut with official icon
       const scriptContent = `@echo off
 chcp 65001 >nul
-title Cài đặt Ứng dụng ClSend Desktop
+title Cai dat Ung dung ClSend Desktop & Windows Send-To
 color 0A
 echo ==========================================================
-echo        CHƯƠNG TRÌNH CÀI ĐẶT ỨNG DỤNG CLSEND DESKTOP
+echo        CHUONG TRINH CAI DAT CLSEND DESKTOP + LAN BRIDGE
 echo ==========================================================
 echo.
-echo [*] Đang thiết lập ứng dụng ClSend trên máy tính của bạn...
-echo [*] URL Hệ Thống: ${appUrl}
+echo [*] Dang thiet lap ClSend doc lap (khong mo tab Chrome)...
+echo [*] URL He Thong: ${appUrl}
 echo.
 
 set "APP_URL=${appUrl}"
 set "DESKTOP_DIR=%USERPROFILE%\\Desktop"
 set "SHORTCUT_PATH=%DESKTOP_DIR%\\ClSend.lnk"
 set "ICON_DIR=%APPDATA%\\ClSend"
+set "SENDTO_DIR=%APPDATA%\\Microsoft\\Windows\\SendTo"
+set "AGENT_PATH=%ICON_DIR%\\clsend-lan-agent.mjs"
 
 if not exist "%ICON_DIR%" mkdir "%ICON_DIR%"
+if not exist "%SENDTO_DIR%" mkdir "%SENDTO_DIR%"
 
-:: Tải favicon / logo chính thức về thư mục icon
+:: Tai bieu tuong chinh thuc va ClSend LAN Agent
 powershell -Command "try { Invoke-WebRequest -Uri '${appUrl}/favicon.ico' -OutFile '%ICON_DIR%\\app.ico' -UseBasicParsing } catch {}" >nul 2>&1
+powershell -Command "try { Invoke-WebRequest -Uri '${appUrl}/api/download-lan-agent' -OutFile '%AGENT_PATH%' -UseBasicParsing } catch {}" >nul 2>&1
 
-:: Tìm trình duyệt Chromium (Microsoft Edge hoặc Google Chrome) để chạy chế độ App Desktop độc lập không viền URL
+:: Uu tien Microsoft Edge Standalone WebView/App (khong phu thuoc mo Chrome), fallback sang Chrome --app
 set "BROWSER_EXE="
 if exist "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" (
     set "BROWSER_EXE=%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe"
@@ -4688,7 +4718,7 @@ if exist "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" (
     set "BROWSER_EXE=%LOCALAPPDATA%\\Google\\Chrome\\Application\\chrome.exe"
 )
 
-:: Tạo Desktop Shortcut chuẩn VBScript
+:: Tao Desktop Shortcut cua so doc lap
 set "VBS_SCRIPT=%TEMP%\\create_clsend_shortcut.vbs"
 (
 echo Set oWS = WScript.CreateObject("WScript.Shell"^)
@@ -4700,7 +4730,7 @@ if defined BROWSER_EXE (
 ) else (
     echo oLink.TargetPath = "%APP_URL%"
 )
-echo oLink.Description = "ClSend - Truyền Tệp P2P Siêu Tốc & Trò Chuyện Trực Tuyến"
+echo oLink.Description = "ClSend - Truyen Tep LAN/P2P Sieu Toc"
 if exist "%ICON_DIR%\\app.ico" (
     echo oLink.IconLocation = "%ICON_DIR%\\app.ico, 0"
 )
@@ -4710,20 +4740,56 @@ echo oLink.Save
 cscript /nologo "%VBS_SCRIPT%" >nul 2>&1
 del "%VBS_SCRIPT%" >nul 2>&1
 
-echo [✓] Đã tạo thành công biểu tượng ClSend trên Màn hình Desktop!
-echo.
-echo [*] Đang khởi động ClSend Desktop...
-timeout /t 2 >nul
+:: Tao menu Chuot Phai -> Send to -> ClSend (gui nhanh tep tu Explorer / phan mem bat ky)
+(
+echo @echo off
+echo chcp 65001 ^>nul
+echo where node ^>nul 2^>^&1
+echo if %%errorlevel%%==0 ^(
+echo   if exist "%AGENT_PATH%" ^(
+echo     node "%AGENT_PATH%" --send %%*
+echo     exit /b
+echo   ^)
+echo ^)
+if defined BROWSER_EXE (
+    echo start "" "%BROWSER_EXE%" --app="%APP_URL%/?page=send"
+) else (
+    echo start "" "%APP_URL%/?page=send"
+)
+) > "%SENDTO_DIR%\\ClSend - Gui nhanh.cmd"
+
+:: Neu may co Node.js -> tao shortcut bat LAN Agent chay ngam khong can mo trinh duyet
+where node >nul 2>&1
+if %errorlevel%==0 (
+  set "AGENT_SHORTCUT=%DESKTOP_DIR%\\ClSend LAN Agent (Nen).lnk"
+  (
+  echo Set oWS = WScript.CreateObject("WScript.Shell"^)
+  echo Set oLink = oWS.CreateShortcut("%DESKTOP_DIR%\\ClSend LAN Agent (Nen).lnk"^)
+  echo oLink.TargetPath = "node"
+  echo oLink.Arguments = """%AGENT_PATH%"""
+  echo oLink.WindowStyle = 7
+  echo oLink.Description = "ClSend LAN Agent - Nhan/Gui tep LAN toc do toi da"
+  if exist "%ICON_DIR%\\app.ico" (
+      echo oLink.IconLocation = "%ICON_DIR%\\app.ico, 0"
+  )
+  echo oLink.Save
+  ) > "%VBS_SCRIPT%"
+  cscript /nologo "%VBS_SCRIPT%" >nul 2>&1
+  del "%VBS_SCRIPT%" >nul 2>&1
+  echo [+] Da cai them "ClSend LAN Agent (Nen)" & Windows Right-Click SendTo!
+) else (
+  echo [+] Da cai menu Chuot Phai -> Send to -> ClSend!
+)
+
+echo [+] Da tao bieu tuong ClSend doc lap tren Desktop!
+echo [*] Dang khoi dong ClSend...
+timeout /t 1 >nul
 
 if defined BROWSER_EXE (
     start "" "%BROWSER_EXE%" --app="%APP_URL%"
 ) else (
     start "" "%APP_URL%"
 )
-
-echo.
-echo [✓] Hoàn tất cài đặt! Bạn có thể đóng cửa sổ này.
-timeout /t 3 >nul
 exit
 `;
 

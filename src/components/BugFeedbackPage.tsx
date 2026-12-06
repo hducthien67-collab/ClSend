@@ -628,7 +628,7 @@ export const BugFeedbackPage: React.FC<BugFeedbackPageProps> = ({
       />
 
       {/* Top Bar Contract — Mobile never crushes title */}
-      <header className="shrink-0 z-30 bg-[#0b101b]/95 backdrop-blur-md border-b border-slate-800/80 px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-6">
+      <header className="shrink-0 z-30 bg-[#0b101b]/98 md:bg-[#0b101b]/95 md:backdrop-blur-md border-b border-slate-800/80 px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-6">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
           <button
             type="button"
@@ -1341,7 +1341,7 @@ export const BugFeedbackPage: React.FC<BugFeedbackPageProps> = ({
       {lightboxImage && (
         <div
           onClick={() => setLightboxImage(null)}
-          className="fixed inset-0 z-[60] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4 cursor-pointer"
+          className="fixed inset-0 z-[60] bg-black/92 md:backdrop-blur-sm flex items-center justify-center p-4 cursor-pointer animate-in fade-in duration-150"
         >
           <button
             type="button"

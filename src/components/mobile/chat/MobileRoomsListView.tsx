@@ -127,7 +127,7 @@ export const MobileRoomsListView: React.FC<MobileRoomsListViewProps> = ({
           <button
             type="button"
             onClick={onOpenNewDmModal}
-            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-emerald-400 border border-slate-700 active:scale-95 transition-all cursor-pointer"
+            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-emerald-400 border border-slate-700 active:scale-95 transition-colors cursor-pointer"
             title={pick('Nhắn tin riêng với người dùng', 'New direct message', '新建私聊')}
           >
             <MessageCircle className="w-3.5 h-3.5" />
@@ -135,7 +135,7 @@ export const MobileRoomsListView: React.FC<MobileRoomsListViewProps> = ({
           <button
             type="button"
             onClick={onOpenCreateModal}
-            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1 shadow-sm active:scale-95 transition-all"
+            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1 shadow-sm active:scale-95 transition-colors"
             title={pick('Tạo phòng mới', 'Create Room', '创建房间')}
           >
             <Plus className="w-3 h-3" />

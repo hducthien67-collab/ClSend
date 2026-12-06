@@ -611,7 +611,7 @@ export const DevCloudConsoleModal: React.FC<DevCloudConsoleModalProps> = ({
               </span>
               {isStandalone && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-[10px] font-mono font-semibold">
-                  <Radio className="w-2.5 h-2.5 text-cyan-400 animate-pulse" />
+                  <Radio className="w-2.5 h-2.5 text-cyan-400" />
                   TRANG RIÊNG BIỆT (STANDALONE)
                 </span>
               )}
@@ -638,7 +638,7 @@ export const DevCloudConsoleModal: React.FC<DevCloudConsoleModalProps> = ({
                 type="button"
                 onClick={onClose}
                 title="Quay lại ứng dụng chính CloudSend"
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md shadow-emerald-600/20 transition-all"
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md shadow-emerald-600/20 transition-colors"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Về CloudSend</span>
@@ -653,7 +653,7 @@ export const DevCloudConsoleModal: React.FC<DevCloudConsoleModalProps> = ({
                   onClose();
                 }}
                 title="Mở TRANG DATASTORE (Kho dữ liệu Firestore trực tiếp) trong Tab Mới"
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-600/30 transition-all"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-600/30 transition-colors"
               >
                 <Database className="w-3.5 h-3.5" />
                 <span>Trang DATASTORE</span>
@@ -705,7 +705,7 @@ export const DevCloudConsoleModal: React.FC<DevCloudConsoleModalProps> = ({
           <button
             type="button"
             onClick={() => handleSelectConsoleTab('users_audit')}
-            className={`clsend-nav-item flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${
+            className={`clsend-nav-item flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-colors duration-150 shrink-0 ${
               activeTab === 'users_audit'
                 ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
@@ -718,7 +718,7 @@ export const DevCloudConsoleModal: React.FC<DevCloudConsoleModalProps> = ({
           <button
             type="button"
             onClick={() => handleSelectConsoleTab('rooms_feed')}
-            className={`clsend-nav-item flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${
+            className={`clsend-nav-item flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-colors duration-150 shrink-0 ${
               activeTab === 'rooms_feed'
                 ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
@@ -731,7 +731,7 @@ export const DevCloudConsoleModal: React.FC<DevCloudConsoleModalProps> = ({
           <button
             type="button"
             onClick={() => handleSelectConsoleTab('bans_manager')}
-            className={`clsend-nav-item flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${
+            className={`clsend-nav-item flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-colors duration-150 shrink-0 ${
               activeTab === 'bans_manager'
                 ? 'bg-rose-600 text-white shadow-md shadow-rose-600/30'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
@@ -764,7 +764,7 @@ export const DevCloudConsoleModal: React.FC<DevCloudConsoleModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setRiskFilter('all')}
-                    className={`px-2.5 py-1 rounded-lg font-medium transition-all ${
+                    className={`px-2.5 py-1 rounded-lg font-medium transition-colors ${
                       riskFilter === 'all' ? 'bg-slate-700 text-white' : 'text-slate-400 hover:bg-slate-800'
                     }`}
                   >
@@ -773,7 +773,7 @@ export const DevCloudConsoleModal: React.FC<DevCloudConsoleModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setRiskFilter('danger')}
-                    className={`px-2.5 py-1 rounded-lg font-medium transition-all flex items-center gap-1 ${
+                    className={`px-2.5 py-1 rounded-lg font-medium transition-colors flex items-center gap-1 ${
                       riskFilter === 'danger' ? 'bg-rose-500/30 text-rose-300 border border-rose-500/50' : 'text-rose-400 hover:bg-rose-500/10'
                     }`}
                   >
@@ -783,7 +783,7 @@ export const DevCloudConsoleModal: React.FC<DevCloudConsoleModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setRiskFilter('banned')}
-                    className={`px-2.5 py-1 rounded-lg font-medium transition-all flex items-center gap-1 ${
+                    className={`px-2.5 py-1 rounded-lg font-medium transition-colors flex items-center gap-1 ${
                       riskFilter === 'banned' ? 'bg-red-600/30 text-red-200 border border-red-500/50' : 'text-red-400 hover:bg-red-500/10'
                     }`}
                   >
@@ -793,7 +793,7 @@ export const DevCloudConsoleModal: React.FC<DevCloudConsoleModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setRiskFilter('online')}
-                    className={`px-2.5 py-1 rounded-lg font-medium transition-all flex items-center gap-1 ${
+                    className={`px-2.5 py-1 rounded-lg font-medium transition-colors flex items-center gap-1 ${
                       riskFilter === 'online' ? 'bg-emerald-500/30 text-emerald-300 border border-emerald-500/50' : 'text-emerald-400 hover:bg-emerald-500/10'
                     }`}
                   >
@@ -818,7 +818,7 @@ export const DevCloudConsoleModal: React.FC<DevCloudConsoleModalProps> = ({
                       <div
                         key={u.uid}
                         onClick={() => setSelectedUserUid(u.uid)}
-                        className={`p-3 rounded-2xl border cursor-pointer transition-all flex items-center justify-between gap-3 ${
+                        className={`p-3 rounded-2xl border cursor-pointer transition-colors flex items-center justify-between gap-3 ${
                           isSelected 
                             ? 'bg-emerald-950/40 border-emerald-500 shadow-md shadow-emerald-950/40' 
                             : isBanned
@@ -838,7 +838,7 @@ export const DevCloudConsoleModal: React.FC<DevCloudConsoleModalProps> = ({
                           </div>
                           {/* Online indicator */}
                           {u.isOnline && (
-                            <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-slate-950 ring-1 ring-emerald-400 animate-pulse" />
+                            <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-slate-950 ring-1 ring-emerald-400" />
                           )}
                         </div>
 
@@ -1038,7 +1038,7 @@ export const DevCloudConsoleModal: React.FC<DevCloudConsoleModalProps> = ({
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-start gap-2.5">
                           {selectedUser.auditReport.riskLevel === 'danger' ? (
-                            <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0 mt-0.5 animate-bounce" />
+                            <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
                           ) : selectedUser.auditReport.riskLevel === 'warning' ? (
                             <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
                           ) : (
@@ -1462,7 +1462,7 @@ export const DevCloudConsoleModal: React.FC<DevCloudConsoleModalProps> = ({
 
         {/* Modal Apply Roblox 5-Tier Sanction to Target User */}
         {targetUserForSanction && (
-          <div className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-5 bg-black/85 backdrop-blur-md animate-in fade-in overflow-y-auto">
+          <div className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-5 bg-black/90 md:backdrop-blur-md animate-in fade-in duration-150 overflow-y-auto">
             <div className="bg-slate-900 border-2 border-rose-500/60 rounded-3xl w-full max-w-3xl p-5 sm:p-6 shadow-2xl space-y-4 my-auto">
               
               {/* Header */}
@@ -1529,7 +1529,7 @@ export const DevCloudConsoleModal: React.FC<DevCloudConsoleModalProps> = ({
                         >
                           <div className="font-bold text-[11px] flex items-center justify-between">
                             <span>{tierKey === 'level_1' ? 'Mức 1 (15m)' : tierKey === 'level_2' ? 'Mức 2 (1h)' : tierKey === 'level_3' ? 'Mức 3 (1d)' : tierKey === 'level_4' ? 'Mức 4 (7d)' : 'Mức 5 (Perm)'}</span>
-                            {isSelected && <span className="w-2 h-2 rounded-full bg-rose-400 animate-ping" />}
+                            {isSelected && <span className="w-2 h-2 rounded-full bg-rose-400" />}
                           </div>
                           <div className="text-[10px] text-slate-400 font-mono mt-1 truncate">
                             {t.label.split(':')[1]?.trim() || t.label}
@@ -1702,7 +1702,7 @@ export const DevCloudConsoleModal: React.FC<DevCloudConsoleModalProps> = ({
 
         {/* In-App Confirmation Modal */}
         {confirmModal && (
-          <div className="fixed inset-0 z-80 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+          <div className="fixed inset-0 z-80 flex items-center justify-center p-4 bg-black/85 md:backdrop-blur-sm animate-in fade-in duration-150">
             <div className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-5 shadow-2xl space-y-4">
               <div className="flex items-start gap-3">
                 <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${confirmModal.danger ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40' : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'}`}>
@@ -1734,7 +1734,7 @@ export const DevCloudConsoleModal: React.FC<DevCloudConsoleModalProps> = ({
                       setConfirmModal(null);
                     }
                   }}
-                  className={`px-4 py-2 rounded-xl text-white text-xs font-bold shadow-md transition-all disabled:opacity-50 ${confirmModal.danger ? 'bg-rose-600 hover:bg-rose-500' : 'bg-emerald-600 hover:bg-emerald-500'}`}
+                  className={`px-4 py-2 rounded-xl text-white text-xs font-bold shadow-md transition-colors disabled:opacity-50 ${confirmModal.danger ? 'bg-rose-600 hover:bg-rose-500' : 'bg-emerald-600 hover:bg-emerald-500'}`}
                 >
                   {isConfirmProcessing ? 'Đang xử lý...' : confirmModal.confirmLabel}
                 </button>
@@ -1754,7 +1754,7 @@ export const DevCloudConsoleModal: React.FC<DevCloudConsoleModalProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/90 md:backdrop-blur-md animate-in fade-in duration-150">
       {consoleInner}
     </div>
   );

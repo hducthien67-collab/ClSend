@@ -14,7 +14,7 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'autoUpdate',
         injectRegister: 'script',
-        includeAssets: ['favicon.ico', 'favicon.svg', 'favicon-16x16.png', 'favicon-32x32.png', 'favicon-48x48.png', 'favicon-96x96.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'maskable-icon-512x512.png', 'manifest.json'],
+        includeAssets: ['favicon.ico', 'favicon.svg', 'favicon-16x16.png', 'favicon-32x32.png', 'favicon-48x48.png', 'favicon-96x96.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'maskable-icon-512x512.png', 'manifest.json', 'sw-share-target.js'],
         manifest: {
           id: '/',
           name: 'ClSend - Truyền Tệp Siêu Tốc & Chat Trực Tuyến',
@@ -101,8 +101,25 @@ export default defineConfig(() => {
               icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
             },
           ],
+          share_target: {
+            action: '/?page=send&share_target=1',
+            method: 'POST',
+            enctype: 'multipart/form-data',
+            params: {
+              title: 'title',
+              text: 'text',
+              url: 'url',
+              files: [
+                {
+                  name: 'files',
+                  accept: ['*/*', 'image/*', 'video/*', 'audio/*', 'application/*'],
+                },
+              ],
+            },
+          },
         },
         workbox: {
+          importScripts: ['/sw-share-target.js'],
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,

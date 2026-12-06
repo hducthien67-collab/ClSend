@@ -31,4 +31,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onGoogleLogin: (callback) => {
     ipcRenderer.on('desktop-google-login', (_event, data) => callback(data));
   },
+  onQuickSend: (callback) => {
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on('desktop-quick-send', handler);
+    return () => ipcRenderer.removeListener('desktop-quick-send', handler);
+  },
 });

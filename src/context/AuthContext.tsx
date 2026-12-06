@@ -34,6 +34,7 @@ import {
 import { auth, db, googleProvider, facebookProvider, githubProvider, handleFirestoreError, OperationType } from '../firebase/config';
 import { UserDevice, DeviceType, AppSettings, AppUser, LoginSession, EmailVerificationRecord, AuthProviderType } from '../types';
 import { detectDeviceType, generateDefaultDeviceName, getRandomColor, isSmartTv, getRecommendedTvDpi, detectBrowserInfo, detectLocationInfo, fetchSpecificLocation } from '../utils/device';
+import { getClientNetworkFingerprint, getCachedClientNetworkFingerprint } from '../utils/networkContext';
 import { 
   CustomAuthAccount, 
   hashPassword, 
@@ -488,6 +489,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         latestProfile.deviceName ||
         pickAuth('Thiết bị', 'Device', '设备')
       ).trim();
+      let netFp = getCachedClientNetworkFingerprint();
+      if (!netFp.ipHash && !netFp.subnetHash) {
+        netFp = await Promise.race([
+          getClientNetworkFingerprint(),
+          new Promise<{ ipHash: string; subnetHash: string; isPrivateLan: boolean }>((r) =>
+            setTimeout(() => r({ ipHash: '', subnetHash: '', isPrivateLan: false }), 450)
+          ),
+        ]);
+      }
+
       await setDoc(presenceRef, {
         uid: targetUid,
         deviceId,
@@ -505,6 +516,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           profile && Object.prototype.hasOwnProperty.call(profile, 'customBadgeText')
             ? (profile.customBadgeText || null)
             : (currentSettings.customBadgeText || null),
+        ipHash: netFp.ipHash || null,
+        subnetHash: netFp.subnetHash || null,
         status: 'online',
         lastSeen: new Date().toISOString(),
         lastSeenMs: Date.now(),

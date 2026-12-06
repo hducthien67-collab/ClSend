@@ -42,7 +42,7 @@ export const AchievementsPage: React.FC<AchievementsPageProps> = ({
       />
 
       {/* Top Bar Contract */}
-      <header className="shrink-0 sticky top-0 z-20 bg-[#0b101b]/95 backdrop-blur-md border-b border-slate-800/80 px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-8">
+      <header className="shrink-0 sticky top-0 z-20 bg-[#0b101b]/98 md:bg-[#0b101b]/95 md:backdrop-blur-md border-b border-slate-800/80 px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-8">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
           <button
             type="button"

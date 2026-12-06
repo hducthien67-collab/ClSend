@@ -160,13 +160,13 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             </div>
           </div>
 
-          {/* Navigation Tabs (Gửi / Nhận / Phòng Chat) - Placed directly on the left side (Zalo-style Hover Anti-Lag Activation) */}
+          {/* Navigation Tabs (Gửi / Nhận / Phòng Chat) - Placed directly on the left side */}
           <nav className="hidden md:flex items-center p-1 bg-slate-950/70 border border-slate-800 rounded-xl shrink-0">
             <button
               id="nav-send-tab"
               type="button"
               onClick={() => setActiveTab('send')}
-              className={`group clsend-nav-item flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 transform-gpu cursor-pointer ${
+              className={`group clsend-nav-item flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer ${
                 activeTab === 'send'
                   ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/25'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/60'
@@ -180,7 +180,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
               id="nav-receive-tab"
               type="button"
               onClick={() => setActiveTab('receive')}
-              className={`group clsend-nav-item relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 transform-gpu cursor-pointer ${
+              className={`group clsend-nav-item relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer ${
                 activeTab === 'receive'
                   ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/25'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/60'
@@ -189,7 +189,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
               <Download className={`w-3.5 h-3.5 transition-transform duration-150 ${activeTab === 'receive' ? 'scale-105' : 'group-hover:translate-y-0.5'}`} />
               <span>{t('nav.receive')}</span>
               {incomingCount > 0 && (
-                <span className="w-4 h-4 rounded-full bg-emerald-500 text-slate-950 font-bold text-[10px] flex items-center justify-center animate-bounce">
+                <span className="w-4 h-4 rounded-full bg-emerald-500 text-slate-950 font-bold text-[10px] flex items-center justify-center animate-in zoom-in-90 duration-150 tabular-nums">
                   {incomingCount}
                 </span>
               )}
@@ -202,21 +202,21 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                 setActiveTab('chat');
                 onResetUnreadChat?.();
               }}
-              className={`group clsend-nav-item relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 transform-gpu cursor-pointer ${
+              className={`group clsend-nav-item relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer ${
                 activeTab === 'chat'
                   ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/25'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/60'
               }`}
             >
               <div className="relative">
-                <MessagesSquare className={`w-3.5 h-3.5 transition-transform duration-150 ${activeTab === 'chat' ? 'scale-105' : 'group-hover:scale-110'}`} />
+                <MessagesSquare className={`w-3.5 h-3.5 transition-transform duration-150 ${activeTab === 'chat' ? 'scale-105' : 'group-hover:scale-105'}`} />
                 {unreadMessagesCount > 0 && (
-                  <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-slate-950 animate-pulse" />
+                  <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-slate-950" />
                 )}
               </div>
               <span>{t('nav.chat')}</span>
               {unreadMessagesCount > 0 && (
-                <span className="px-1.5 py-0.2 min-w-[17px] h-[17px] rounded-full bg-emerald-500 text-slate-950 font-black text-[10px] flex items-center justify-center animate-bounce shadow-md border border-emerald-300/40">
+                <span className="px-1.5 py-0.2 min-w-[17px] h-[17px] rounded-full bg-emerald-500 text-slate-950 font-black text-[10px] flex items-center justify-center animate-in zoom-in-90 duration-150 shadow-md border border-emerald-300/40 tabular-nums">
                   {unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}
                 </span>
               )}
@@ -226,13 +226,13 @@ const NavbarComponent: React.FC<NavbarProps> = ({
               id="nav-drive-tab"
               type="button"
               onClick={() => setActiveTab('drive')}
-              className={`group clsend-nav-item relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 transform-gpu cursor-pointer ${
+              className={`group clsend-nav-item relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer ${
                 activeTab === 'drive'
                   ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/25'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/60'
               }`}
             >
-              <Cloud className={`w-3.5 h-3.5 transition-transform duration-150 ${activeTab === 'drive' ? 'scale-105' : 'group-hover:scale-110'}`} />
+              <Cloud className={`w-3.5 h-3.5 transition-transform duration-150 ${activeTab === 'drive' ? 'scale-105' : 'group-hover:scale-105'}`} />
               <span>{t('nav.drive')}</span>
             </button>
           </nav>
@@ -252,9 +252,9 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                 "Smart TV mode is enabled. Click to open Settings & adjust DPI",
                 "智能电视模式已开启。点击打开设置并调整 DPI"
               )}
-              className="flex items-center gap-1 px-2 py-1 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-semibold transition-all shadow-sm"
+              className="flex items-center gap-1 px-2 py-1 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-semibold transition-colors shadow-sm"
             >
-              <Tv className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
+              <Tv className="w-3.5 h-3.5 text-amber-400" />
               <span className="hidden md:inline">Smart TV</span>
             </button>
           )}
@@ -283,7 +283,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                     }
                   }}
                   title={pickLang(currentLang, "Mở TRANG WEB DATASTORE (Dành riêng cho DEV)", "Open DATASTORE WEB PAGE (DEV Only)", "打开 DATASTORE 网页（仅限 DEV）")}
-                  className="px-2 py-1 rounded-lg text-emerald-300 hover:text-white text-xs font-bold transition-all flex items-center gap-1"
+                  className="px-2 py-1 rounded-lg text-emerald-300 hover:text-white text-xs font-bold transition-colors flex items-center gap-1"
                 >
                   <Database className="w-3.5 h-3.5 text-emerald-400" />
                   <span className="hidden sm:inline">DATASTORE</span>
@@ -317,11 +317,11 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                 "Design Studio - Customize avatar, frames, stickers & theme",
                 "设计工作室 - 自定义头像、边框、贴纸与主题"
               )}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600/30 to-purple-600/30 hover:from-indigo-600/50 hover:to-purple-600/50 text-indigo-200 hover:text-white border border-indigo-500/40 hover:border-indigo-400 text-xs font-semibold transition-all shadow-sm group cursor-pointer"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600/30 to-purple-600/30 hover:from-indigo-600/50 hover:to-purple-600/50 text-indigo-200 hover:text-white border border-indigo-500/40 hover:border-indigo-400 text-xs font-semibold transition-colors shadow-sm group cursor-pointer"
             >
               <Palette className="w-3.5 h-3.5 text-indigo-400 group-hover:rotate-12 transition-transform" />
               <span className="hidden sm:inline">{pickLang(currentLang, "Khung Thiết Kế", "Design Studio", "设计工作室")}</span>
-              <Sparkles className="w-3 h-3 text-amber-400 animate-pulse" />
+              <Sparkles className="w-3 h-3 text-amber-400" />
             </button>
           )}
 
@@ -337,9 +337,9 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                 "Bug Tracker & DEV Feedback Center",
                 "缺陷反馈与开发者回应中心"
               )}
-              className="flex items-center gap-1 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-750 text-slate-300 hover:text-emerald-300 border border-slate-700/80 hover:border-emerald-500/40 text-xs font-semibold transition-all shadow-sm group cursor-pointer whitespace-nowrap"
+              className="flex items-center gap-1 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-750 text-slate-300 hover:text-emerald-300 border border-slate-700/80 hover:border-emerald-500/40 text-xs font-semibold transition-colors shadow-sm group cursor-pointer whitespace-nowrap"
             >
-              <Bug className="w-3.5 h-3.5 text-emerald-400 group-hover:scale-110 transition-transform" />
+              <Bug className="w-3.5 h-3.5 text-emerald-400 group-hover:scale-105 transition-transform" />
               <span className="hidden lg:inline">{pickLang(currentLang, "Báo lỗi", "Bugs", "反馈")}</span>
             </button>
           )}
@@ -356,9 +356,9 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                 "Terms of Use & Community Guidelines (Basis for violation handling)",
                 "使用条款与社区规范（违规处理依据）"
               )}
-              className="flex items-center gap-1 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-750 text-slate-300 hover:text-amber-400 border border-slate-700/80 hover:border-amber-500/40 text-xs font-semibold transition-all shadow-sm group cursor-pointer whitespace-nowrap"
+              className="flex items-center gap-1 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-750 text-slate-300 hover:text-amber-400 border border-slate-700/80 hover:border-amber-500/40 text-xs font-semibold transition-colors shadow-sm group cursor-pointer whitespace-nowrap"
             >
-              <Scale className="w-3.5 h-3.5 text-amber-400 group-hover:scale-110 transition-transform" />
+              <Scale className="w-3.5 h-3.5 text-amber-400 group-hover:scale-105 transition-transform" />
               <span className="hidden md:inline">{t('nav.rules')}</span>
             </button>
           )}
@@ -601,7 +601,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             id="mobile-nav-send"
             type="button"
             onClick={() => setActiveTab('send')}
-            className={`flex-1 flex flex-col items-center justify-center py-1.5 px-2 rounded-xl transition-all ${
+            className={`clsend-nav-item flex-1 flex flex-col items-center justify-center py-1.5 px-2 rounded-xl transition-colors duration-150 ${
               activeTab === 'send'
                 ? 'text-emerald-400 font-semibold bg-emerald-500/10'
                 : 'text-slate-400 hover:text-slate-200'
@@ -615,7 +615,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             id="mobile-nav-receive"
             type="button"
             onClick={() => setActiveTab('receive')}
-            className={`flex-1 relative flex flex-col items-center justify-center py-1.5 px-2 rounded-xl transition-all ${
+            className={`clsend-nav-item flex-1 relative flex flex-col items-center justify-center py-1.5 px-2 rounded-xl transition-colors duration-150 ${
               activeTab === 'receive'
                 ? 'text-emerald-400 font-semibold bg-emerald-500/10'
                 : 'text-slate-400 hover:text-slate-200'
@@ -624,7 +624,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             <div className="relative">
               <Download className="w-5 h-5 mb-0.5" />
               {incomingCount > 0 && (
-                <span className="absolute -top-1 -right-2 min-w-4 h-4 px-1 rounded-full bg-emerald-500 text-slate-950 font-bold text-[9px] flex items-center justify-center">
+                <span className="absolute -top-1 -right-2 min-w-4 h-4 px-1 rounded-full bg-emerald-500 text-slate-950 font-bold text-[9px] flex items-center justify-center animate-in zoom-in-90 duration-150 tabular-nums">
                   {incomingCount}
                 </span>
               )}
@@ -636,7 +636,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             id="mobile-nav-chat"
             type="button"
             onClick={() => setActiveTab('chat')}
-            className={`flex-1 relative flex flex-col items-center justify-center py-1.5 px-2 rounded-xl transition-all ${
+            className={`clsend-nav-item flex-1 relative flex flex-col items-center justify-center py-1.5 px-2 rounded-xl transition-colors duration-150 ${
               activeTab === 'chat'
                 ? 'text-emerald-400 font-semibold bg-emerald-500/10'
                 : 'text-slate-400 hover:text-slate-200'
@@ -645,7 +645,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             <div className="relative">
               <MessagesSquare className="w-5 h-5 mb-0.5" />
               {unreadMessagesCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-teal-400 animate-ping" />
+                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-teal-400 ring-2 ring-slate-900" />
               )}
             </div>
             <span className="text-[11px]">{t('nav.chat')}</span>
@@ -655,7 +655,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             id="mobile-nav-drive"
             type="button"
             onClick={() => setActiveTab('drive')}
-            className={`flex-1 relative flex flex-col items-center justify-center py-1.5 px-2 rounded-xl transition-all ${
+            className={`clsend-nav-item flex-1 relative flex flex-col items-center justify-center py-1.5 px-2 rounded-xl transition-colors duration-150 ${
               activeTab === 'drive'
                 ? 'text-emerald-400 font-semibold bg-emerald-500/10'
                 : 'text-slate-400 hover:text-slate-200'
@@ -669,7 +669,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             id="mobile-nav-settings"
             type="button"
             onClick={onOpenSettings}
-            className="flex-1 flex flex-col items-center justify-center py-1.5 px-2 rounded-xl text-slate-400 hover:text-slate-200 transition-all"
+            className="clsend-nav-item flex-1 flex flex-col items-center justify-center py-1.5 px-2 rounded-xl text-slate-400 hover:text-slate-200 transition-colors duration-150"
           >
             <Settings className="w-5 h-5 mb-0.5" />
             <span className="text-[11px]">{t('nav.settings')}</span>

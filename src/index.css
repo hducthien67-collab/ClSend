@@ -56,7 +56,7 @@ svg {
   color: #020617 !important;
 }
 
-/* 2. Cho phép bôi đen tất cả văn bản có nút Sao Chép hoặc đánh dấu copyable */
+/* Allow text selection on explicitly copyable targets */
 .copyable-text,
 .selectable-text,
 .select-text,
@@ -97,7 +97,7 @@ code,
   background: rgba(16, 185, 129, 0.8);
 }
 
-/* Hide scrollbar for mobile screens */
+/* Hide scrollbar utility */
 .no-scrollbar::-webkit-scrollbar {
   display: none !important;
   width: 0 !important;
@@ -124,18 +124,17 @@ code,
   will-change: scroll-position;
 }
 
-/* Isolate each message bubble without content-visibility height pop-in thrash */
 .chat-bubble-item {
   contain: layout style;
 }
 
-/* Skip layout & paint for off-screen achievement/grid cards until scrolled near viewport */
+/* Skip layout & paint for off-screen cards until scrolled near viewport */
 .scroll-card-item {
   content-visibility: auto;
   contain-intrinsic-size: auto 136px;
 }
 
-/* Skip hover hit-testing, CSS transitions, and background animations while actively scrolling */
+/* Pause expensive background work & hover transitions while actively scrolling */
 .chat-scroll-container.is-scrolling .chat-bubble-item,
 .chat-scroll-container.is-scrolling .chat-bubble-item *,
 .smooth-scroll-pane.is-scrolling .scroll-card-item,
@@ -155,24 +154,23 @@ body.is-scrolling .animate-bounce {
   animation-play-state: paused !important;
 }
 
-/* ==========================================================
-   HIỆU ỨNG TẤM VẢI LỤA CUỘN & ÁNH SÁNG LOGO TỪ TRÊN XUỐNG DƯỚI
-   ========================================================== */
+body.is-scrolling .clsend-card-interactive:hover {
+  transform: none !important;
+}
 
-/* 1. Vệt sáng dải lụa cuộn chéo qua Logo từ góc trên-trái xuống góc dưới-phải */
+/* ==========================================================
+   SILK LOGO & SMOOTH INPUTS (COMPOSITOR-ONLY)
+   ========================================================== */
 @keyframes silk-roll {
   0% {
-    transform: translate(-100%, -100%) rotate(35deg);
+    transform: translate3d(-100%, -100%, 0) rotate(35deg);
     opacity: 0;
   }
-  20% {
-    opacity: 0.85;
-  }
-  80% {
+  20%, 80% {
     opacity: 0.85;
   }
   100% {
-    transform: translate(100%, 100%) rotate(35deg);
+    transform: translate3d(100%, 100%, 0) rotate(35deg);
     opacity: 0;
   }
 }
@@ -181,38 +179,39 @@ body.is-scrolling .animate-bounce {
   animation: silk-roll 3.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
-/* 2. Hiệu ứng chuyển tab mượt mà không lag (Smooth Tab Switch Transition) */
+/* Crisp Tab Switch Transition (no blank flash, no scale text blur) */
 @keyframes tabEnter {
   0% {
-    opacity: 0;
-    transform: translateY(6px) scale(0.995);
+    opacity: 0.45;
+    transform: translate3d(0, 6px, 0);
   }
   100% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 .animate-tab-switch {
-  animation: tabEnter 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: tabEnter 175ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes fadeIn {
   from {
-    opacity: 0.3;
-    transform: translateY(3px);
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 
-.animate-fadeIn {
-  animation: fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+.animate-fadeIn,
+.animate-fade-in {
+  animation: fadeIn 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-/* 3. Con trỏ viết chữ mượt mà (Smooth Caret Pulse) */
+/* Smooth Caret Pulse */
 @keyframes smooth-caret {
   0%, 100% {
     opacity: 1;
@@ -228,12 +227,10 @@ body.is-scrolling .animate-bounce {
   animation: smooth-caret 0.9s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
-/* 4. Hiệu ứng Ô Viết Chữ Siêu Mượt (Ultra-Smooth Input Styling & Glow) */
+/* Lightweight Input Transitions (no box-shadow/transform layout churn on every input) */
 input, textarea, select {
-  transition: border-color 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-              box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-              background-color 0.2s ease,
-              transform 0.15s ease;
+  transition: border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+              background-color 150ms ease;
   caret-color: #10b981;
 }
 
@@ -241,30 +238,26 @@ input:focus, textarea:focus, select:focus {
   caret-color: #34d399;
 }
 
-/* Lớp ô nhập chữ mượt mà chuẩn đẹp (Smooth Input Class) */
 .smooth-input {
-  transition: border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
-              box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1),
-              background-color 0.2s ease;
+  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+              background-color 180ms ease;
   background: rgba(15, 23, 42, 0.88);
 }
 
 .smooth-input:hover {
   border-color: rgba(51, 65, 85, 0.9);
-  background: rgba(15, 23, 42, 0.9);
+  background: rgba(15, 23, 42, 0.92);
 }
 
 .smooth-input:focus {
   border-color: rgba(16, 185, 129, 0.85) !important;
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2), 0 0 20px rgba(16, 185, 129, 0.12) !important;
-  background: rgba(2, 6, 23, 0.95) !important;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18) !important;
+  background: rgba(2, 6, 23, 0.96) !important;
 }
 
 .gpu-smooth-card {
-  transform: translateZ(0);
-  -webkit-transform: translateZ(0);
+  transform: translate3d(0, 0, 0);
   backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
 }
 
 .smooth-modal-scroll {
@@ -273,93 +266,61 @@ input:focus, textarea:focus, select:focus {
   scrollbar-width: thin;
 }
 
-/* 5. Hiệu ứng chữ phun ra từ dấu |, nhảy lên nhẹ & Dần hiện ra siêu mượt */
+/* Kinetic Typing Effects (GPU compositor-only: zero blur/width/shadow repaint) */
 @keyframes charEmergeFromCaret {
   0% {
     opacity: 0;
-    transform: translateX(12px) translateY(5px) scale(0.65) scaleX(0.25);
+    transform: translate3d(8px, 4px, 0) scale(0.76);
     color: #6ee7b7;
-    filter: blur(4px);
-    text-shadow: 0 0 14px #10b981, 0 0 28px rgba(16, 185, 129, 0.9);
   }
-  30% {
-    opacity: 0.65;
-    transform: translateX(5px) translateY(-5px) scale(1.18) scaleX(0.85);
-    filter: blur(1.5px);
+  45% {
+    opacity: 0.9;
+    transform: translate3d(1px, -2px, 0) scale(1.08);
     color: #a7f3d0;
-    text-shadow: 0 0 10px #34d399, 0 0 20px rgba(52, 211, 153, 0.6);
-  }
-  65% {
-    opacity: 0.92;
-    transform: translateX(-1px) translateY(-1px) scale(1.04) scaleX(1.02);
-    filter: blur(0px);
-    color: #d1fae5;
-    text-shadow: 0 0 6px rgba(52, 211, 153, 0.4);
-  }
-  85% {
-    opacity: 0.98;
-    transform: translateX(0.5px) translateY(1px) scale(0.98);
-    color: #ecfdf5;
   }
   100% {
     opacity: 1;
-    transform: translateX(0) translateY(0) scale(1) scaleY(1);
+    transform: translate3d(0, 0, 0) scale(1);
     color: inherit;
-    filter: none;
-    text-shadow: none;
   }
 }
 
 .animate-char-emerge-from-caret {
   display: inline-block;
   transform-origin: bottom center;
-  animation: charEmergeFromCaret 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-  will-change: transform, opacity, filter, color;
-  transform: translateZ(0);
+  animation: charEmergeFromCaret 210ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes charSoftSettle {
   0% {
-    opacity: 0.8;
+    opacity: 0.82;
     color: #d1fae5;
-    filter: blur(0.5px);
   }
   100% {
     opacity: 1;
     color: inherit;
-    filter: none;
   }
 }
 
 .animate-char-settle {
   display: inline-block;
-  animation: charSoftSettle 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: charSoftSettle 160ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes spaceEmergeFromCaret {
   0% {
     opacity: 0;
-    width: 0px;
-    transform: scaleX(0.1) translateX(8px);
+    transform: translate3d(6px, 0, 0) scaleX(0.2);
     background-color: #34d399;
-    box-shadow: 0 0 14px #10b981;
   }
-  35% {
+  40% {
     opacity: 0.9;
-    width: 14px;
-    transform: scaleX(1.4);
+    transform: translate3d(0, 0, 0) scaleX(1.35);
     background-color: rgba(52, 211, 153, 0.75);
-    box-shadow: 0 0 12px #10b981;
-  }
-  70% {
-    opacity: 0.4;
-    width: 8px;
-    transform: scaleX(1.1);
   }
   100% {
     opacity: 0;
-    width: 6px;
-    transform: scaleX(1);
+    transform: translate3d(0, 0, 0) scaleX(1);
     background-color: transparent;
   }
 }
@@ -367,108 +328,92 @@ input:focus, textarea:focus, select:focus {
 .animate-space-emerge {
   display: inline-block;
   vertical-align: middle;
+  width: 8px;
   height: 4px;
   border-radius: 9999px;
-  animation: spaceEmergeFromCaret 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: spaceEmergeFromCaret 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes caretPulseEmitter {
   0% {
-    transform: scaleY(1) scaleX(1);
-    box-shadow: 0 0 8px #10b981;
+    transform: translate3d(0, 0, 0) scaleY(1) scaleX(1);
   }
   35% {
-    transform: scaleY(1.25) scaleX(1.45) translateX(1px);
-    box-shadow: 0 0 16px #34d399, 0 0 28px rgba(16, 185, 129, 0.9);
+    transform: translate3d(1px, 0, 0) scaleY(1.2) scaleX(1.35);
     background-color: #6ee7b7;
   }
   100% {
-    transform: scaleY(1) scaleX(1) translateX(0);
-    box-shadow: 0 0 8px #10b981;
+    transform: translate3d(0, 0, 0) scaleY(1) scaleX(1);
     background-color: #10b981;
   }
 }
 
 .animate-caret-emitter {
-  animation: caretPulseEmitter 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: transform, box-shadow;
-  transform: translateZ(0);
+  animation: caretPulseEmitter 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* 6. Hiệu ứng xuất hiện chữ siêu mượt, nhẹ nhàng, không lag (Ultra-Smooth Kinetic Text & Message Reveal) */
 @keyframes textReveal {
   0% {
     opacity: 0;
-    transform: translateY(4px) scale(0.98);
-  }
-  60% {
-    opacity: 0.95;
-    transform: translateY(-0.5px) scale(1.01);
+    transform: translate3d(0, 4px, 0) scale(0.98);
   }
   100% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 .animate-text-reveal {
   display: inline-block;
-  animation: textReveal 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  will-change: transform, opacity;
-  transform: translateZ(0);
+  animation: textReveal 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes charGlowLead {
   0% {
-    opacity: 0.4;
+    opacity: 0.45;
     color: #6ee7b7;
-    text-shadow: 0 0 8px rgba(16, 185, 129, 0.9);
-    transform: scale(1.08) translateY(-1px);
+    transform: translate3d(0, -1px, 0) scale(1.06);
   }
   100% {
     opacity: 1;
     color: inherit;
-    text-shadow: none;
-    transform: scale(1) translateY(0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 .animate-char-glow {
   display: inline-block;
-  animation: charGlowLead 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  will-change: transform, opacity;
-  transform: translateZ(0);
+  animation: charGlowLead 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes messageEnter {
   0% {
     opacity: 0;
-    transform: translateY(6px) scale(0.995);
+    transform: translate3d(0, 6px, 0);
   }
   100% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 .animate-message-enter {
-  animation: messageEnter 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: messageEnter 170ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* 6. Hiệu ứng nút cách & chữ chuyển động ĐÀN HỒI SIÊU MƯỢT (Elastic Spring & Kinetic Typography) */
 @keyframes elasticCharPop {
   0% {
     opacity: 0;
-    transform: translateY(6px) scale(0.85);
+    transform: translate3d(0, 5px, 0) scale(0.86);
   }
-  50% {
+  55% {
     opacity: 1;
-    transform: translateY(-2px) scale(1.1);
+    transform: translate3d(0, -1.5px, 0) scale(1.07);
     color: #6ee7b7;
   }
   100% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
     color: inherit;
   }
 }
@@ -476,31 +421,21 @@ input:focus, textarea:focus, select:focus {
 .animate-elastic-char {
   display: inline-block;
   transform-origin: bottom center;
-  animation: elasticCharPop 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  will-change: transform, opacity;
-  transform: translateZ(0);
+  animation: elasticCharPop 190ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes elasticSpaceBounce {
   0% {
-    width: 2px;
-    transform: scaleX(0.2) scaleY(1.6);
-    opacity: 0.2;
+    transform: scale3d(0.3, 1.4, 1);
+    opacity: 0.25;
   }
-  40% {
-    width: 16px;
-    transform: scaleX(1.6) scaleY(0.65);
+  45% {
+    transform: scale3d(1.45, 0.72, 1);
     background-color: rgba(52, 211, 153, 0.8);
-    box-shadow: 0 0 16px #10b981, 0 0 30px rgba(16, 185, 129, 0.6);
     opacity: 1;
   }
-  75% {
-    width: 8px;
-    transform: scaleX(0.85) scaleY(1.15);
-  }
   100% {
-    width: 6px;
-    transform: scaleX(1) scaleY(1);
+    transform: scale3d(1, 1, 1);
     background-color: rgba(16, 185, 129, 0.35);
     opacity: 0.7;
   }
@@ -509,100 +444,87 @@ input:focus, textarea:focus, select:focus {
 .animate-elastic-space {
   display: inline-block;
   vertical-align: middle;
+  width: 8px;
   height: 6px;
   border-radius: 9999px;
-  animation: elasticSpaceBounce 0.42s cubic-bezier(0.34, 1.75, 0.64, 1) forwards;
+  animation: elasticSpaceBounce 280ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes elasticJellySquash {
   0% {
-    transform: scale(0.9) scaleX(0.8) scaleY(1.25);
+    transform: scale3d(0.92, 1.15, 1);
   }
-  30% {
-    transform: scale(1.28) scaleX(1.4) scaleY(0.65);
-    box-shadow: 0 0 20px #10b981, 0 0 40px rgba(52, 211, 153, 0.7);
+  40% {
+    transform: scale3d(1.16, 0.78, 1);
   }
-  60% {
-    transform: scale(0.94) scaleX(0.9) scaleY(1.12);
-  }
-  80% {
-    transform: scale(1.05) scaleX(1.06) scaleY(0.95);
+  75% {
+    transform: scale3d(0.97, 1.04, 1);
   }
   100% {
-    transform: scale(1) scaleX(1) scaleY(1);
+    transform: scale3d(1, 1, 1);
   }
 }
 
 .animate-jelly-squash {
-  animation: elasticJellySquash 0.45s cubic-bezier(0.34, 1.75, 0.64, 1) forwards;
+  animation: elasticJellySquash 300ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes smooth-space-pulse {
-  0% {
-    transform: scaleX(0.88) translateY(0);
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scaleX(0.9);
     opacity: 0.6;
   }
   50% {
-    transform: scaleX(1.2) translateY(-2px);
+    transform: translate3d(0, -2px, 0) scaleX(1.15);
     opacity: 1;
-    box-shadow: 0 0 14px rgba(16, 185, 129, 0.9);
-  }
-  100% {
-    transform: scaleX(0.88) translateY(0);
-    opacity: 0.6;
   }
 }
 
 .animate-space-pulse {
-  animation: smooth-space-pulse 1.4s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+  animation: smooth-space-pulse 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 @keyframes space-glide {
   0% {
-    width: 20px;
-    transform: scale(0.8) scaleX(0.6);
+    transform: scale3d(0.55, 1, 1);
     opacity: 0.4;
   }
-  40% {
-    width: 68px;
-    transform: scale(1.25) scaleX(1.35) scaleY(0.7);
+  45% {
+    transform: scale3d(1.25, 0.8, 1);
     opacity: 1;
-    box-shadow: 0 0 20px #10b981;
   }
   100% {
-    width: 44px;
-    transform: scale(1) scaleX(1) scaleY(1);
+    transform: scale3d(1, 1, 1);
     opacity: 0.85;
   }
 }
 
 .animate-space-glide {
-  animation: space-glide 0.38s cubic-bezier(0.34, 1.75, 0.64, 1) forwards;
+  width: 44px;
+  animation: space-glide 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes space-tap {
   0% {
-    transform: scale(0.92);
+    transform: scale3d(0.94, 0.94, 1);
     background-color: rgba(16, 185, 129, 0.4);
   }
   50% {
-    transform: scale(1.08);
-    background-color: rgba(16, 185, 129, 0.9);
+    transform: scale3d(1.06, 1.06, 1);
+    background-color: rgba(16, 185, 129, 0.85);
   }
   100% {
-    transform: scale(1);
+    transform: scale3d(1, 1, 1);
     background-color: rgba(16, 185, 129, 0.2);
   }
 }
 
 .animate-space-tap {
-  animation: space-tap 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: space-tap 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* ==========================================================
-   SMART TV & 10-FOOT LEANBACK UI ADAPTATIONS
-   Keeps standard responsive layouts on all TV brands (Samsung, LG, Sony, TCL, Android TV)
-   while providing distinct remote control focus indicators and high-DPI safety
+   SMART TV, HIGH-DPI & MODAL SCROLL LOCK
    ========================================================== */
 html.tv-mode {
   user-select: none;
@@ -619,7 +541,6 @@ html.high-dpi-device * {
   box-sizing: border-box;
 }
 
-/* Ensure flex/grid items don't blow out on extreme DPI phones or TV browsers */
 html.high-dpi-device .min-w-0,
 html.tv-mode .min-w-0 {
   min-width: 0 !important;
@@ -633,7 +554,6 @@ html.tv-mode [tabindex]:focus-visible,
   outline-offset: 2px !important;
 }
 
-/* Modal Open: Fast scroll locking without wildcard attribute selectors */
 body.modal-open,
 body.modal-open #root,
 body.modal-open .chat-scroll-container {
@@ -641,15 +561,7 @@ body.modal-open .chat-scroll-container {
   overscroll-behavior: contain !important;
 }
 
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-.no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-
-/* Safe-area insets for notches, punch-holes, and mobile navigation bars */
+/* Safe-area insets */
 .safe-top {
   padding-top: max(8px, env(safe-area-inset-top, 8px)) !important;
 }
@@ -663,13 +575,13 @@ body.modal-open .chat-scroll-container {
   padding-right: max(8px, env(safe-area-inset-right, 8px)) !important;
 }
 
-/* Strict horizontal containment to prevent crooked/shifted layouts */
+/* Strict horizontal containment */
 html, body, #root {
   max-width: 100vw;
   overflow-x: hidden !important;
 }
 
-/* Profile Popover / Tooltip Micro-interaction with GPU Acceleration (60 FPS) */
+/* Profile Popover Micro-interaction */
 @keyframes profilePopEnter {
   0% {
     opacity: 0;
@@ -682,9 +594,7 @@ html, body, #root {
 }
 
 .animate-profile-pop {
-  animation: profilePopEnter 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  will-change: transform, opacity;
-  transform: translate3d(0, 0, 0);
+  animation: profilePopEnter 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
   backface-visibility: hidden;
 }
 
@@ -697,11 +607,11 @@ html, body, #root {
     opacity: 0.5;
   }
   33% {
-    transform: translate3d(50px, -40px, 0) scale(1.15);
-    opacity: 0.8;
+    transform: translate3d(44px, -36px, 0) scale(1.12);
+    opacity: 0.78;
   }
   66% {
-    transform: translate3d(-30px, 30px, 0) scale(0.92);
+    transform: translate3d(-28px, 26px, 0) scale(0.94);
     opacity: 0.45;
   }
 }
@@ -712,12 +622,12 @@ html, body, #root {
     opacity: 0.45;
   }
   40% {
-    transform: translate3d(-60px, 45px, 0) scale(1.18);
-    opacity: 0.75;
+    transform: translate3d(-52px, 40px, 0) scale(1.14);
+    opacity: 0.72;
   }
   80% {
-    transform: translate3d(40px, -25px, 0) scale(0.9);
-    opacity: 0.4;
+    transform: translate3d(34px, -22px, 0) scale(0.92);
+    opacity: 0.42;
   }
 }
 
@@ -727,17 +637,8 @@ html, body, #root {
     opacity: 0.4;
   }
   50% {
-    transform: translate3d(35px, 50px, 0) scale(1.25);
-    opacity: 0.65;
-  }
-}
-
-@keyframes background-cyber-grid {
-  0% {
-    background-position: 0 0;
-  }
-  100% {
-    background-position: 64px 64px;
+    transform: translate3d(30px, 42px, 0) scale(1.18);
+    opacity: 0.62;
   }
 }
 
@@ -769,19 +670,8 @@ body.modal-open .animate-ping {
   animation: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .animate-aurora-orb-1,
-  .animate-aurora-orb-2,
-  .animate-aurora-orb-3,
-  .animate-cyber-grid,
-  .badge-sheen-frame::after,
-  .animate-achievement-in {
-    animation: none !important;
-  }
-}
-
 /* ==========================================================
-   GAMIFIED ACHIEVEMENT BADGE DIAGONAL GLOSSY SHEEN & TOASTS
+   ACHIEVEMENT BADGES, CARDS & TOASTS
    ========================================================== */
 @keyframes badge-diagonal-sheen {
   0% {
@@ -830,7 +720,6 @@ body.modal-open .animate-ping {
   animation-duration: 2.3s;
 }
 
-/* Lightweight static diagonal glossy highlight for compact inline chat badges (zero GPU animation layer overhead) */
 .badge-sheen-static {
   position: relative;
   overflow: hidden;
@@ -845,11 +734,7 @@ body.modal-open .animate-ping {
 @keyframes achievement-toast-in {
   0% {
     opacity: 0;
-    transform: translate3d(28px, -10px, 0) scale(0.95);
-  }
-  65% {
-    opacity: 1;
-    transform: translate3d(-3px, 2px, 0) scale(1.01);
+    transform: translate3d(20px, -6px, 0) scale(0.96);
   }
   100% {
     opacity: 1;
@@ -858,8 +743,7 @@ body.modal-open .animate-ping {
 }
 
 .animate-achievement-in {
-  animation: achievement-toast-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  will-change: transform, opacity;
+  animation: achievement-toast-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes achievement-bar-shrink {
@@ -877,11 +761,10 @@ body.modal-open .animate-ping {
   will-change: transform;
 }
 
-/* Interactive Achievement Card & Hierarchy Controls (GPU compositor-only transforms) */
 @keyframes achievement-card-reveal {
   0% {
     opacity: 0;
-    transform: translate3d(0, 8px, 0) scale(0.985);
+    transform: translate3d(0, 7px, 0) scale(0.985);
   }
   100% {
     opacity: 1;
@@ -890,47 +773,46 @@ body.modal-open .animate-ping {
 }
 
 .achievement-card-interactive {
-  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
-              border-color 180ms ease,
-              background-color 180ms ease;
+  transition: transform 170ms cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 160ms ease,
+              background-color 160ms ease;
 }
 
 @media (hover: hover) {
   .achievement-card-interactive:hover {
-    transform: translate3d(0, -3px, 0);
-    box-shadow: 0 12px 26px -14px rgba(15, 23, 42, 0.9), 0 0 0 1px rgba(148, 163, 184, 0.16);
+    transform: translate3d(0, -2px, 0);
   }
 }
 
 .achievement-card-interactive:active {
-  transform: translate3d(0, 0, 0) scale(0.985);
+  transform: translate3d(0, 0, 0) scale(0.986);
 }
 
 .achievement-card-emblem {
-  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
-              border-color 200ms ease;
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 180ms ease;
 }
 
 @media (hover: hover) {
   .achievement-card-interactive:hover .achievement-card-emblem {
-    transform: scale(1.08) rotate(-3deg);
+    transform: scale(1.07) rotate(-3deg);
   }
 }
 
 .achievement-card-reveal {
-  animation: achievement-card-reveal 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: achievement-card-reveal 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .achievement-progress-scale {
   transform-origin: left center;
-  transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 360ms cubic-bezier(0.16, 1, 0.3, 1);
   will-change: transform;
 }
 
 @keyframes achievement-modal-pop {
   0% {
     opacity: 0;
-    transform: translate3d(0, 12px, 0) scale(0.96);
+    transform: translate3d(0, 10px, 0) scale(0.972);
   }
   100% {
     opacity: 1;
@@ -938,27 +820,16 @@ body.modal-open .animate-ping {
   }
 }
 
-.animate-achievement-modal-pop {
-  animation: achievement-modal-pop 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  will-change: transform, opacity;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .achievement-card-interactive,
-  .achievement-card-emblem,
-  .achievement-progress-scale,
-  .achievement-card-reveal,
-  .animate-achievement-modal-pop {
-    animation: none !important;
-    transition: none !important;
-    transform: none !important;
-  }
+.animate-achievement-modal-pop,
+.animate-modal-panel,
+.clsend-modal-enter {
+  animation: achievement-modal-pop 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  backface-visibility: hidden;
 }
 
 /* ==========================================================
-   ULTRA-PERFORMANCE SMOOTHNESS & INSTANT TAP RESPONSE
+   ULTRA-PERFORMANCE TOUCH & MOTION SYSTEM (GPU-ONLY)
    ========================================================== */
-/* Disable mobile 300ms double-tap click delay across all clickable elements */
 button,
 a,
 input,
@@ -968,15 +839,12 @@ textarea,
   touch-action: manipulation;
 }
 
-.modal-overlay, 
+.modal-overlay,
 .gpu-accelerated,
 [role="dialog"] {
-  will-change: transform, opacity;
+  backface-visibility: hidden;
 }
 
-/* ==========================================================
-   COMPOSITOR-ONLY ENTRANCE & TOUCH INTERACTION MOTION SYSTEM
-   ========================================================== */
 @keyframes clsend-enter-kf {
   0% {
     opacity: var(--clsend-enter-opacity, 1);
@@ -992,14 +860,13 @@ textarea,
   }
 }
 
-/* Native Tailwind-compatible .animate-in utility suite (GPU transform + opacity only) */
 .animate-in {
   --clsend-enter-opacity: 1;
   --clsend-enter-scale: 1;
   --clsend-enter-translate-x: 0px;
   --clsend-enter-translate-y: 0px;
   animation-name: clsend-enter-kf;
-  animation-duration: var(--clsend-enter-duration, 200ms);
+  animation-duration: var(--clsend-enter-duration, 180ms);
   animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
   animation-fill-mode: both;
 }
@@ -1008,9 +875,9 @@ textarea,
 .fade-in-0 { --clsend-enter-opacity: 0; }
 .fade-in-50 { --clsend-enter-opacity: 0.5; }
 
-.zoom-in { --clsend-enter-scale: 0.94; }
-.zoom-in-90 { --clsend-enter-scale: 0.9; }
-.zoom-in-95 { --clsend-enter-scale: 0.95; }
+.zoom-in { --clsend-enter-scale: 0.96; }
+.zoom-in-90 { --clsend-enter-scale: 0.92; }
+.zoom-in-95 { --clsend-enter-scale: 0.965; }
 
 .slide-in-from-top,
 .slide-in-from-top-3 { --clsend-enter-translate-y: -12px; }
@@ -1018,12 +885,12 @@ textarea,
 .slide-in-from-top-2 { --clsend-enter-translate-y: -8px; }
 .slide-in-from-top-4 { --clsend-enter-translate-y: -16px; }
 
-.slide-in-from-bottom,
-.slide-in-from-bottom-3 { --clsend-enter-translate-y: 12px; }
+.slide-in-from-bottom { --clsend-enter-translate-y: 26px; }
 .slide-in-from-bottom-1 { --clsend-enter-translate-y: 4px; }
 .slide-in-from-bottom-2 { --clsend-enter-translate-y: 8px; }
+.slide-in-from-bottom-3 { --clsend-enter-translate-y: 12px; }
 .slide-in-from-bottom-4 { --clsend-enter-translate-y: 16px; }
-.slide-in-from-bottom-5 { --clsend-enter-translate-y: 20px; }
+.slide-in-from-bottom-5 { --clsend-enter-translate-y: 22px; }
 
 .slide-in-from-left,
 .slide-in-from-left-3 { --clsend-enter-translate-x: -12px; }
@@ -1037,57 +904,68 @@ textarea,
 
 .animate-in.duration-100 { --clsend-enter-duration: 100ms; }
 .animate-in.duration-150 { --clsend-enter-duration: 150ms; }
-.animate-in.duration-200 { --clsend-enter-duration: 200ms; }
-.animate-in.duration-300 { --clsend-enter-duration: 280ms; }
-.animate-in.duration-500 { --clsend-enter-duration: 360ms; }
+.animate-in.duration-200 { --clsend-enter-duration: 185ms; }
+.animate-in.duration-300 { --clsend-enter-duration: 240ms; }
+.animate-in.duration-500 { --clsend-enter-duration: 300ms; }
 
 @keyframes clsend-soft-enter {
   0% {
     opacity: 0;
-    transform: translate3d(0, 10px, 0) scale(0.988);
+    transform: translate3d(0, 8px, 0);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
-.clsend-enter {
-  animation: clsend-soft-enter 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+.clsend-enter,
+.animate-mobile-screen-in {
+  animation: clsend-soft-enter 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-.clsend-enter-stagger {
-  animation: clsend-soft-enter 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
-  animation-delay: calc(min(var(--stagger-index, 0), 10) * 32ms);
+.clsend-enter-stagger,
+.animate-card-enter {
+  animation: clsend-soft-enter 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(min(var(--stagger-index, 0), 6) * 20ms);
 }
 
 @keyframes clsend-tab-enter {
   0% {
-    opacity: 0;
-    transform: translate3d(0, 8px, 0) scale(0.994);
+    opacity: 0.62;
+    transform: translate3d(0, 5px, 0);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 .clsend-tab-panel-active {
-  animation: clsend-tab-enter 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: clsend-tab-enter 170ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-.clsend-modal-enter {
-  animation: achievement-modal-pop 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
-  will-change: transform, opacity;
+@keyframes clsend-sheet-up {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 28px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
-/* Tactile card & list-item hover/press feedback (compositor-only, scroll-safe) */
+.animate-sheet-up {
+  animation: clsend-sheet-up 210ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  backface-visibility: hidden;
+}
+
+/* Tactile Card & Interactive Surface */
 .clsend-card-interactive {
-  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
-              border-color 180ms ease,
-              background-color 180ms ease,
-              box-shadow 200ms ease,
-              opacity 160ms ease;
+  transition: transform 170ms cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 150ms ease,
+              background-color 150ms ease;
 }
 
 @media (hover: hover) {
@@ -1097,64 +975,87 @@ textarea,
 }
 
 .clsend-card-interactive:active {
-  transform: translate3d(0, 0, 0) scale(0.984);
+  transform: translate3d(0, 0, 0) scale(0.988);
 }
 
 .clsend-nav-item {
-  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
-              color 160ms ease,
-              background-color 160ms ease,
-              opacity 140ms ease;
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
+              color 140ms ease,
+              background-color 140ms ease;
 }
 
 .clsend-nav-item:active {
-  scale: 0.94;
+  transform: scale(0.965);
 }
 
-/* Global tactile press response using CSS `scale` property (safe with translate-* positioning) */
-button:not(:disabled):not([aria-disabled="true"]):not([data-no-tap-scale="true"]),
-[role="button"]:not([aria-disabled="true"]):not([data-no-tap-scale="true"]):not(.fixed.inset-0) {
-  transition-property: scale, opacity, background-color, border-color, color, box-shadow;
-  transition-duration: 150ms;
+.interactive-press {
+  transition: transform 130ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.interactive-press:active {
+  transform: scale(0.975);
+}
+
+/* Clean, non-stacking global tap response (never dims opacity or double-scales switches/custom-scaled controls) */
+:where(button, [role="button"]):not(:disabled):not([aria-disabled="true"]):not([role="switch"]):not([data-no-tap-scale="true"]):not(.fixed.inset-0):not(.clsend-card-interactive):not(.clsend-nav-item):not(.achievement-card-interactive):not(.interactive-press) {
+  transition-property: scale, transform, opacity, background-color, border-color, color, box-shadow;
+  transition-duration: 135ms;
   transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-button:not(:disabled):not([aria-disabled="true"]):not([data-no-tap-scale="true"]):active,
-[role="button"]:not([aria-disabled="true"]):not([data-no-tap-scale="true"]):not(.fixed.inset-0):active,
-.active\:scale-98:active {
-  scale: 0.965;
-  opacity: 0.92;
+:where(button, [role="button"]):not(:disabled):not([aria-disabled="true"]):not([role="switch"]):not([data-no-tap-scale="true"]):not(.fixed.inset-0):not(.clsend-card-interactive):not(.clsend-nav-item):not(.achievement-card-interactive):not(.interactive-press):not([class*="active:scale-"]):active {
+  scale: 0.978;
 }
 
-/* Suppress hover transforms while scrolling */
-body.is-scrolling .clsend-card-interactive:hover {
-  transform: none !important;
-}
-
-/* Smooth layout containment */
 .content-contained {
   contain: layout style;
 }
 
+/* ==========================================================
+   REDUCED MOTION & LOCAL DEVELOPER MODE SETTINGS
+   ========================================================== */
 @media (prefers-reduced-motion: reduce) {
+  .animate-aurora-orb-1,
+  .animate-aurora-orb-2,
+  .animate-aurora-orb-3,
+  .animate-cyber-grid,
+  .badge-sheen-frame::after,
+  .animate-achievement-in,
+  .achievement-card-reveal,
+  .animate-achievement-modal-pop,
+  .animate-modal-panel,
+  .clsend-modal-enter,
   .animate-in,
   .clsend-enter,
   .clsend-enter-stagger,
+  .animate-mobile-screen-in,
+  .animate-card-enter,
   .clsend-tab-panel-active,
-  .clsend-modal-enter,
+  .animate-sheet-up,
   .animate-tab-switch,
   .animate-fadeIn,
+  .animate-fade-in,
   .animate-profile-pop {
     animation: none !important;
   }
+
+  .achievement-card-interactive,
+  .achievement-card-emblem,
+  .achievement-progress-scale,
   .clsend-card-interactive,
   .clsend-nav-item,
+  .interactive-press,
   button,
   [role="button"] {
     transition-duration: 0.01ms !important;
   }
+
+  .achievement-card-interactive:hover,
+  .achievement-card-interactive:active,
   .clsend-card-interactive:hover,
   .clsend-card-interactive:active,
+  .clsend-nav-item:active,
+  .interactive-press:active,
   button:active,
   [role="button"]:active {
     transform: none !important;
@@ -1162,9 +1063,6 @@ body.is-scrolling .clsend-card-interactive:hover {
   }
 }
 
-/* ==========================================================
-   LOCAL DEVELOPER MODE CLIENT SETTINGS
-   ========================================================== */
 html.clsend-reduce-motion *,
 html.clsend-reduce-motion *::before,
 html.clsend-reduce-motion *::after {

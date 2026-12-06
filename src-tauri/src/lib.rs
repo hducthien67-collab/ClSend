@@ -5,6 +5,8 @@ use tauri::{
     Manager, WindowEvent,
 };
 
+use tauri_plugin_opener::OpenerExt;
+
 static IS_QUITTING: AtomicBool = AtomicBool::new(false);
 
 fn show_main_window(app: &tauri::AppHandle) {
@@ -12,6 +14,16 @@ fn show_main_window(app: &tauri::AppHandle) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
+    }
+}
+
+fn open_downloads_folder(app: &tauri::AppHandle) {
+    if let Ok(base_dir) = app.path().download_dir() {
+        let target_dir = base_dir.join("ClSend");
+        let _ = std::fs::create_dir_all(&target_dir);
+        let _ = app
+            .opener()
+            .open_path(target_dir.to_string_lossy().to_string(), None::<&str>);
     }
 }
 
@@ -25,8 +37,10 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let show_item = MenuItem::with_id(app, "show", "Mở ClSend", true, None::<&str>)?;
+            let open_downloads_item =
+                MenuItem::with_id(app, "open_downloads", "Mở thư mục nhận tệp", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Thoát ứng dụng", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
+            let menu = Menu::with_items(app, &[&show_item, &open_downloads_item, &quit_item])?;
 
             let mut tray_builder = TrayIconBuilder::with_id("clsend-tray")
                 .menu(&menu)
@@ -34,6 +48,7 @@ pub fn run() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => show_main_window(app),
+                    "open_downloads" => open_downloads_folder(app),
                     "quit" => {
                         IS_QUITTING.store(true, Ordering::SeqCst);
                         app.exit(0);

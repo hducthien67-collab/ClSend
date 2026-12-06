@@ -61,7 +61,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               type="button"
               onClick={() => onTabChange(item.id)}
               title={item.label}
-              className={`clsend-nav-item relative flex items-center justify-center flex-1 h-9 rounded-xl transition-all duration-150 ${
+              className={`clsend-nav-item relative flex items-center justify-center flex-1 h-9 rounded-xl transition-colors duration-150 ${
                 isActive
                   ? 'text-emerald-400'
                   : 'text-slate-400 hover:text-slate-200'
@@ -69,17 +69,17 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             >
               {/* Active Pill Highlight */}
               <div
-                className={`relative flex items-center justify-center w-10 h-7 rounded-full transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                className={`relative flex items-center justify-center w-10 h-7 rounded-full transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                   isActive
-                    ? 'bg-emerald-500/20 text-emerald-400 scale-105 shadow-sm shadow-emerald-500/10'
-                    : 'bg-transparent scale-100'
+                    ? 'bg-emerald-500/20 text-emerald-400 shadow-sm shadow-emerald-500/10'
+                    : 'bg-transparent'
                 }`}
               >
-                <IconComponent className={`w-4 h-4 transition-transform duration-200 ${isActive ? 'stroke-[2.5] scale-110' : 'stroke-2'}`} />
+                <IconComponent className={`w-4 h-4 transition-transform duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] ${isActive ? 'stroke-[2.5] scale-[1.06]' : 'stroke-2 scale-100'}`} />
 
                 {/* Badge Counter */}
                 {item.badge > 0 && (
-                  <span className="absolute -top-1 -right-1 px-1 py-0.1 min-w-[15px] h-[15px] rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center border-2 border-[#0b0f19] animate-pulse shadow-md">
+                  <span className="absolute -top-1 -right-1 px-1 py-0.1 min-w-[15px] h-[15px] rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center border-2 border-[#0b0f19] animate-in zoom-in-90 duration-150 shadow-md tabular-nums">
                     {item.badge > 99 ? '99+' : item.badge}
                   </span>
                 )}
@@ -93,9 +93,9 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           type="button"
           onClick={onOpenSettings}
           title={t('nav.mobile_settings', 'Cài đặt')}
-          className="clsend-nav-item flex items-center justify-center flex-1 h-9 rounded-xl text-slate-400 hover:text-slate-200 transition-all"
+          className="clsend-nav-item flex items-center justify-center flex-1 h-9 rounded-xl text-slate-400 hover:text-slate-200 transition-colors duration-150"
         >
-          <div className="flex items-center justify-center w-10 h-7 rounded-full hover:bg-slate-800/60 transition-colors">
+          <div className="flex items-center justify-center w-10 h-7 rounded-full hover:bg-slate-800/60 transition-colors duration-150">
             <Settings className="w-4 h-4 stroke-2" />
           </div>
         </button>

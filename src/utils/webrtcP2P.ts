@@ -3,6 +3,10 @@ import { db } from '../firebase/config';
 import { storeFileBlobLocally } from './idbStorage';
 import { allowIncomingFromPeer } from './peerSafety';
 import { inspectFileSecurity } from './fileSecurity';
+import { setCachedClientNetworkFingerprint } from './networkContext';
+
+export type P2PConnectionRoute = 'lan' | 'direct' | 'relay' | 'unknown';
+export type PeerWarmState = 'idle' | 'warming' | 'ready_lan' | 'ready_p2p';
 
 export interface P2PReceivedFile {
   id: string;
@@ -16,21 +20,42 @@ export interface P2PReceivedFile {
   blob: Blob;
   blobUrl: string;
   receivedAt: string;
+  connectionType?: P2PConnectionRoute;
+}
+
+export interface P2PReceivedText {
+  id: string;
+  senderUid: string;
+  senderDeviceId: string;
+  senderName: string;
+  senderDevice: string;
+  textContent: string;
+  receivedAt: string;
+  connectionType?: P2PConnectionRoute;
 }
 
 type P2PReceiveListener = (item: P2PReceivedFile) => void;
+type P2PTextReceiveListener = (item: P2PReceivedText) => void;
+type P2PStatusListener = () => void;
 
 const READ_BLOCK_SIZE = 4 * 1024 * 1024; // 4 MB read-ahead blocks eliminate per-64KB File.slice IPC overhead
 const HIGH_WATER_MARK = 8 * 1024 * 1024; // 8 MB SCTP pipeline buffer keeps LAN wire saturated
 const LOW_WATER_MARK = 2 * 1024 * 1024;
 const PROGRESS_THROTTLE_MS = 90;
+const WARM_IDLE_TIMEOUT_MS = 90000;
 
 function isMobileClient(): boolean {
   return typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
 }
 
 function getMaxP2PThresholdBytes(): number {
-  return isMobileClient() ? 250 * 1024 * 1024 : 500 * 1024 * 1024;
+  const hasOpfs =
+    typeof navigator !== 'undefined' &&
+    Boolean((navigator.storage as any)?.getDirectory);
+  if (isMobileClient()) {
+    return hasOpfs ? 500 * 1024 * 1024 : 250 * 1024 * 1024;
+  }
+  return hasOpfs ? 1500 * 1024 * 1024 : 650 * 1024 * 1024;
 }
 
 function getNegotiatedChunkSize(pc: RTCPeerConnection): number {
@@ -62,6 +87,30 @@ function getIceServers(): RTCIceServer[] {
   return servers;
 }
 
+async function detectConnectionRoute(pc: RTCPeerConnection): Promise<P2PConnectionRoute> {
+  try {
+    const stats = await pc.getStats();
+    let selectedPair: any = null;
+    const localCandidates = new Map<string, any>();
+    stats.forEach((report: any) => {
+      if (report.type === 'local-candidate') {
+        localCandidates.set(report.id, report);
+      }
+      if (report.type === 'candidate-pair' && (report.selected || report.nominated) && report.state === 'succeeded') {
+        selectedPair = report;
+      }
+    });
+    if (selectedPair?.localCandidateId) {
+      const local = localCandidates.get(selectedPair.localCandidateId);
+      const cType = String(local?.candidateType || '').toLowerCase();
+      if (cType === 'host') return 'lan';
+      if (cType === 'srflx' || cType === 'prflx') return 'direct';
+      if (cType === 'relay') return 'relay';
+    }
+  } catch {}
+  return 'unknown';
+}
+
 interface IncomingPeerSession {
   pc: RTCPeerConnection;
   senderUid: string;
@@ -70,6 +119,21 @@ interface IncomingPeerSession {
   idleCloseTimer: any;
   pendingIce: RTCIceCandidateInit[];
   remoteDescSet: boolean;
+  route: P2PConnectionRoute;
+}
+
+interface WarmPeerSession {
+  key: string;
+  sessionId: string;
+  targetUid: string;
+  targetDeviceId?: string;
+  pc: RTCPeerConnection;
+  controlDc: RTCDataChannel;
+  route: P2PConnectionRoute;
+  state: PeerWarmState;
+  idleTimer: any;
+  textAckResolvers: Map<string, (ok: boolean) => void>;
+  connectPromise: Promise<WarmPeerSession | null> | null;
 }
 
 class WebRtcP2PClient {
@@ -87,11 +151,44 @@ class WebRtcP2PClient {
   private fsFallbackTimer: any = null;
   private processedSignalIds = new Set<string>();
 
-  private checkResolvers = new Map<string, (online: boolean) => void>();
+  private checkResolvers = new Map<string, (res: { online: boolean; sameNetwork: boolean }) => void>();
   private incomingSessions = new Map<string, IncomingPeerSession>();
+  private warmSessions = new Map<string, WarmPeerSession>();
   private outgoingHandlers = new Map<string, (msg: any) => void>();
   private receiveListeners = new Set<P2PReceiveListener>();
+  private textReceiveListeners = new Set<P2PTextReceiveListener>();
+  private statusListeners = new Set<P2PStatusListener>();
   private recentReceived: P2PReceivedFile[] = [];
+  private recentTexts: P2PReceivedText[] = [];
+
+  private getPeerKey(targetUid: string, targetDeviceId?: string): string {
+    return `${targetUid}:${targetDeviceId || '*'}`;
+  }
+
+  private emitStatusChange() {
+    this.statusListeners.forEach((cb) => {
+      try {
+        cb();
+      } catch {}
+    });
+  }
+
+  onStatusChange(cb: P2PStatusListener): () => void {
+    this.statusListeners.add(cb);
+    return () => this.statusListeners.delete(cb);
+  }
+
+  getPeerLinkState(targetUid: string, targetDeviceId?: string): PeerWarmState {
+    const exact = this.warmSessions.get(this.getPeerKey(targetUid, targetDeviceId));
+    if (exact && exact.pc.connectionState !== 'failed' && exact.pc.connectionState !== 'closed') {
+      return exact.state;
+    }
+    const wildcard = this.warmSessions.get(this.getPeerKey(targetUid));
+    if (wildcard && wildcard.pc.connectionState !== 'failed' && wildcard.pc.connectionState !== 'closed') {
+      return wildcard.state;
+    }
+    return 'idle';
+  }
 
   connect(uid: string, deviceId: string, displayName: string, deviceName: string) {
     if (typeof window === 'undefined' || !uid || !deviceId) return;
@@ -131,11 +228,19 @@ class WebRtcP2PClient {
       clearTimeout(this.fsFallbackTimer);
       this.fsFallbackTimer = null;
     }
+    for (const sess of this.warmSessions.values()) {
+      if (sess.idleTimer) clearTimeout(sess.idleTimer);
+      try {
+        sess.pc.close();
+      } catch {}
+    }
+    this.warmSessions.clear();
     this.disableFirestoreSignaling();
     try {
       this.ws?.close();
     } catch {}
     this.ws = null;
+    this.emitStatusChange();
   }
 
   onFileReceived(cb: P2PReceiveListener): () => void {
@@ -143,8 +248,17 @@ class WebRtcP2PClient {
     return () => this.receiveListeners.delete(cb);
   }
 
+  onTextReceived(cb: P2PTextReceiveListener): () => void {
+    this.textReceiveListeners.add(cb);
+    return () => this.textReceiveListeners.delete(cb);
+  }
+
   getRecentReceivedFiles(): P2PReceivedFile[] {
     return [...this.recentReceived];
+  }
+
+  getRecentReceivedTexts(): P2PReceivedText[] {
+    return [...this.recentTexts];
   }
 
   private recordReceivedFile(item: P2PReceivedFile) {
@@ -156,6 +270,18 @@ class WebRtcP2PClient {
     });
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('clsend:p2p-received', { detail: item }));
+    }
+  }
+
+  private recordReceivedText(item: P2PReceivedText) {
+    this.recentTexts = [item, ...this.recentTexts.filter((x) => x.id !== item.id)].slice(0, 30);
+    this.textReceiveListeners.forEach((cb) => {
+      try {
+        cb(item);
+      } catch {}
+    });
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('clsend:p2p-text-received', { detail: item }));
     }
   }
 
@@ -178,11 +304,9 @@ class WebRtcP2PClient {
             }
 
             const data: any = change.doc.data();
-            // Ignore signals targeted at a different device of the same account
             if (data?.toDeviceId && this.deviceId && data.toDeviceId !== this.deviceId) {
               return;
             }
-            // Ignore stale signals older than 45s
             if (typeof data?.createdAtMs === 'number' && now - data.createdAtMs > 45000) {
               deleteDoc(change.doc.ref).catch(() => {});
               return;
@@ -248,9 +372,7 @@ class WebRtcP2PClient {
         }
       };
 
-      sock.onerror = () => {
-        // Closed handler handles reconnect cleanly
-      };
+      sock.onerror = () => {};
     } catch {
       this.enableFirestoreSignaling();
       this.scheduleReconnect();
@@ -294,6 +416,13 @@ class WebRtcP2PClient {
 
   private handleMessage(msg: any) {
     const type = String(msg.type || '');
+    if (type === 'peer:registered') {
+      if (msg.network) {
+        setCachedClientNetworkFingerprint(msg.network);
+        this.emitStatusChange();
+      }
+      return;
+    }
     if (type === 'peer:ping') {
       this.sendRaw({ type: 'peer:ping' });
       return;
@@ -302,7 +431,10 @@ class WebRtcP2PClient {
       const resolver = this.checkResolvers.get(String(msg.requestId));
       if (resolver) {
         this.checkResolvers.delete(String(msg.requestId));
-        resolver(Boolean(msg.online));
+        resolver({
+          online: Boolean(msg.online),
+          sameNetwork: Boolean(msg.sameNetwork),
+        });
       }
       return;
     }
@@ -364,10 +496,11 @@ class WebRtcP2PClient {
       idleCloseTimer: null,
       pendingIce: [],
       remoteDescSet: false,
+      route: 'unknown',
     };
     this.incomingSessions.set(sid, session);
 
-    const scheduleIdleCleanup = (delayMs = 4000) => {
+    const scheduleIdleCleanup = (delayMs = 15000) => {
       if (session.idleCloseTimer) clearTimeout(session.idleCloseTimer);
       session.idleCloseTimer = setTimeout(() => {
         if (session.activeChannels <= 0) {
@@ -380,6 +513,11 @@ class WebRtcP2PClient {
     };
 
     pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'connected') {
+        void detectConnectionRoute(pc).then((r) => {
+          session.route = r;
+        });
+      }
       if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
         if (session.idleCloseTimer) clearTimeout(session.idleCloseTimer);
         this.incomingSessions.delete(sid);
@@ -413,18 +551,56 @@ class WebRtcP2PClient {
       // Per-channel state so multiple files/channels on 1 RTCPeerConnection never collide
       let meta: any = null;
       let chunks: ArrayBuffer[] = [];
+      let opfsFileHandle: any = null;
+      let opfsWritable: any = null;
+      let opfsName = '';
       let receivedBytes = 0;
-      let pendingBlobReads: Promise<void> = Promise.resolve();
+      let pendingWriteChain: Promise<void> = Promise.resolve();
       let channelDone = false;
 
-      const finalizeFile = (fileIdSuffix: string, expectedSize?: number) => {
+      const closeOpfsWritable = async () => {
+        if (opfsWritable) {
+          try {
+            await opfsWritable.close();
+          } catch {}
+          opfsWritable = null;
+        }
+      };
+
+      const cleanupOpfsEntry = async (name: string) => {
+        if (!name) return;
+        try {
+          const root = await (navigator.storage as any).getDirectory();
+          await root.removeEntry(name);
+        } catch {}
+      };
+
+      const finalizeFile = async (fileIdSuffix: string, expectedSize?: number) => {
         if (!meta) return;
         const mime = meta.fileType || 'application/octet-stream';
-        const blob = new Blob(chunks, { type: mime });
+        let blob: Blob;
+        if (opfsFileHandle && opfsWritable) {
+          await closeOpfsWritable();
+          try {
+            const diskFile: File = await opfsFileHandle.getFile();
+            blob = diskFile.slice(0, diskFile.size, mime);
+            setTimeout(() => {
+              void cleanupOpfsEntry(opfsName);
+            }, 15 * 60 * 1000);
+          } catch {
+            blob = new Blob(chunks, { type: mime });
+          }
+          opfsFileHandle = null;
+        } else {
+          blob = new Blob(chunks, { type: mime });
+        }
         chunks = [];
         const fileSize = Number(expectedSize || meta.fileSize || blob.size);
         const fileId = fileIdSuffix ? `${sid}_${fileIdSuffix}` : sid;
         const blobUrl = URL.createObjectURL(blob);
+        const route = session.route === 'unknown' ? await detectConnectionRoute(pc) : session.route;
+        session.route = route;
+
         const receivedItem: P2PReceivedFile = {
           id: fileId,
           senderUid,
@@ -437,6 +613,7 @@ class WebRtcP2PClient {
           blob,
           blobUrl,
           receivedAt: new Date().toISOString(),
+          connectionType: route,
         };
 
         try {
@@ -446,6 +623,7 @@ class WebRtcP2PClient {
               transferSessionId: sid,
               fileIndex: meta.fileIndex ?? 0,
               bytes: blob.size,
+              route,
             })
           );
         } catch {}
@@ -469,6 +647,43 @@ class WebRtcP2PClient {
           }
           if (!ctrl) return;
 
+          if (ctrl.kind === 'ping') {
+            try {
+              dc.send(JSON.stringify({ kind: 'pong', ts: Date.now() }));
+            } catch {}
+            return;
+          }
+
+          if (ctrl.kind === 'text') {
+            const cleanText = String(ctrl.text || '').trim();
+            if (!cleanText) return;
+            const textId = String(ctrl.messageId || `p2p_txt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
+            void detectConnectionRoute(pc).then((route) => {
+              session.route = route;
+              const textItem: P2PReceivedText = {
+                id: textId,
+                senderUid,
+                senderDeviceId,
+                senderName: String(ctrl.senderName || 'Peer'),
+                senderDevice: String(ctrl.senderDevice || 'WebRTC'),
+                textContent: cleanText,
+                receivedAt: String(ctrl.createdAt || new Date().toISOString()),
+                connectionType: route,
+              };
+              try {
+                dc.send(
+                  JSON.stringify({
+                    kind: 'text_ack',
+                    messageId: textId,
+                    route,
+                  })
+                );
+              } catch {}
+              this.recordReceivedText(textItem);
+            });
+            return;
+          }
+
           if (ctrl.kind === 'meta') {
             const sec = inspectFileSecurity({
               name: String(ctrl.fileName || ''),
@@ -483,11 +698,31 @@ class WebRtcP2PClient {
             }
             meta = { ...ctrl, fileName: sec.sanitizedName };
             chunks = [];
+            opfsFileHandle = null;
+            opfsWritable = null;
+            opfsName = '';
             receivedBytes = 0;
+
+            // Stream large files (>100MB) directly to browser OPFS storage instead of RAM
+            const fSize = Number(ctrl.fileSize || 0);
+            if (fSize > 100 * 1024 * 1024 && typeof navigator !== 'undefined' && (navigator.storage as any)?.getDirectory) {
+              pendingWriteChain = pendingWriteChain.then(async () => {
+                try {
+                  const root = await (navigator.storage as any).getDirectory();
+                  opfsName = `clsend_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.bin`;
+                  opfsFileHandle = await root.getFileHandle(opfsName, { create: true });
+                  opfsWritable = await opfsFileHandle.createWritable();
+                } catch {
+                  opfsFileHandle = null;
+                  opfsWritable = null;
+                  opfsName = '';
+                }
+              });
+            }
           } else if (ctrl.kind === 'eof') {
-            void pendingBlobReads.then(() => {
+            pendingWriteChain = pendingWriteChain.then(async () => {
               const idxSuffix = ctrl.fileIndex !== undefined ? String(ctrl.fileIndex) : '';
-              finalizeFile(idxSuffix, Number(ctrl.fileSize || meta?.fileSize || receivedBytes));
+              await finalizeFile(idxSuffix, Number(ctrl.fileSize || meta?.fileSize || receivedBytes));
             });
           } else if (ctrl.kind === 'session_done') {
             channelDone = true;
@@ -501,27 +736,50 @@ class WebRtcP2PClient {
         }
 
         if (msgEv.data instanceof ArrayBuffer) {
-          chunks.push(msgEv.data);
-          receivedBytes += msgEv.data.byteLength;
+          const buf = msgEv.data;
+          pendingWriteChain = pendingWriteChain.then(async () => {
+            if (opfsWritable) {
+              try {
+                await opfsWritable.write(buf);
+              } catch {
+                chunks.push(buf);
+              }
+            } else {
+              chunks.push(buf);
+            }
+            receivedBytes += buf.byteLength;
+          });
         } else if (msgEv.data instanceof Blob) {
-          pendingBlobReads = pendingBlobReads.then(async () => {
+          pendingWriteChain = pendingWriteChain.then(async () => {
             const ab = await msgEv.data.arrayBuffer();
-            chunks.push(ab);
+            if (opfsWritable) {
+              try {
+                await opfsWritable.write(ab);
+              } catch {
+                chunks.push(ab);
+              }
+            } else {
+              chunks.push(ab);
+            }
             receivedBytes += ab.byteLength;
           });
         }
       };
 
       dc.onclose = () => {
+        void closeOpfsWritable();
         session.activeChannels = Math.max(0, session.activeChannels - 1);
-        if (channelDone || session.activeChannels <= 0) {
-          scheduleIdleCleanup(channelDone ? 400 : 2500);
+        if (session.activeChannels <= 0) {
+          scheduleIdleCleanup(channelDone ? 600 : 12000);
         }
       };
 
       dc.onerror = () => {
+        void closeOpfsWritable();
         session.activeChannels = Math.max(0, session.activeChannels - 1);
-        scheduleIdleCleanup(500);
+        if (session.activeChannels <= 0) {
+          scheduleIdleCleanup(600);
+        }
       };
     };
 
@@ -553,8 +811,11 @@ class WebRtcP2PClient {
     }
   }
 
-  async checkPeerOnline(targetUid: string, targetDeviceId?: string, timeoutMs = 450): Promise<boolean> {
-    // If socket is mid-connect during page startup, wait briefly before probing
+  async checkPeerOnlineInfo(
+    targetUid: string,
+    targetDeviceId?: string,
+    timeoutMs = 450
+  ): Promise<{ online: boolean; sameNetwork: boolean }> {
     if (this.ws && this.ws.readyState === WebSocket.CONNECTING) {
       await new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, 350);
@@ -569,19 +830,21 @@ class WebRtcP2PClient {
     }
 
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-      // Allow Firestore signaling fallback if WS isn't hosted (e.g. serverless)
-      return Boolean(this.uid && targetUid);
+      return {
+        online: Boolean(this.uid && targetUid),
+        sameNetwork: false,
+      };
     }
 
     const reqId = `chk_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    return await new Promise<boolean>((resolve) => {
+    return await new Promise<{ online: boolean; sameNetwork: boolean }>((resolve) => {
       const timer = setTimeout(() => {
         this.checkResolvers.delete(reqId);
-        resolve(false);
+        resolve({ online: false, sameNetwork: false });
       }, timeoutMs);
-      this.checkResolvers.set(reqId, (online) => {
+      this.checkResolvers.set(reqId, (res) => {
         clearTimeout(timer);
-        resolve(online);
+        resolve(res);
       });
       const ok = this.sendRaw({
         type: 'peer:check',
@@ -592,7 +855,277 @@ class WebRtcP2PClient {
       if (!ok) {
         clearTimeout(timer);
         this.checkResolvers.delete(reqId);
-        resolve(false);
+        resolve({ online: false, sameNetwork: false });
+      }
+    });
+  }
+
+  async checkPeerOnline(targetUid: string, targetDeviceId?: string, timeoutMs = 450): Promise<boolean> {
+    const info = await this.checkPeerOnlineInfo(targetUid, targetDeviceId, timeoutMs);
+    return info.online;
+  }
+
+  private bumpWarmIdleTimer(sess: WarmPeerSession) {
+    if (sess.idleTimer) clearTimeout(sess.idleTimer);
+    sess.idleTimer = setTimeout(() => {
+      if (this.warmSessions.get(sess.key) === sess) {
+        this.warmSessions.delete(sess.key);
+        this.outgoingHandlers.delete(sess.sessionId);
+        try {
+          sess.pc.close();
+        } catch {}
+        this.emitStatusChange();
+      }
+    }, WARM_IDLE_TIMEOUT_MS);
+  }
+
+  /**
+   * Establishes (or reuses) a pre-warmed persistent WebRTC connection to a peer
+   * so text drops and file transfers start with zero ICE/DTLS handshake delay.
+   */
+  async warmPeerConnection(targetUid: string, targetDeviceId?: string): Promise<WarmPeerSession | null> {
+    if (typeof RTCPeerConnection === 'undefined' || !this.uid || !targetUid) return null;
+    const key = this.getPeerKey(targetUid, targetDeviceId);
+    const existing = this.warmSessions.get(key);
+    if (existing) {
+      if (
+        existing.controlDc.readyState === 'open' &&
+        existing.pc.connectionState !== 'failed' &&
+        existing.pc.connectionState !== 'closed'
+      ) {
+        this.bumpWarmIdleTimer(existing);
+        return existing;
+      }
+      if (existing.connectPromise) {
+        return existing.connectPromise;
+      }
+      if (existing.idleTimer) clearTimeout(existing.idleTimer);
+      this.outgoingHandlers.delete(existing.sessionId);
+      try {
+        existing.pc.close();
+      } catch {}
+      this.warmSessions.delete(key);
+    }
+
+    const online = await this.checkPeerOnline(targetUid, targetDeviceId, 500);
+    if (!online) return null;
+
+    const usingWs = Boolean(this.ws && this.ws.readyState === WebSocket.OPEN);
+    const sessionId = `warm_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const pc = new RTCPeerConnection({ iceServers: getIceServers() });
+    const controlDc = pc.createDataChannel('clsend-ctrl', { ordered: true });
+    controlDc.binaryType = 'arraybuffer';
+
+    const warmSess: WarmPeerSession = {
+      key,
+      sessionId,
+      targetUid,
+      targetDeviceId,
+      pc,
+      controlDc,
+      route: 'unknown',
+      state: 'warming',
+      idleTimer: null,
+      textAckResolvers: new Map(),
+      connectPromise: null,
+    };
+    this.warmSessions.set(key, warmSess);
+    this.emitStatusChange();
+
+    const connectPromise = new Promise<WarmPeerSession | null>((resolve) => {
+      let settled = false;
+      let answerReceived = false;
+      const pendingIce: RTCIceCandidateInit[] = [];
+      let remoteDescSet = false;
+
+      const teardown = () => {
+        if (warmSess.idleTimer) clearTimeout(warmSess.idleTimer);
+        this.outgoingHandlers.delete(sessionId);
+        if (this.warmSessions.get(key) === warmSess) {
+          this.warmSessions.delete(key);
+        }
+        for (const ackCb of warmSess.textAckResolvers.values()) {
+          ackCb(false);
+        }
+        warmSess.textAckResolvers.clear();
+        try {
+          pc.close();
+        } catch {}
+        this.emitStatusChange();
+      };
+
+      const finish = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(noAnswerTimer);
+        clearTimeout(iceTimer);
+        warmSess.connectPromise = null;
+        if (!ok) {
+          teardown();
+          resolve(null);
+        } else {
+          this.bumpWarmIdleTimer(warmSess);
+          resolve(warmSess);
+        }
+      };
+
+      const noAnswerTimer = setTimeout(() => {
+        if (!answerReceived) {
+          this.sendRaw({ type: 'p2p:cancel', transferSessionId: sessionId, toUid: targetUid, toDeviceId: targetDeviceId }, !usingWs);
+          finish(false);
+        }
+      }, usingWs ? 2400 : 3800);
+
+      const iceTimer = setTimeout(() => {
+        finish(false);
+      }, usingWs ? 5500 : 7500);
+
+      controlDc.onmessage = (ev) => {
+        if (typeof ev.data !== 'string') return;
+        try {
+          const ctrl = JSON.parse(ev.data);
+          if (ctrl.kind === 'text_ack' && ctrl.messageId) {
+            const cb = warmSess.textAckResolvers.get(String(ctrl.messageId));
+            if (cb) {
+              warmSess.textAckResolvers.delete(String(ctrl.messageId));
+              cb(true);
+            }
+          }
+        } catch {}
+      };
+
+      controlDc.onopen = async () => {
+        const route = await detectConnectionRoute(pc);
+        warmSess.route = route;
+        warmSess.state = route === 'lan' ? 'ready_lan' : 'ready_p2p';
+        this.emitStatusChange();
+        finish(true);
+      };
+
+      controlDc.onclose = () => {
+        teardown();
+      };
+
+      pc.onconnectionstatechange = () => {
+        if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+          if (!settled) finish(false);
+          else teardown();
+        }
+      };
+
+      pc.onicecandidate = (ev) => {
+        if (ev.candidate) {
+          this.sendRaw(
+            {
+              type: 'p2p:ice',
+              transferSessionId: sessionId,
+              toUid: targetUid,
+              toDeviceId: targetDeviceId,
+              candidate: ev.candidate,
+            },
+            !usingWs
+          );
+        }
+      };
+
+      this.outgoingHandlers.set(sessionId, (msg) => {
+        const type = String(msg.type || '');
+        if (type === 'p2p:answer' && msg.sdp) {
+          answerReceived = true;
+          clearTimeout(noAnswerTimer);
+          void pc
+            .setRemoteDescription(new RTCSessionDescription(msg.sdp))
+            .then(() => {
+              remoteDescSet = true;
+              for (const c of pendingIce) {
+                void pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+              }
+              pendingIce.length = 0;
+            })
+            .catch(() => finish(false));
+        } else if (type === 'p2p:ice' && msg.candidate) {
+          if (!remoteDescSet) pendingIce.push(msg.candidate);
+          else void pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {});
+        } else if (type === 'p2p:peer_offline' || type === 'p2p:decline') {
+          finish(false);
+        }
+      });
+
+      void pc
+        .createOffer()
+        .then((offer) => pc.setLocalDescription(offer))
+        .then(() => {
+          const sent = this.sendRaw(
+            {
+              type: 'p2p:offer',
+              transferSessionId: sessionId,
+              toUid: targetUid,
+              toDeviceId: targetDeviceId,
+              sdp: pc.localDescription,
+            },
+            !usingWs
+          );
+          if (!sent) finish(false);
+        })
+        .catch(() => finish(false));
+    });
+
+    warmSess.connectPromise = connectPromise;
+    return connectPromise;
+  }
+
+  /**
+   * Sends text / links directly over WebRTC P2P DataChannel (< 5ms when pre-warmed).
+   */
+  async sendTextToPeer(params: {
+    text: string;
+    targetUid: string;
+    targetDeviceId?: string;
+    senderUid: string;
+    senderName: string;
+    senderDevice: string;
+  }): Promise<{ ok: boolean; latencyMs?: number; connectionType: P2PConnectionRoute; reason?: string }> {
+    const startMs = performance.now();
+    const sess = await this.warmPeerConnection(params.targetUid, params.targetDeviceId);
+    if (!sess || sess.controlDc.readyState !== 'open') {
+      return { ok: false, connectionType: 'unknown', reason: 'p2p_unavailable' };
+    }
+
+    const messageId = `p2p_txt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    this.bumpWarmIdleTimer(sess);
+
+    return await new Promise((resolve) => {
+      const ackTimer = setTimeout(() => {
+        sess.textAckResolvers.delete(messageId);
+        resolve({ ok: false, connectionType: sess.route, reason: 'ack_timeout' });
+      }, 2800);
+
+      sess.textAckResolvers.set(messageId, (ok) => {
+        clearTimeout(ackTimer);
+        resolve({
+          ok,
+          latencyMs: Math.max(1, Math.round(performance.now() - startMs)),
+          connectionType: sess.route,
+          ...(ok ? {} : { reason: 'channel_closed' }),
+        });
+      });
+
+      try {
+        sess.controlDc.send(
+          JSON.stringify({
+            kind: 'text',
+            messageId,
+            text: params.text,
+            senderUid: params.senderUid,
+            senderName: params.senderName,
+            senderDevice: params.senderDevice,
+            createdAt: new Date().toISOString(),
+          })
+        );
+      } catch {
+        clearTimeout(ackTimer);
+        sess.textAckResolvers.delete(messageId);
+        resolve({ ok: false, connectionType: sess.route, reason: 'send_failed' });
       }
     });
   }
@@ -755,7 +1288,7 @@ class WebRtcP2PClient {
 
           ackTimer = setTimeout(() => {
             finish({ ok: false, reason: 'ack_timeout' });
-          }, 12000);
+          }, 15000);
         } catch {
           finish({ ok: false, reason: 'send_stream_error' });
         }
@@ -770,7 +1303,7 @@ class WebRtcP2PClient {
   }
 
   /**
-   * Sends a batch of files over a SINGLE WebRTC peer connection (zero repeated ICE/DTLS handshakes)
+   * Sends a batch of files over a pre-warmed or single WebRTC peer connection
    * with up to 2 parallel DataChannels for LocalSend-grade multi-file speed.
    */
   async sendFilesBatchToPeer(params: {
@@ -782,7 +1315,12 @@ class WebRtcP2PClient {
     senderDevice: string;
     onFileProgress?: (index: number, pct: number) => void;
     onFileComplete?: (index: number, ok: boolean, reason?: string) => void;
-  }): Promise<{ connected: boolean; results: Array<{ ok: boolean; reason?: string }>; transferSessionId?: string }> {
+  }): Promise<{
+    connected: boolean;
+    results: Array<{ ok: boolean; reason?: string }>;
+    transferSessionId?: string;
+    connectionType?: P2PConnectionRoute;
+  }> {
     const {
       files,
       targetUid,
@@ -816,224 +1354,64 @@ class WebRtcP2PClient {
       };
     }
 
-    const online = await this.checkPeerOnline(targetUid, targetDeviceId);
-    if (!online) {
-      return {
-        connected: false,
-        results: files.map(() => ({ ok: false, reason: 'peer_offline' })),
-      };
-    }
+    // Reuse an already-warm peer connection immediately (zero ICE/DTLS latency!)
+    const warmSess = await this.warmPeerConnection(targetUid, targetDeviceId);
+    if (warmSess && warmSess.pc.connectionState !== 'failed' && warmSess.pc.connectionState !== 'closed') {
+      this.bumpWarmIdleTimer(warmSess);
+      const batchId = `p2p_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
-    const usingWs = Boolean(this.ws && this.ws.readyState === WebSocket.OPEN);
-    const transferSessionId = `p2p_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
-    const pc = new RTCPeerConnection({ iceServers: getIceServers() });
-    const controlDc = pc.createDataChannel('clsend-ctrl', { ordered: true });
-    controlDc.binaryType = 'arraybuffer';
-
-    return await new Promise((resolve) => {
-      let settled = false;
-      let connectionOpened = false;
-      let answerReceived = false;
-      const pendingIce: RTCIceCandidateInit[] = [];
-      let remoteDescSet = false;
-
-      const finishSession = (connected: boolean) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(noAnswerTimer);
-        clearTimeout(iceOpenTimer);
-        this.outgoingHandlers.delete(transferSessionId);
-        try {
-          controlDc.send(JSON.stringify({ kind: 'session_done', transferSessionId }));
-        } catch {}
-        setTimeout(() => {
-          try {
-            pc.close();
-          } catch {}
-        }, 200);
-        resolve({ connected, results, transferSessionId });
-      };
-
-      // Fail fast (3.5s) if peer never answers at all; allow 8s once answer is received
-      const noAnswerTimer = setTimeout(() => {
-        if (!answerReceived && !connectionOpened) {
-          this.sendRaw(
-            {
-              type: 'p2p:cancel',
-              transferSessionId,
-              toUid: targetUid,
-              toDeviceId: targetDeviceId,
-            },
-            !usingWs
-          );
-          for (const idx of eligibleIndices) {
-            if (results[idx].reason === 'not_started') {
-              results[idx] = { ok: false, reason: 'handshake_timeout' };
-            }
-          }
-          finishSession(false);
-        }
-      }, usingWs ? 3500 : 5000);
-
-      const iceOpenTimer = setTimeout(() => {
-        if (!connectionOpened) {
-          this.sendRaw(
-            {
-              type: 'p2p:cancel',
-              transferSessionId,
-              toUid: targetUid,
-              toDeviceId: targetDeviceId,
-            },
-            !usingWs
-          );
-          for (const idx of eligibleIndices) {
-            if (results[idx].reason === 'not_started') {
-              results[idx] = { ok: false, reason: 'ice_timeout' };
-            }
-          }
-          finishSession(false);
-        }
-      }, usingWs ? 7000 : 9000);
-
-      this.outgoingHandlers.set(transferSessionId, (msg) => {
-        const type = String(msg.type || '');
-        if (type === 'p2p:answer' && msg.sdp) {
-          answerReceived = true;
-          clearTimeout(noAnswerTimer);
-          void pc
-            .setRemoteDescription(new RTCSessionDescription(msg.sdp))
-            .then(() => {
-              remoteDescSet = true;
-              for (const c of pendingIce) {
-                void pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
-              }
-              pendingIce.length = 0;
-            })
-            .catch(() => {
-              for (const idx of eligibleIndices) {
-                results[idx] = { ok: false, reason: 'answer_error' };
-              }
-              finishSession(false);
-            });
-        } else if (type === 'p2p:ice' && msg.candidate) {
-          if (!remoteDescSet) {
-            pendingIce.push(msg.candidate);
-          } else {
-            void pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {});
-          }
-        } else if (type === 'p2p:peer_offline' || type === 'p2p:decline') {
-          for (const idx of eligibleIndices) {
-            results[idx] = { ok: false, reason: type };
-          }
-          finishSession(false);
+      files.forEach((f, idx) => {
+        if (f.size > maxBytes) {
+          results[idx] = { ok: false, reason: 'exceeds_in_memory_p2p_threshold' };
         }
       });
 
-      pc.onicecandidate = (ev) => {
-        if (ev.candidate) {
-          this.sendRaw(
-            {
-              type: 'p2p:ice',
-              transferSessionId,
-              toUid: targetUid,
-              toDeviceId: targetDeviceId,
-              candidate: ev.candidate,
-            },
-            !usingWs
-          );
+      let cursor = 0;
+      const CHANNEL_CONCURRENCY = eligibleIndices.length > 1 ? 2 : 1;
+
+      const runWarmWorker = async () => {
+        while (cursor < eligibleIndices.length) {
+          const fileIdx = eligibleIndices[cursor++];
+          const file = files[fileIdx];
+          const dc = warmSess.pc.createDataChannel(`clsend-f-${batchId}-${fileIdx}`, { ordered: true });
+          const res = await this.pumpFileOverChannel({
+            pc: warmSess.pc,
+            dc,
+            file,
+            fileIndex: fileIdx,
+            transferSessionId: batchId,
+            senderUid,
+            senderName,
+            senderDevice,
+            isAborted: () => warmSess.pc.connectionState === 'failed' || warmSess.pc.connectionState === 'closed',
+            onProgress: (pct) => onFileProgress?.(fileIdx, pct),
+          });
+          results[fileIdx] = res;
+          onFileComplete?.(fileIdx, res.ok, res.reason);
+          try {
+            dc.close();
+          } catch {}
         }
       };
 
-      pc.onconnectionstatechange = () => {
-        if (pc.connectionState === 'failed') {
-          for (const idx of eligibleIndices) {
-            if (results[idx].reason === 'not_started') {
-              results[idx] = { ok: false, reason: 'connection_failed' };
-            }
-          }
-          finishSession(connectionOpened);
-        }
+      await Promise.all(Array.from({ length: CHANNEL_CONCURRENCY }, () => runWarmWorker()));
+      this.bumpWarmIdleTimer(warmSess);
+      return {
+        connected: true,
+        results,
+        transferSessionId: batchId,
+        connectionType: warmSess.route,
       };
+    }
 
-      controlDc.onopen = async () => {
-        connectionOpened = true;
-        clearTimeout(noAnswerTimer);
-        clearTimeout(iceOpenTimer);
-
-        // Mark oversized files clearly so caller handles them via Cloud
-        files.forEach((f, idx) => {
-          if (f.size > maxBytes) {
-            results[idx] = { ok: false, reason: 'exceeds_in_memory_p2p_threshold' };
-          }
-        });
-
-        let cursor = 0;
-        const CHANNEL_CONCURRENCY = eligibleIndices.length > 1 ? 2 : 1;
-
-        const runWorker = async (workerIdx: number) => {
-          while (cursor < eligibleIndices.length && !settled) {
-            const fileIdx = eligibleIndices[cursor++];
-            const file = files[fileIdx];
-            const dc =
-              workerIdx === 0 && fileIdx === eligibleIndices[0]
-                ? controlDc
-                : pc.createDataChannel(`clsend-f-${fileIdx}`, { ordered: true });
-
-            const res = await this.pumpFileOverChannel({
-              pc,
-              dc,
-              file,
-              fileIndex: fileIdx,
-              transferSessionId,
-              senderUid,
-              senderName,
-              senderDevice,
-              isAborted: () => settled || pc.connectionState === 'failed',
-              onProgress: (pct) => onFileProgress?.(fileIdx, pct),
-            });
-
-            results[fileIdx] = res;
-            onFileComplete?.(fileIdx, res.ok, res.reason);
-            if (dc !== controlDc) {
-              try {
-                dc.close();
-              } catch {}
-            }
-          }
-        };
-
-        await Promise.all(Array.from({ length: CHANNEL_CONCURRENCY }, (_, wIdx) => runWorker(wIdx)));
-        finishSession(true);
-      };
-
-      void pc
-        .createOffer()
-        .then((offer) => pc.setLocalDescription(offer))
-        .then(() => {
-          const sent = this.sendRaw(
-            {
-              type: 'p2p:offer',
-              transferSessionId,
-              toUid: targetUid,
-              toDeviceId: targetDeviceId,
-              sdp: pc.localDescription,
-            },
-            !usingWs
-          );
-          if (!sent) {
-            for (const idx of eligibleIndices) {
-              results[idx] = { ok: false, reason: 'ws_send_failed' };
-            }
-            finishSession(false);
-          }
-        })
-        .catch(() => {
-          for (const idx of eligibleIndices) {
-            results[idx] = { ok: false, reason: 'offer_failed' };
-          }
-          finishSession(false);
-        });
-    });
+    return {
+      connected: false,
+      results: files.map((_, idx) =>
+        files[idx].size > maxBytes
+          ? { ok: false, reason: 'exceeds_in_memory_p2p_threshold' }
+          : { ok: false, reason: 'peer_offline' }
+      ),
+    };
   }
 
   async sendFileToPeer(params: {
