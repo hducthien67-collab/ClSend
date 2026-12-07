@@ -1,0 +1,80 @@
+name: Build ClSend Windows (.exe)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install npm dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build Tauri Windows Installer (.exe / .msi)
+        env:
+          CI: true
+        run: npm run tauri build
+
+      - name: Prepare release binaries
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release-artifacts | Out-Null
+          if (Test-Path "src-tauri/target/release/clsend.exe") {
+            Copy-Item "src-tauri/target/release/clsend.exe" "release-artifacts/ClSend-Portable.exe" -Force
+          }
+          $nsisExe = Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*-setup.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($nsisExe) {
+            Copy-Item $nsisExe.FullName "release-artifacts/ClSend-Setup.exe" -Force
+          }
+          $msi = Get-ChildItem -Path "src-tauri/target/release/bundle/msi" -Filter "*.msi" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($msi) {
+            Copy-Item $msi.FullName "release-artifacts/ClSend-Installer.msi" -Force
+          }
+          Get-ChildItem release-artifacts
+
+      - name: Upload Windows .exe Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClSend-Windows-EXE
+          path: release-artifacts/*
+          if-no-files-found: error
+
+      - name: Publish to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'latest' }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'ClSend Desktop Latest (Windows .exe)' }}
+          draft: false
+          prerelease: false
+          make_latest: true
+          files: release-artifacts/*

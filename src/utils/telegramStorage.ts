@@ -770,7 +770,7 @@ export interface TelegramManifestV2 {
   createdAt: string;
 }
 
-export const TELEGRAM_SAFE_CHUNK_SIZE = 16 * 1024 * 1024; // 16MB shards cut 1GB files to ~64 parts while staying strictly under 20MB Bot getFile ceiling & 32MB relay limits
+export const TELEGRAM_SAFE_CHUNK_SIZE = 18 * 1024 * 1024; // 18MB shards cut part count & round-trips while staying strictly under 20MB Bot getFile ceiling & 32MB relay limits
 
 // Track per-bot and per-channel flood cooldowns so 429 Too Many Requests immediately shifts traffic to another channel/bot instead of failing mid-upload
 const botChatCooldownUntil = new Map<string, number>();
@@ -832,7 +832,8 @@ export interface TelegramUploadResult {
 function buildTelegramCandidateBots(
   fileName: string,
   mimeType: string,
-  customConfig?: TelegramStorageConfig
+  customConfig?: TelegramStorageConfig,
+  allowCrossFacility = false
 ): StorageBotInfo[] {
   if (customConfig && customConfig.botToken) {
     return [
@@ -879,7 +880,7 @@ function buildTelegramCandidateBots(
     });
   };
 
-  // Strictly match bots belonging to this file's facility so bots NEVER upload into another facility's channel
+  // Prioritize bots belonging to this file's facility first
   const facilityBots = allBots.filter(b => b.supportedTypes === targetType);
   const scopedBots = facilityBots.length > 0
     ? facilityBots
@@ -902,6 +903,15 @@ function buildTelegramCandidateBots(
     }
     for (let i = 0; i < scopedBots.length; i++) {
       pushBot(scopedBots[(startIdx + i) % scopedBots.length]);
+    }
+  }
+
+  // For multi-shard binary uploads (> 18MB), stripe across all 20 facility channels/bots to avoid 20 msg/min single-channel throttling
+  if (allowCrossFacility && allBots.length > list.length) {
+    const extraBots = allBots.filter(b => b.supportedTypes !== targetType);
+    const offset = extraBots.length > 0 ? (docBotRoundRobinIndex % extraBots.length) : 0;
+    for (let i = 0; i < extraBots.length; i++) {
+      pushBot(extraBots[(offset + i) % extraBots.length]);
     }
   }
 
@@ -1167,16 +1177,17 @@ export async function uploadToTelegram(
   const isDoc = isDocumentFile(file.name, file.type);
   const effectiveMime = file.type || (isGif ? 'image/gif' : isVid ? 'video/mp4' : 'application/octet-stream');
 
-  const candidates = buildTelegramCandidateBots(file.name, effectiveMime, customConfig);
+  const CHUNK_SIZE = TELEGRAM_SAFE_CHUNK_SIZE;
+  const isShardedUpload = file.size > CHUNK_SIZE;
+  const candidates = buildTelegramCandidateBots(file.name, effectiveMime, customConfig, isShardedUpload);
   if (candidates.length === 0) {
     throw new Error(pickActiveLang('Chưa cấu hình Telegram Bot Token hoặc Chat ID.', 'Telegram Bot Token or Chat ID is not configured.', '尚未配置 Telegram Bot Token 或 Chat ID。'));
   }
 
   if (onProgress) onProgress(5);
 
-  // Use 16MB Sharding strictly below Telegram Bot getFile 20MB ceiling!
-  const CHUNK_SIZE = TELEGRAM_SAFE_CHUNK_SIZE;
-  if (file.size > CHUNK_SIZE) {
+  // Use 18MB Sharding strictly below Telegram Bot getFile 20MB ceiling!
+  if (isShardedUpload) {
     const totalParts = Math.ceil(file.size / CHUNK_SIZE);
     const shards: TelegramManifestShard[] = new Array(totalParts);
     const partLoadedBytes = new Array<number>(totalParts).fill(0);
@@ -1194,10 +1205,12 @@ export async function uploadToTelegram(
     };
 
     const isMobileDevice = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
-    // Up to 6 parallel streams on desktop across dedicated facility bots
+    // Up to 10 parallel streams on desktop when striped across 20 bots/channels
     const CONCURRENCY =
-      !isMobileDevice && candidates.length >= 5
-        ? Math.min(6, totalParts)
+      !isMobileDevice && candidates.length >= 12
+        ? Math.min(10, totalParts)
+        : !isMobileDevice && candidates.length >= 5
+        ? Math.min(7, totalParts)
         : isVid || candidates.length >= 5
         ? Math.min(5, totalParts)
         : candidates.length >= 4

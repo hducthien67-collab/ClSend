@@ -471,18 +471,20 @@ export const DesktopInstallModal: React.FC<DesktopInstallModalProps> = ({
                 </a>
               </div>
 
-              {/* Native Tauri / Electron info */}
-              <div className="p-3.5 rounded-2xl bg-slate-950/50 border border-slate-800/80 flex items-start gap-2.5 text-[11px] text-slate-400">
+              {/* Native Tauri / Electron .exe info */}
+              <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 flex items-start gap-3 text-[11px] text-slate-300">
                 <Terminal className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-semibold text-slate-200">
-                    {pick('Hỗ trợ Desktop App gốc (Electron / Tauri): ', 'Native Desktop App Support (Electron / Tauri): ', '原生桌面端支持 (Electron / Tauri)：')}
-                  </span>
-                  {pick(
-                    'Chạy ẩn khay hệ thống, phím tắt Ctrl+Shift+G gửi nhanh Clipboard từ mọi phần mềm đang mở.',
-                    'Runs in system tray with global Ctrl+Shift+G shortcut to quick-send Clipboard from any app.',
-                    '支持系统托盘后台运行及 Ctrl+Shift+G 全局快捷键快速发送剪贴板。'
-                  )}
+                <div className="space-y-1">
+                  <div className="font-bold text-white text-xs">
+                    {pick('Bản cài Windows (.exe) — Không cần VS Code', 'Windows Installer (.exe) — No VS Code Required', 'Windows 安装包 (.exe) — 无需 VS Code')}
+                  </div>
+                  <p className="text-slate-400 leading-relaxed">
+                    {pick(
+                      'Khi đồng bộ mã nguồn lên GitHub, mục Actions / Releases sẽ tự đóng gói sẵn ClSend-Setup.exe & ClSend-Portable.exe (~5 MB). Hoặc nhấp đúp build-tauri.bat / build-exe.bat trực tiếp trên Windows.',
+                      'Syncing to GitHub automatically builds ClSend-Setup.exe & ClSend-Portable.exe in Actions / Releases. Or double-click build-tauri.bat / build-exe.bat locally on Windows.',
+                      '同步到 GitHub 后，Actions / Releases 会自动打包 ClSend-Setup.exe 与 ClSend-Portable.exe，也可在本地双击运行 build-tauri.bat。'
+                    )}
+                  </p>
                 </div>
               </div>
 

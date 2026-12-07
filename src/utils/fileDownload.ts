@@ -849,8 +849,8 @@ async function tryStreamLargeFileToSavePicker(
       throw lastErr || new Error('Failed streaming slice to disk');
     };
 
-    // Keep up to 8 slices in flight while writing sequentially to disk
-    const PREFETCH_DEPTH = 8;
+    // Keep up to 10 slices in flight while writing sequentially to disk
+    const PREFETCH_DEPTH = 10;
     const pending = new Map<number, Promise<ArrayBuffer>>();
     for (let k = 0; k < Math.min(PREFETCH_DEPTH, windows.length); k++) {
       pending.set(k, fetchRangeSlice(windows[k]));
@@ -995,11 +995,14 @@ export async function downloadFileSafely(
             fetchUrl.includes('/api/storage/download/') ||
             fetchUrl.includes('/api/telegram/download'));
 
-        // Fast Path: Express backend handles full parallel streaming & Content-Disposition natively.
-        // For files > 8MB, delegate straight to browser's C++ download manager at t=0ms (0 JS RAM overhead, instant start).
+        const isTelegramProxyStream = fetchUrl.includes('/api/telegram/download');
+
+        // Fast Path: Express backend handles direct disk/B2 streaming natively.
+        // For Telegram proxy streams (>8MB), DO NOT downgrade to 1-connection browser GET: use parallel 10-slice Range below!
         if (
           isSameOriginStreamEndpoint &&
           isExpressStream &&
+          !isTelegramProxyStream &&
           headSize > 8 * 1024 * 1024 &&
           !headCt.includes('application/json')
         ) {
@@ -1014,8 +1017,11 @@ export async function downloadFileSafely(
 
         const isSameOriginRangeEndpoint = isSameOriginStreamEndpoint && (acceptsRanges || headSize > 0);
 
-        // Zero-RAM disk streaming for huge 150MB+ files when running on capped serverless proxies (non-Express)
-        if (isSameOriginRangeEndpoint && !isExpressStream && headSize > 150 * 1024 * 1024) {
+        // Zero-RAM disk streaming using 10 parallel HTTP 206 slices for huge files (>120MB on Telegram or serverless proxies)
+        if (
+          isSameOriginRangeEndpoint &&
+          ((!isExpressStream && headSize > 150 * 1024 * 1024) || (isTelegramProxyStream && headSize > 120 * 1024 * 1024))
+        ) {
           const pickerOutcome = await tryStreamLargeFileToSavePicker(fetchUrl, safeFileName, headSize, handleSliceProgress);
           if (pickerOutcome === 'saved') {
             if (onProgress) onProgress('completed', 100);

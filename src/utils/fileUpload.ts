@@ -1142,9 +1142,9 @@ export async function uploadFileToServer(
     if (onProgress) onProgress(Math.min(99, Math.max(2, Math.round(realPct))));
   };
 
-  // Compute hardware WebCrypto SHA-256 fast for dedup, skipping heavy pre-upload hashing on large temporary transfers (>32MB) so uploads start at t=0ms
+  // Compute hardware WebCrypto SHA-256 fast for small/medium files, skipping heavy pre-upload hashing on large files so uploads start at t=0ms
   let sha256 = '';
-  const shouldPreHash = isJsReadable && (!isTemporary || file.size <= 32 * 1024 * 1024);
+  const shouldPreHash = isJsReadable && (isTemporary ? file.size <= 16 * 1024 * 1024 : file.size <= 64 * 1024 * 1024);
   if (shouldPreHash) {
     try {
       sha256 = await calculateFullFileSha256(file, (hashPct) => {
