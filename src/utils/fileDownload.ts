@@ -709,11 +709,19 @@ async function downloadTelegramManifestBlob(
       const s = shards[idx];
       const shardSize = Number(s.size) || 0;
       const shardUrl = resolveApiUrl(`/api/telegram/download?fileId=${encodeURIComponent(String(s.fileId || ''))}&botToken=${encodeURIComponent(String(s.botToken || ''))}&name=${encodeURIComponent(`${targetFileName}.part${idx}`)}`);
-      shardBlobs[idx] = await fetchVerifiedBlobFromUrl(shardUrl, `${targetFileName}.part${idx}`, shardSize || undefined, {
-        forceRangeProbe: shardSize > MAX_PROXY_RANGE_SLICE_BYTES,
-        acceptsRanges: shardSize > MAX_PROXY_RANGE_SLICE_BYTES,
-        knownTotalSize: shardSize || undefined,
-      });
+      try {
+        shardBlobs[idx] = await fetchVerifiedBlobFromUrl(shardUrl, `${targetFileName}.part${idx}`, shardSize || undefined, {
+          forceRangeProbe: shardSize > MAX_PROXY_RANGE_SLICE_BYTES,
+          acceptsRanges: shardSize > MAX_PROXY_RANGE_SLICE_BYTES,
+          knownTotalSize: shardSize || undefined,
+        });
+      } catch (shardErr) {
+        const directShard = await resolveDirectTelegramFileUrl(String(s.fileId || ''), String(s.botToken || ''));
+        if (!directShard?.directUrl) throw shardErr;
+        const directRes = await fetchWithTimeout(directShard.directUrl, { method: 'GET', cache: 'no-cache' }, 45000);
+        if (!directRes.ok) throw shardErr;
+        shardBlobs[idx] = await directRes.blob();
+      }
       loadedBytes += shardBlobs[idx].size;
       if (totalBytes > 0) {
         onProgress?.(Math.min(loadedBytes, totalBytes), totalBytes);
@@ -1174,14 +1182,32 @@ export async function downloadFileSafely(
       const tgParams = extractTelegramParamsFromUrl(fetchUrl);
       if (tgParams) {
         const resolved = await resolveDirectTelegramFileUrl(tgParams.fileId, tgParams.botToken);
-        if (resolved && resolved.directUrl && !resolved.isLikelyManifest) {
-          triggerBrowserSaveHref(resolved.directUrl, safeFileName, 0);
-          if (onProgress) onProgress('completed');
-          notifyDownload(
-            pickActiveLang('Đang tải về "{name}" trực tiếp từ Telegram!', 'Downloading "{name}" directly from Telegram!', '正在从 Telegram 直接下载“{name}”！').replace('{name}', safeFileName),
-            'success'
-          );
-          return true;
+        if (resolved && resolved.directUrl) {
+          if (resolved.isLikelyManifest) {
+            try {
+              const manifestRes = await fetchWithTimeout(resolved.directUrl, { method: 'GET', cache: 'no-cache' }, 15000);
+              if (manifestRes.ok) {
+                const manifestJson = await manifestRes.json();
+                const assembledBlob = await downloadTelegramManifestBlob(manifestJson, safeFileName, handleSliceProgress);
+                const blobUrl = URL.createObjectURL(assembledBlob);
+                triggerBrowserSaveHref(blobUrl, safeFileName, 60000);
+                if (onProgress) onProgress('completed', 100);
+                notifyDownload(
+                  pickActiveLang('Đã tải về thành công "{name}"!', 'Successfully downloaded "{name}"!', '“{name}”下载成功！').replace('{name}', safeFileName),
+                  'success'
+                );
+                return true;
+              }
+            } catch {}
+          } else {
+            triggerBrowserSaveHref(resolved.directUrl, safeFileName, 0);
+            if (onProgress) onProgress('completed');
+            notifyDownload(
+              pickActiveLang('Đang tải về "{name}" trực tiếp từ Telegram!', 'Downloading "{name}" directly from Telegram!', '正在从 Telegram 直接下载“{name}”！').replace('{name}', safeFileName),
+              'success'
+            );
+            return true;
+          }
         }
       }
 
