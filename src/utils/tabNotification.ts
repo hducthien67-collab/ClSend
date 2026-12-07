@@ -10,7 +10,7 @@
 import { pickActiveLang } from '../context/LanguageContext';
 
 let originalTitle = typeof document !== 'undefined' ? document.title : pickActiveLang('ClSend - Truyền Tệp Siêu Tốc & Phòng Chat Trực Tuyến', 'ClSend - Super-Fast File Transfer & Online Chat', 'ClSend - 超高速文件传输与在线聊天');
-let originalFaviconHref = '/favicon-96x96.png';
+let originalFaviconHref = '/favicon-96x96.png?v=20261207';
 let cachedBaseFaviconImage: HTMLImageElement | null = null;
 let isImageLoading = false;
 let currentBadgeCount = 0;

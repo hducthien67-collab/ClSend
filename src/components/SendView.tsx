@@ -680,6 +680,19 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
     };
   }, [isActive, currentLang, isCloudPickerOpen, isTextModalOpen, isUrlModalOpen, showQuickChoiceModal]);
 
+  const handleFilesAddedRef = useRef<(fileList: FileList | File[]) => Promise<void>>(async () => {});
+
+  useEffect(() => {
+    const onDevInjectFiles = (e: Event) => {
+      const files = (e as CustomEvent<{ files?: File[] }>)?.detail?.files;
+      if (Array.isArray(files) && files.length > 0) {
+        void handleFilesAddedRef.current(files);
+      }
+    };
+    window.addEventListener('clsend-dev-inject-files', onDevInjectFiles);
+    return () => window.removeEventListener('clsend-dev-inject-files', onDevInjectFiles);
+  }, []);
+
   // Handle file addition (supports multiple files from local disk with strict security checks)
   const handleFilesAdded = async (fileList: FileList | File[]) => {
     const incoming = Array.from(fileList);
@@ -772,6 +785,7 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
       }, 30);
     }
   };
+  handleFilesAddedRef.current = handleFilesAdded;
 
   // Handle files selected from Cloud Drive
   const handleCloudFilesAdded = (chosen: CloudDriveFile[]) => {

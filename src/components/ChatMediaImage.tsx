@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Image as ImageIcon, RefreshCw, Download, Film } from 'lucide-react';
 import { useLanguage, pickLang } from '../context/LanguageContext';
 import { resolveMediaFallbackUrl } from '../utils/fileDownload';
+import { resolveApiUrl } from '../utils/apiOrigin';
 
 function isExternalHttpUrl(url?: string): boolean {
   if (!url || !/^https?:\/\//i.test(url)) return false;
@@ -55,17 +56,19 @@ const ChatMediaImageComponent: React.FC<ChatMediaImageProps> = ({
   onDownload
 }) => {
   const { currentLang } = useLanguage();
-  const [activeSrc, setActiveSrc] = useState<string>(src);
+  const normalizedSrc = resolveApiUrl(src);
+  const normalizedBackupSrc = backupSrc ? resolveApiUrl(backupSrc) : backupSrc;
+  const [activeSrc, setActiveSrc] = useState<string>(normalizedSrc);
   const [triedBackup, setTriedBackup] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [renderAsVideo, setRenderAsVideo] = useState(false);
   const [hasError, setHasError] = useState(false);
   const [hasEnteredViewport, setHasEnteredViewport] = useState<boolean>(() =>
-    Boolean(src && src.startsWith('data:image/'))
+    Boolean(normalizedSrc && normalizedSrc.startsWith('data:image/'))
   );
   const [isInViewport, setIsInViewport] = useState(true);
-  const [isLoaded, setIsLoaded] = useState<boolean>(() => Boolean(src && src.startsWith('data:image/')));
-  const prevSrcRef = useRef<string>(src);
+  const [isLoaded, setIsLoaded] = useState<boolean>(() => Boolean(normalizedSrc && normalizedSrc.startsWith('data:image/')));
+  const prevSrcRef = useRef<string>(normalizedSrc);
   const containerRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -84,14 +87,14 @@ const ChatMediaImageComponent: React.FC<ChatMediaImageProps> = ({
   }, []);
 
   useEffect(() => {
-    if (prevSrcRef.current === src) {
+    if (prevSrcRef.current === normalizedSrc) {
       if (imgRef.current && imgRef.current.complete && imgRef.current.naturalWidth > 0) {
         setIsLoaded(true);
         setHasError(false);
       }
       return;
     }
-    prevSrcRef.current = src;
+    prevSrcRef.current = normalizedSrc;
     if (fallbackBlobUrlRef.current) {
       try {
         URL.revokeObjectURL(fallbackBlobUrlRef.current);
@@ -99,14 +102,14 @@ const ChatMediaImageComponent: React.FC<ChatMediaImageProps> = ({
       fallbackBlobUrlRef.current = null;
     }
     triedFallbackRef.current = false;
-    setActiveSrc(src);
+    setActiveSrc(normalizedSrc);
     setTriedBackup(false);
     setRetryCount(0);
     setRenderAsVideo(false);
     setHasError(false);
-    setHasEnteredViewport(Boolean(src && src.startsWith('data:image/')));
-    setIsLoaded(Boolean(src && src.startsWith('data:image/')));
-  }, [src]);
+    setHasEnteredViewport(Boolean(normalizedSrc && normalizedSrc.startsWith('data:image/')));
+    setIsLoaded(Boolean(normalizedSrc && normalizedSrc.startsWith('data:image/')));
+  }, [normalizedSrc]);
 
   // Shared singleton IntersectionObserver to avoid allocating one observer per image
   useEffect(() => {
@@ -153,9 +156,9 @@ const ChatMediaImageComponent: React.FC<ChatMediaImageProps> = ({
   }, [activeSrc, retryCount, hasEnteredViewport]);
 
   const handleImageError = async () => {
-    if (!triedBackup && backupSrc && backupSrc !== activeSrc) {
+    if (!triedBackup && normalizedBackupSrc && normalizedBackupSrc !== activeSrc) {
       setTriedBackup(true);
-      setActiveSrc(backupSrc);
+      setActiveSrc(normalizedBackupSrc);
       return;
     }
 

@@ -23,9 +23,9 @@ const customDbId = (firebaseConfig.firestoreDatabaseId && firebaseConfig.firesto
   ? firebaseConfig.firestoreDatabaseId
   : undefined;
 
-// Initialize Firestore with experimentalAutoDetectLongPolling to handle iframe/proxy networking smoothly
+// Initialize Firestore with experimentalForceLongPolling to avoid 10s WebChannel timeouts in iframe/proxy/WebView runtimes
 export const db = initializeFirestore(app, {
-  experimentalAutoDetectLongPolling: true,
+  experimentalForceLongPolling: true,
 }, customDbId);
 
 // Initialize Firebase Auth

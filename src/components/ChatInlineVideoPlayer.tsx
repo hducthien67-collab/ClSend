@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Play, AlertCircle, RefreshCw, ExternalLink, Download, Film } from 'lucide-react';
 import { getFileBlobLocally } from '../utils/idbStorage';
 import { downloadFileSafely, resolveMediaFallbackUrl } from '../utils/fileDownload';
+import { resolveApiUrl } from '../utils/apiOrigin';
 import { formatFileSize } from '../utils/fileUpload';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -49,7 +50,7 @@ const ChatInlineVideoPlayerComponent: React.FC<ChatInlineVideoPlayerProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const localBlobUrlRef = useRef<string | null>(null);
 
-  const [resolvedSrc, setResolvedSrc] = useState<string>(src);
+  const [resolvedSrc, setResolvedSrc] = useState<string>(() => resolveApiUrl(src));
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
   const [hasError, setHasError] = useState(false);
@@ -66,14 +67,15 @@ const ChatInlineVideoPlayerComponent: React.FC<ChatInlineVideoPlayerProps> = ({
     triedFallbackRef.current = false;
 
     let cancelled = false;
-    if (!src || src.startsWith('blob:') || src.startsWith('data:')) {
-      setResolvedSrc(src);
+    const apiResolved = resolveApiUrl(src);
+    if (!apiResolved || apiResolved.startsWith('blob:') || apiResolved.startsWith('data:')) {
+      setResolvedSrc(apiResolved);
       return;
     }
 
     const keys = extractLookupKeys(src, fileName);
     if (keys.length === 0) {
-      setResolvedSrc(src);
+      setResolvedSrc(apiResolved);
       return;
     }
 
@@ -96,7 +98,7 @@ const ChatInlineVideoPlayerComponent: React.FC<ChatInlineVideoPlayerProps> = ({
         localBlobUrlRef.current = blobUrl;
         setResolvedSrc(blobUrl);
       } else {
-        setResolvedSrc(src);
+        setResolvedSrc(apiResolved);
       }
     })();
 

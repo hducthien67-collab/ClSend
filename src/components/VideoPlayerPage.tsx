@@ -26,6 +26,7 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage, LanguageCode, pickLang } from '../context/LanguageContext';
 import AllInOneVideoPlayer from './AllInOneVideoPlayer';
 import { downloadFileSafely, registerDownloadToast, resolveMediaFallbackUrl } from '../utils/fileDownload';
+import { resolveApiUrl } from '../utils/apiOrigin';
 import { formatFileSize, isGifFile } from '../utils/fileUpload';
 import { subscribeUserCloudFiles } from '../utils/cloudSync';
 import { doc, getDoc } from 'firebase/firestore';
@@ -68,13 +69,14 @@ const RailThumbnailImg: React.FC<{
   itemId?: string;
   className?: string;
 }> = React.memo(({ src, alt, itemId, className = '' }) => {
-  const [resolvedSrc, setResolvedSrc] = useState(src);
+  const initialResolved = resolveApiUrl(src);
+  const [resolvedSrc, setResolvedSrc] = useState(initialResolved);
   const triedRef = useRef(false);
   const blobUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
     triedRef.current = false;
-    setResolvedSrc(src);
+    setResolvedSrc(resolveApiUrl(src));
     return () => {
       if (blobUrlRef.current) {
         try {
@@ -1155,7 +1157,7 @@ export const VideoPlayerPage: React.FC<VideoPlayerPageProps> = ({
                   framelessStage={true}
                   disableCloudPlaylist={true}
                   initialId={activeItem.id}
-                  initialSrc={activeItem.src}
+                  initialSrc={resolveApiUrl(activeItem.src)}
                   initialTitle={activeItem.name}
                   initialFile={activeItem.file}
                   initialSize={activeItem.size}
@@ -1219,7 +1221,7 @@ export const VideoPlayerPage: React.FC<VideoPlayerPageProps> = ({
                 ) : renderGifAsVideo ? (
                   <video
                     key={`gifvid_${effectiveStageImageSrc}_${imageRetrySeed}`}
-                    src={effectiveStageImageSrc}
+                    src={resolveApiUrl(effectiveStageImageSrc)}
                     autoPlay
                     loop
                     muted
@@ -1240,7 +1242,7 @@ export const VideoPlayerPage: React.FC<VideoPlayerPageProps> = ({
                 ) : (
                   <img
                     key={`${effectiveStageImageSrc}_${imageRetrySeed}`}
-                    src={effectiveStageImageSrc}
+                    src={resolveApiUrl(effectiveStageImageSrc)}
                     alt={activeItem.name}
                     referrerPolicy={getExternalReferrerPolicy(effectiveStageImageSrc)}
                     className="max-h-full max-w-full object-contain transition-transform duration-150 select-none pointer-events-none"

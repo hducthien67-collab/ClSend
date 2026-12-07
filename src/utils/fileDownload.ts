@@ -12,6 +12,8 @@ import { isSafeDownloadUrl, sanitizeFilename } from './fileSecurity';
 import { getFileBlobLocally, storeFileBlobLocally } from './idbStorage';
 import { pickActiveLang } from '../context/LanguageContext';
 import { extractTelegramParamsFromUrl, resolveDirectTelegramFileUrl } from './telegramStorage';
+import { getRuntimeApiOrigin, isPackagedDesktopOrigin, resolveApiUrl } from './apiOrigin';
+import { getDevTransferTweaks } from './localDevMode';
 
 // Global toast listener registry for download feedback
 type DownloadToastCallback = (msg: { text: string; type: 'info' | 'success' | 'error' }) => void;
@@ -242,9 +244,7 @@ function normalizeDownloadSourceUrl(source: string, safeFileName: string): {
     }
   } catch {}
 
-  const fetchUrl = resolvedSource.startsWith('/')
-    ? `${window.location.origin}${resolvedSource}`
-    : resolvedSource;
+  const fetchUrl = resolveApiUrl(resolvedSource);
 
   return { fetchUrl, telegramOriginalUrl, cacheKey };
 }
@@ -300,8 +300,9 @@ export async function resolveMediaFallbackUrl(
     (srcUrl.includes('/api/storage/view/') || srcUrl.includes('/api/files/view/')) &&
     !srcUrl.includes('proxy=1')
   ) {
+    const resolvedBase = resolveApiUrl(srcUrl);
     return {
-      url: `${srcUrl}${srcUrl.includes('?') ? '&' : '?'}proxy=1`,
+      url: `${resolvedBase}${resolvedBase.includes('?') ? '&' : '?'}proxy=1`,
       revoke: false
     };
   }
@@ -382,7 +383,11 @@ export async function fetchVerifiedBlobFromUrl(
     let detectedManifest: any = null;
     let fatalProbeErr: Error | null = null;
     const isMobileDev = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
-    const CONCURRENCY = Math.min(isMobileDev ? 6 : 10, Math.max(1, windows.length));
+    const devDlConcurrency = getDevTransferTweaks().downloadConcurrency;
+    const CONCURRENCY = Math.min(
+      devDlConcurrency > 0 ? devDlConcurrency : (isMobileDev ? 6 : 10),
+      Math.max(1, windows.length)
+    );
 
     const runFastWorker = async () => {
       while (nextIdx < windows.length && !detectedManifest && !fatalProbeErr) {
@@ -574,7 +579,11 @@ export async function fetchVerifiedBlobFromUrl(
 
     let nextIdx = 0;
     const isMobileDev = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
-    const CONCURRENCY = Math.min(isMobileDev ? 6 : 10, Math.max(1, windows.length));
+    const devDlConcurrency = getDevTransferTweaks().downloadConcurrency;
+    const CONCURRENCY = Math.min(
+      devDlConcurrency > 0 ? devDlConcurrency : (isMobileDev ? 6 : 10),
+      Math.max(1, windows.length)
+    );
 
     const runSliceWorker = async () => {
       while (nextIdx < windows.length) {
@@ -699,7 +708,7 @@ async function downloadTelegramManifestBlob(
       const idx = nextIdx++;
       const s = shards[idx];
       const shardSize = Number(s.size) || 0;
-      const shardUrl = `${window.location.origin}/api/telegram/download?fileId=${encodeURIComponent(String(s.fileId || ''))}&botToken=${encodeURIComponent(String(s.botToken || ''))}&name=${encodeURIComponent(`${targetFileName}.part${idx}`)}`;
+      const shardUrl = resolveApiUrl(`/api/telegram/download?fileId=${encodeURIComponent(String(s.fileId || ''))}&botToken=${encodeURIComponent(String(s.botToken || ''))}&name=${encodeURIComponent(`${targetFileName}.part${idx}`)}`);
       shardBlobs[idx] = await fetchVerifiedBlobFromUrl(shardUrl, `${targetFileName}.part${idx}`, shardSize || undefined, {
         forceRangeProbe: shardSize > MAX_PROXY_RANGE_SLICE_BYTES,
         acceptsRanges: shardSize > MAX_PROXY_RANGE_SLICE_BYTES,
@@ -849,8 +858,9 @@ async function tryStreamLargeFileToSavePicker(
       throw lastErr || new Error('Failed streaming slice to disk');
     };
 
-    // Keep up to 10 slices in flight while writing sequentially to disk
-    const PREFETCH_DEPTH = 10;
+    // Keep up to 10 slices in flight while writing sequentially to disk (or Dev Mode override)
+    const devDlPrefetch = getDevTransferTweaks().downloadConcurrency;
+    const PREFETCH_DEPTH = devDlPrefetch > 0 ? devDlPrefetch : 10;
     const pending = new Map<number, Promise<ArrayBuffer>>();
     for (let k = 0; k < Math.min(PREFETCH_DEPTH, windows.length); k++) {
       pending.set(k, fetchRangeSlice(windows[k]));
@@ -989,18 +999,21 @@ export async function downloadFileSafely(
         acceptsRanges = (headRes.headers.get('accept-ranges') || '').toLowerCase().includes('bytes');
         const isExpressStream = (headRes.headers.get('x-clsend-stream') || '').toLowerCase() === 'express';
 
-        const isSameOriginStreamEndpoint =
-          fetchUrl.startsWith(window.location.origin) &&
+        const runtimeOrigin = getRuntimeApiOrigin();
+        const isClsendBackendEndpoint =
+          (fetchUrl.startsWith(window.location.origin) || fetchUrl.startsWith(runtimeOrigin)) &&
           (fetchUrl.includes('/api/files/download/') ||
             fetchUrl.includes('/api/storage/download/') ||
             fetchUrl.includes('/api/telegram/download'));
+        const isNativeSameOrigin = fetchUrl.startsWith(window.location.origin);
 
         const isTelegramProxyStream = fetchUrl.includes('/api/telegram/download');
 
         // Fast Path: Express backend handles direct disk/B2 streaming natively.
         // For Telegram proxy streams (>8MB), DO NOT downgrade to 1-connection browser GET: use parallel 10-slice Range below!
         if (
-          isSameOriginStreamEndpoint &&
+          isNativeSameOrigin &&
+          isClsendBackendEndpoint &&
           isExpressStream &&
           !isTelegramProxyStream &&
           headSize > 8 * 1024 * 1024 &&
@@ -1015,11 +1028,11 @@ export async function downloadFileSafely(
           return true;
         }
 
-        const isSameOriginRangeEndpoint = isSameOriginStreamEndpoint && (acceptsRanges || headSize > 0);
+        const isRangeBackendEndpoint = isClsendBackendEndpoint && (acceptsRanges || headSize > 0);
 
         // Zero-RAM disk streaming using 10 parallel HTTP 206 slices for huge files (>120MB on Telegram or serverless proxies)
         if (
-          isSameOriginRangeEndpoint &&
+          isRangeBackendEndpoint &&
           ((!isExpressStream && headSize > 150 * 1024 * 1024) || (isTelegramProxyStream && headSize > 120 * 1024 * 1024))
         ) {
           const pickerOutcome = await tryStreamLargeFileToSavePicker(fetchUrl, safeFileName, headSize, handleSliceProgress);
@@ -1040,7 +1053,7 @@ export async function downloadFileSafely(
         const isMobileDevice = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
         const directStreamThreshold = isMobileDevice ? 250 * 1024 * 1024 : 500 * 1024 * 1024;
         const isUltraHugeDirectStream =
-          isSameOriginStreamEndpoint &&
+          isClsendBackendEndpoint &&
           headSize > directStreamThreshold;
         if (isUltraHugeDirectStream) {
           triggerBrowserSaveHref(fetchUrl, safeFileName, 0);
@@ -1109,14 +1122,16 @@ export async function downloadFileSafely(
       }
 
       // If cross-origin external file URL failed browser CORS fetch, try Express /api/proxy-download then direct save
+      const runtimeOriginForExt = getRuntimeApiOrigin();
       const isCrossOriginExternal =
         /^https?:\/\//i.test(fetchUrl) &&
         !fetchUrl.startsWith(window.location.origin) &&
+        !fetchUrl.startsWith(runtimeOriginForExt) &&
         !telegramOriginalUrl;
 
       if (isCrossOriginExternal) {
         try {
-          const proxyUrl = `${window.location.origin}/api/proxy-download?url=${encodeURIComponent(fetchUrl)}&name=${encodeURIComponent(safeFileName)}`;
+          const proxyUrl = resolveApiUrl(`/api/proxy-download?url=${encodeURIComponent(fetchUrl)}&name=${encodeURIComponent(safeFileName)}`);
           const proxiedBlob = await fetchVerifiedBlobFromUrl(proxyUrl, safeFileName, headSize || undefined, {
             forceRangeProbe: headSize > MAX_PROXY_RANGE_SLICE_BYTES,
             onProgress: handleSliceProgress
@@ -1175,12 +1190,19 @@ export async function downloadFileSafely(
   } catch (err: any) {
     if (onProgress) onProgress('error');
     if (err?.message === 'FILE_NOT_FOUND_ON_SERVER') {
+      const desktopHint = isPackagedDesktopOrigin()
+        ? pickActiveLang(
+            ` (App Desktop đang kết nối: ${getRuntimeApiOrigin()}. Nếu tệp được tải lên từ một máy chủ tạm khác, hãy đổi URL máy chủ trong Chế độ Nhà phát triển.)`,
+            ` (Desktop App connected to: ${getRuntimeApiOrigin()}. If uploaded on another temporary server, switch Server URL in Developer Mode.)`,
+            `（桌面应用当前连接：${getRuntimeApiOrigin()}。若文件上传自其他临时服务器，请在开发者模式更改服务器 URL。）`
+          )
+        : '';
       notifyDownload(
         pickActiveLang(
           'Tệp "{name}" không tồn tại trên máy chủ hiện tại (có thể tệp được tải lên ở máy chủ khác hoặc bộ nhớ tạm đã làm mới).',
           'File "{name}" does not exist on the current server (it may have been uploaded to another server or temporary storage was refreshed).',
           '文件“{name}”在当前服务器上不存在（可能上传于其他服务器或临时缓存已刷新）。'
-        ).replace('{name}', safeFileName),
+        ).replace('{name}', safeFileName) + desktopHint,
         'error'
       );
       return false;

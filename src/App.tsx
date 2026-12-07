@@ -73,6 +73,7 @@ import {
 } from './components/app/FloatingNotifications';
 import { CustomCursorManager } from './components/CustomCursorManager';
 import { TouchFeedbackManager } from './components/TouchFeedbackManager';
+import { DevPlaygroundOverlay } from './components/DevPlaygroundOverlay';
 
 function MainApp() {
   const { currentUser, loading, settings, verifyEmailCodeAndLink, userProfile } = useAuth();
@@ -2474,9 +2475,12 @@ export default function App() {
                 <span className="text-xs text-slate-400 font-mono">{pickLang(initialLang, 'Đang khởi chạy ClSend...', 'Starting ClSend...', '正在启动 ClSend...')}</span>
               </div>
             }>
-              <MainApp />
+              <div id="clsend-stage-root" className="w-full min-h-full flex-1 flex flex-col">
+                <MainApp />
+              </div>
             </React.Suspense>
             <AchievementToastContainer />
+            <DevPlaygroundOverlay />
           </AchievementProvider>
         </AuthProvider>
       </AppHealthCheck>

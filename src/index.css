@@ -1083,3 +1083,110 @@ html.clsend-debug-outlines input,
 html.clsend-debug-outlines textarea {
   outline: 1px solid rgba(56, 189, 248, 0.4) !important;
 }
+
+/* ==========================================================
+   DEVELOPER MODE VISUAL PLAYGROUND & CUSTOMIZATION EFFECTS
+   ========================================================== */
+
+/* 1. Border Radius Presets */
+html.clsend-dev-radius-sharp #clsend-stage-root * {
+  border-radius: 2px !important;
+}
+html.clsend-dev-radius-bubble #clsend-stage-root :is(div, section, article, aside, button, input, textarea) {
+  border-radius: 28px !important;
+}
+
+/* 2. Accent Theme & Rainbow RGB Cycle */
+@keyframes clsend-rainbow-hue {
+  0% { filter: hue-rotate(0deg); }
+  100% { filter: hue-rotate(360deg); }
+}
+html.clsend-dev-accent-cyan #clsend-stage-root { filter: hue-rotate(25deg) saturate(1.15); }
+html.clsend-dev-accent-purple #clsend-stage-root { filter: hue-rotate(115deg) saturate(1.2); }
+html.clsend-dev-accent-rose #clsend-stage-root { filter: hue-rotate(190deg) saturate(1.2); }
+html.clsend-dev-accent-amber #clsend-stage-root { filter: hue-rotate(-115deg) saturate(1.25); }
+html.clsend-dev-accent-rainbow #clsend-stage-root {
+  animation: clsend-rainbow-hue 6s linear infinite;
+}
+
+/* 3. Screen Visual Filters */
+html.clsend-dev-filter-crt #clsend-stage-root {
+  filter: contrast(1.18) saturate(1.25) brightness(1.03);
+}
+html.clsend-dev-filter-cyberpunk #clsend-stage-root {
+  filter: contrast(1.22) saturate(1.65) hue-rotate(-18deg);
+}
+html.clsend-dev-filter-matrix #clsend-stage-root {
+  filter: sepia(1) hue-rotate(82deg) saturate(2.1) contrast(1.15);
+}
+html.clsend-dev-filter-grayscale #clsend-stage-root {
+  filter: grayscale(1) contrast(1.1);
+}
+html.clsend-dev-filter-invert #clsend-stage-root {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+/* 4. Custom Glass Blur */
+html.clsend-dev-custom-blur #clsend-stage-root [class*="backdrop-blur"] {
+  backdrop-filter: blur(var(--clsend-glass-blur, 12px)) !important;
+  -webkit-backdrop-filter: blur(var(--clsend-glass-blur, 12px)) !important;
+}
+
+/* 6. Glitch Shake */
+@keyframes clsend-glitch-jitter {
+  0%, 92%, 100% { transform: translate3d(0, 0, 0); }
+  93% { transform: translate3d(-2px, 1px, 0) skewX(0.4deg); }
+  95% { transform: translate3d(3px, -1px, 0) skewX(-0.5deg); }
+  97% { transform: translate3d(-1px, 2px, 0); }
+}
+#clsend-stage-root.clsend-dev-glitch-shake > * {
+  animation: clsend-glitch-jitter 1.6s steps(2, end) infinite;
+}
+
+/* 8. Typography Presets */
+html.clsend-dev-font-mono #clsend-stage-root {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace !important;
+}
+html.clsend-dev-font-serif #clsend-stage-root {
+  font-family: Georgia, Cambria, "Times New Roman", Times, serif !important;
+}
+html.clsend-dev-font-wide #clsend-stage-root {
+  letter-spacing: 0.06em !important;
+  word-spacing: 0.08em !important;
+}
+
+/* 10. 3D Hover Tilt & X-Ray Wireframe Depth */
+html.clsend-dev-3d-cards #clsend-stage-root :is(.rounded-2xl, .rounded-xl) {
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 220ms ease;
+  transform-style: preserve-3d;
+}
+@media (hover: hover) {
+  html.clsend-dev-3d-cards #clsend-stage-root :is(.rounded-2xl, .rounded-xl):hover {
+    transform: perspective(900px) rotateX(2.5deg) rotateY(-2.5deg) translate3d(0, -2px, 10px);
+    box-shadow: 0 14px 32px rgba(16, 185, 129, 0.14);
+  }
+}
+
+html.clsend-dev-xray #clsend-stage-root * {
+  background-color: rgba(15, 23, 42, 0.12) !important;
+  outline: 1px solid rgba(56, 189, 248, 0.25) !important;
+}
+
+/* Viewport Frame Preview */
+#clsend-stage-root.clsend-dev-viewport-tablet {
+  max-width: 768px !important;
+  margin: 16px auto !important;
+  border: 2px solid rgba(16, 185, 129, 0.45) !important;
+  border-radius: 24px !important;
+  box-shadow: 0 0 0 9999px rgba(2, 6, 23, 0.92) !important;
+  overflow: hidden !important;
+}
+#clsend-stage-root.clsend-dev-viewport-mobile {
+  max-width: 390px !important;
+  margin: 16px auto !important;
+  border: 3px solid rgba(56, 189, 248, 0.5) !important;
+  border-radius: 34px !important;
+  box-shadow: 0 0 0 9999px rgba(2, 6, 23, 0.94) !important;
+  overflow: hidden !important;
+}
+

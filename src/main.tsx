@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 import { registerSW } from 'virtual:pwa-register';
+import { installGlobalNetworkInterceptor, isPackagedDesktopOrigin } from './utils/apiOrigin';
+
+installGlobalNetworkInterceptor();
 
 const SW_RELOAD_GUARD_KEY = 'clsend_sw_auto_reload_at';
 
@@ -139,30 +142,32 @@ if (typeof window !== 'undefined') {
   }
 }
 
-// Register PWA service worker immediately and check for fresh deployments on load, focus, and interval
-registerSW({
-  immediate: true,
-  onRegisteredSW(_swUrl, registration) {
-    if (!registration) return;
-    const checkForUpdate = () => {
-      registration.update().catch(() => {});
-    };
-    checkForUpdate();
-    window.addEventListener('focus', checkForUpdate);
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
-        checkForUpdate();
-      }
-    });
-    window.setInterval(checkForUpdate, 60 * 1000);
-  },
-  onNeedRefresh() {
-    console.info('PWA content refreshed');
-  },
-  onOfflineReady() {
-    console.info('PWA ready for offline operation');
-  },
-});
+// Register PWA service worker on web/browser (skip inside packaged Tauri/Electron desktop `.exe` runtimes)
+if (!isPackagedDesktopOrigin()) {
+  registerSW({
+    immediate: true,
+    onRegisteredSW(_swUrl, registration) {
+      if (!registration) return;
+      const checkForUpdate = () => {
+        registration.update().catch(() => {});
+      };
+      checkForUpdate();
+      window.addEventListener('focus', checkForUpdate);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          checkForUpdate();
+        }
+      });
+      window.setInterval(checkForUpdate, 60 * 1000);
+    },
+    onNeedRefresh() {
+      console.info('PWA content refreshed');
+    },
+    onOfflineReady() {
+      console.info('PWA ready for offline operation');
+    },
+  });
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

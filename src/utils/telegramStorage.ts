@@ -6,6 +6,7 @@
  */
 
 import { pickActiveLang } from '../context/LanguageContext';
+import { getDevTransferTweaks } from './localDevMode';
 
 export interface TelegramStorageConfig {
   enabled: boolean;
@@ -1205,9 +1206,12 @@ export async function uploadToTelegram(
     };
 
     const isMobileDevice = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
-    // Up to 10 parallel streams on desktop when striped across 20 bots/channels
+    const devUpConcurrency = getDevTransferTweaks().uploadConcurrency;
+    // Up to 10 parallel streams on desktop when striped across 20 bots/channels (or Dev Mode override)
     const CONCURRENCY =
-      !isMobileDevice && candidates.length >= 12
+      devUpConcurrency > 0
+        ? Math.min(devUpConcurrency, totalParts)
+        : !isMobileDevice && candidates.length >= 12
         ? Math.min(10, totalParts)
         : !isMobileDevice && candidates.length >= 5
         ? Math.min(7, totalParts)

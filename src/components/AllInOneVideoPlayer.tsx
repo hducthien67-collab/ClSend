@@ -21,6 +21,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { downloadFileSafely, fetchVerifiedBlobFromUrl, resolveMediaFallbackUrl } from '../utils/fileDownload';
+import { resolveApiUrl } from '../utils/apiOrigin';
 import { getFileBlobLocally, storeFileBlobLocally } from '../utils/idbStorage';
 import { useOptionalAuth } from '../context/AuthContext';
 import { useLanguage, pickLang, pickActiveLang } from '../context/LanguageContext';
@@ -365,13 +366,14 @@ export default function AllInOneVideoPlayer({
           return;
         }
 
+        const normalizedInitialSrc = resolveApiUrl(initialSrc);
         const networkItem: VideoItem = {
           id: stableId,
           title: titleStr,
-          src: initialSrc,
+          src: normalizedInitialSrc,
           type: 'video/mp4',
           size: sizeStr,
-          isLocal: initialSrc.startsWith('blob:'),
+          isLocal: normalizedInitialSrc.startsWith('blob:'),
         };
         setCurrentVideo(networkItem);
         setPlaylist((prev) => [networkItem, ...prev.filter((v) => v.id !== stableId)]);
@@ -1241,10 +1243,12 @@ export default function AllInOneVideoPlayer({
                   } catch {}
                 }
 
-                // 3. If streaming failed on a moderate network file (<= 80MB), attempt clean multi-range Blob assembly once
+                // 3. If streaming failed on a moderate network file (<= 200MB desktop / 80MB mobile), attempt clean multi-range Blob assembly once
                 const numericHint = typeof initialSize === 'number' ? initialSize : 0;
+                const isMobileUa = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+                const maxBlobFallbackBytes = isMobileUa ? 80 * 1024 * 1024 : 200 * 1024 * 1024;
                 if (
-                  numericHint <= 80 * 1024 * 1024 &&
+                  numericHint <= maxBlobFallbackBytes &&
                   (currentVideo.src.includes('/api/telegram/download') ||
                     currentVideo.src.includes('/api/files/view/') ||
                     currentVideo.src.includes('/api/storage/view/'))
@@ -1256,7 +1260,7 @@ export default function AllInOneVideoPlayer({
                       numericHint || undefined,
                       { forceRangeProbe: true }
                     );
-                    if (assembledBlob.size > 0 && assembledBlob.size <= 80 * 1024 * 1024) {
+                    if (assembledBlob.size > 0 && assembledBlob.size <= maxBlobFallbackBytes) {
                       if (activeBlobUrlRef.current) URL.revokeObjectURL(activeBlobUrlRef.current);
                       const blobUrl = URL.createObjectURL(assembledBlob);
                       activeBlobUrlRef.current = blobUrl;

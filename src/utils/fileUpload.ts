@@ -3,6 +3,7 @@ import { isGifFile, getTelegramConfig, uploadToTelegram } from './telegramStorag
 import { storeFileBlobLocally } from './idbStorage';
 import { calculateFullFileSha256, calculateByteRangeSha256 } from './fileDeduplication';
 import { pickActiveLang } from '../context/LanguageContext';
+import { getDevTransferTweaks } from './localDevMode';
 
 export { isGifFile };
 
@@ -818,6 +819,9 @@ export async function uploadViaChunks(
  * resulting in 15x-20x faster uploads over 4G/WiFi.
  */
 export async function smartOptimizeImage(file: File, maxDim = 2560, quality = 0.86): Promise<File> {
+  if (getDevTransferTweaks().skipImageCompress) {
+    return file;
+  }
   // Only optimize raster images that are larger than 3.5MB
   if (!isImageFile(file) || file.size <= 3.5 * 1024 * 1024) {
     return file;
@@ -1343,7 +1347,8 @@ export async function uploadFileToServer(
           const partLoadedBytes = new Array<number>(totalParts).fill(0);
           const completedParts: Array<{ PartNumber: number; ETag: string }> = [];
           const isMobile = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
-          const concurrency = isMobile ? 2 : Math.min(4, totalParts);
+          const devUpConcurrency = getDevTransferTweaks().uploadConcurrency;
+          const concurrency = devUpConcurrency > 0 ? Math.min(devUpConcurrency, totalParts) : (isMobile ? 2 : Math.min(4, totalParts));
           let nextPartNum = 1;
           let abortReason: any = null;
 
@@ -1457,7 +1462,8 @@ export async function uploadFileToServer(
   if (!localRes) {
     const isMobile = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
     const primaryChunkSize = file.size > 32 * 1024 * 1024 ? 10 * 1024 * 1024 : file.size > 10 * 1024 * 1024 ? 6 * 1024 * 1024 : 3 * 1024 * 1024;
-    const primaryConcurrency = file.size >= 24 * 1024 * 1024 && !isMobile ? 6 : 4;
+    const devUpConcurrency = getDevTransferTweaks().uploadConcurrency;
+    const primaryConcurrency = devUpConcurrency > 0 ? devUpConcurrency : (file.size >= 24 * 1024 * 1024 && !isMobile ? 6 : 4);
     try {
       localRes = await uploadViaChunks(file, (pct) => reportProgress(10 + Math.round(pct * 0.78)), {
         chunkSize: primaryChunkSize,
