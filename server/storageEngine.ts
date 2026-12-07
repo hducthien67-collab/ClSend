@@ -1195,6 +1195,7 @@ export function registerStorageEngineRoutes(app: express.Express, opts: StorageE
         res.setHeader('Content-Disposition', contentDisposition);
         res.setHeader('X-Storage-Backend', obj.storageType);
         res.setHeader('X-ClSend-Stream', 'express');
+        res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, Content-Length, Content-Range, Accept-Ranges, Content-Type, X-ClSend-Stream');
         return res.status(200).end();
       }
@@ -1202,11 +1203,18 @@ export function registerStorageEngineRoutes(app: express.Express, opts: StorageE
       const quota = getOrInitQuota(obj.ownerId);
       const rangeHeader = typeof req.headers.range === 'string' ? req.headers.range : '';
       let parsedRange: { start: number; end: number } | null = null;
+      const MAX_OPEN_RANGE_CHUNK = 8 * 1024 * 1024;
       if (rangeHeader && obj.size > 0) {
         const m = rangeHeader.match(/bytes=(\d*)-(\d*)/i);
         if (m) {
-          const start = m[1] ? parseInt(m[1], 10) : 0;
-          const end = m[2] ? Math.min(obj.size - 1, parseInt(m[2], 10)) : obj.size - 1;
+          const isSuffixRange = !m[1] && Boolean(m[2]);
+          const start = isSuffixRange
+            ? Math.max(0, obj.size - parseInt(m[2], 10))
+            : (m[1] ? parseInt(m[1], 10) : 0);
+          const openEnd = Math.min(obj.size - 1, start + MAX_OPEN_RANGE_CHUNK - 1);
+          const end = isSuffixRange
+            ? obj.size - 1
+            : (m[2] ? Math.min(obj.size - 1, parseInt(m[2], 10)) : openEnd);
           if (!isNaN(start) && !isNaN(end) && start >= 0 && start <= end && start < obj.size) {
             parsedRange = { start, end };
           } else {
@@ -1246,6 +1254,7 @@ export function registerStorageEngineRoutes(app: express.Express, opts: StorageE
             { expiresIn: 1800 }
           );
           res.setHeader('Cache-Control', 'private, no-store');
+          res.setHeader('Access-Control-Allow-Origin', '*');
           return res.redirect(302, signedUrl);
         }
 
@@ -1265,6 +1274,7 @@ export function registerStorageEngineRoutes(app: express.Express, opts: StorageE
         res.setHeader('Content-Type', obj.mimeType || 'application/octet-stream');
         res.setHeader('Content-Disposition', contentDisposition);
         res.setHeader('X-ClSend-Stream', 'express');
+        res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, Content-Length, Content-Range, Accept-Ranges, Content-Type, X-ClSend-Stream');
         if (parsedRange) {
           res.status(206);
@@ -1276,6 +1286,12 @@ export function registerStorageEngineRoutes(app: express.Express, opts: StorageE
         }
         res.flushHeaders();
         const nodeStream = out.Body instanceof Readable ? out.Body : Readable.fromWeb(out.Body as any);
+        req.on('close', () => {
+          try { nodeStream.destroy(); } catch {}
+        });
+        nodeStream.on('error', () => {
+          try { if (!res.headersSent) res.status(502).end(); else res.end(); } catch {}
+        });
         nodeStream.pipe(res);
         return;
       }
@@ -1290,6 +1306,7 @@ export function registerStorageEngineRoutes(app: express.Express, opts: StorageE
       res.setHeader('Content-Type', obj.mimeType || 'application/octet-stream');
       res.setHeader('Content-Disposition', contentDisposition);
       res.setHeader('X-ClSend-Stream', 'express');
+      res.setHeader('Access-Control-Allow-Origin', '*');
       res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, Content-Length, Content-Range, Accept-Ranges, Content-Type, X-ClSend-Stream');
 
       if (parsedRange) {
@@ -1297,12 +1314,26 @@ export function registerStorageEngineRoutes(app: express.Express, opts: StorageE
         res.setHeader('Content-Range', `bytes ${parsedRange.start}-${parsedRange.end}/${obj.size}`);
         res.setHeader('Content-Length', String(parsedRange.end - parsedRange.start + 1));
         res.flushHeaders();
-        fs.createReadStream(resolved, { start: parsedRange.start, end: parsedRange.end }).pipe(res);
+        const fileStream = fs.createReadStream(resolved, { start: parsedRange.start, end: parsedRange.end, highWaterMark: 256 * 1024 });
+        req.on('close', () => {
+          try { fileStream.destroy(); } catch {}
+        });
+        fileStream.on('error', () => {
+          try { if (!res.headersSent) res.status(500).end(); else res.end(); } catch {}
+        });
+        fileStream.pipe(res);
       } else {
         res.status(200);
         res.setHeader('Content-Length', String(obj.size));
         res.flushHeaders();
-        fs.createReadStream(resolved).pipe(res);
+        const fileStream = fs.createReadStream(resolved, { highWaterMark: 256 * 1024 });
+        req.on('close', () => {
+          try { fileStream.destroy(); } catch {}
+        });
+        fileStream.on('error', () => {
+          try { if (!res.headersSent) res.status(500).end(); else res.end(); } catch {}
+        });
+        fileStream.pipe(res);
       }
     } catch (err: any) {
       console.error('[StorageEngine] Serve error:', err);

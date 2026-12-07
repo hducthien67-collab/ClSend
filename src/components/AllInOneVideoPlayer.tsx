@@ -20,7 +20,7 @@ import {
   Download,
   RefreshCw
 } from 'lucide-react';
-import { downloadFileSafely, fetchVerifiedBlobFromUrl } from '../utils/fileDownload';
+import { downloadFileSafely, fetchVerifiedBlobFromUrl, resolveMediaFallbackUrl } from '../utils/fileDownload';
 import { getFileBlobLocally, storeFileBlobLocally } from '../utils/idbStorage';
 import { useOptionalAuth } from '../context/AuthContext';
 import { useLanguage, pickLang, pickActiveLang } from '../context/LanguageContext';
@@ -171,6 +171,8 @@ export default function AllInOneVideoPlayer({
   const waitingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const metadataWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autoRetriedMetadataRef = useRef<boolean>(false);
+  const lastNetworkProgressAtRef = useRef<number>(Date.now());
+  const triedMediaFallbackRef = useRef<boolean>(false);
 
   // Đọc danh sách video đã lưu trong IndexedDB khi khởi tạo (chỉ dùng cho chế độ standalone playlist)
   useEffect(() => {
@@ -402,6 +404,8 @@ export default function AllInOneVideoPlayer({
     playPromiseRef.current = null;
     wantsPlayRef.current = false;
     autoRetriedMetadataRef.current = false;
+    triedMediaFallbackRef.current = false;
+    lastNetworkProgressAtRef.current = Date.now();
     setIsPlaying(false);
     setIsPlayPending(false);
     setCurrentTime(0);
@@ -411,7 +415,7 @@ export default function AllInOneVideoPlayer({
     setIsMetadataLoading(Boolean(nextSrc && !nextSrc.startsWith('blob:') && !nextSrc.startsWith('data:')));
   }, [currentVideo?.src]);
 
-  // Phát hiện & tự phục hồi khi luồng mạng thực sự bị treo (không ngắt ngang khi trình duyệt vẫn đang tải NETWORK_LOADING)
+  // Phát hiện & tự phục hồi khi luồng mạng thực sự bị treo (không ngắt ngang khi trình duyệt vẫn đang tải file lớn)
   useEffect(() => {
     if (metadataWatchdogRef.current) {
       clearTimeout(metadataWatchdogRef.current);
@@ -422,17 +426,47 @@ export default function AllInOneVideoPlayer({
       return;
     }
 
+    let cancelled = false;
     const startedAt = Date.now();
-    const checkStall = () => {
+    lastNetworkProgressAtRef.current = startedAt;
+
+    const checkStall = async () => {
+      if (cancelled) return;
       const v = videoRef.current;
       if (!v || v.readyState > 0 || playbackError) return;
-      const elapsed = Date.now() - startedAt;
-      const isActivelyDownloading = v.networkState === HTMLMediaElement.NETWORK_LOADING;
+      const now = Date.now();
+      const elapsed = now - startedAt;
+      const sinceProgress = now - lastNetworkProgressAtRef.current;
+      const isActivelyDownloading =
+        v.networkState === HTMLMediaElement.NETWORK_LOADING ||
+        sinceProgress < 25000 ||
+        v.buffered.length > 0;
 
-      // Nếu trình duyệt vẫn đang nhận dữ liệu từ server Telegram (file lớn), tiếp tục đợi tối đa ~65s trước khi báo lỗi
-      if (isActivelyDownloading && elapsed < 60000) {
-        metadataWatchdogRef.current = setTimeout(checkStall, 15000);
+      // Cho phép file dung lượng lớn (>100MB) tải metadata/moov tối đa 3 phút miễn là luồng vẫn đang chạy
+      if (isActivelyDownloading && elapsed < 180000) {
+        metadataWatchdogRef.current = setTimeout(() => {
+          void checkStall();
+        }, 15000);
         return;
+      }
+
+      // Thử chuyển sang đường dẫn dự phòng (?proxy=1 cho Storage/B2 hoặc direct Telegram URL) trước khi reset
+      if (!triedMediaFallbackRef.current) {
+        triedMediaFallbackRef.current = true;
+        try {
+          const fb = await resolveMediaFallbackUrl(src, initialId);
+          if (!cancelled && fb?.url && fb.url !== src) {
+            if (fb.revoke) {
+              if (activeBlobUrlRef.current) URL.revokeObjectURL(activeBlobUrlRef.current);
+              activeBlobUrlRef.current = fb.url;
+            }
+            setCurrentVideo((prev) =>
+              prev ? { ...prev, src: fb.url, isLocal: Boolean(fb.revoke) } : prev
+            );
+            setIsMetadataLoading(true);
+            return;
+          }
+        } catch {}
       }
 
       if (!autoRetriedMetadataRef.current) {
@@ -448,15 +482,18 @@ export default function AllInOneVideoPlayer({
       }
     };
 
-    metadataWatchdogRef.current = setTimeout(checkStall, 35000);
+    metadataWatchdogRef.current = setTimeout(() => {
+      void checkStall();
+    }, 45000);
 
     return () => {
+      cancelled = true;
       if (metadataWatchdogRef.current) {
         clearTimeout(metadataWatchdogRef.current);
         metadataWatchdogRef.current = null;
       }
     };
-  }, [currentVideo?.src, retrySeed, playbackError]);
+  }, [currentVideo?.src, retrySeed, playbackError, initialId]);
 
   const togglePlay = (e?: React.SyntheticEvent) => {
     e?.stopPropagation?.();
@@ -1025,9 +1062,13 @@ export default function AllInOneVideoPlayer({
             {...({ 'webkit-playsinline': 'true', 'x-webkit-playsinline': 'true', 'x-webkit-airplay': 'allow' } as any)}
             onClick={togglePlay}
             onLoadStart={() => {
+              lastNetworkProgressAtRef.current = Date.now();
               if (!currentVideo.src.startsWith('blob:') && !currentVideo.src.startsWith('data:')) {
                 setIsMetadataLoading(true);
               }
+            }}
+            onProgress={() => {
+              lastNetworkProgressAtRef.current = Date.now();
             }}
             onTimeUpdate={() => {
               if (waitingTimerRef.current) {
@@ -1154,6 +1195,8 @@ export default function AllInOneVideoPlayer({
               }
               setIsMetadataLoading(false);
               setIsPlayPending(false);
+              const mediaErrCode = videoRef.current?.error?.code;
+
               // 1. Full IndexedDB fallback check before displaying playback error
               if (currentVideo?.src && !currentVideo.src.startsWith('blob:')) {
                 try {
@@ -1161,7 +1204,9 @@ export default function AllInOneVideoPlayer({
                   try { fid = new URL(currentVideo.src, 'http://localhost').searchParams.get('fileId') || undefined; } catch {}
                   const viewId = currentVideo.src.split('/api/files/view/')[1]?.split('?')[0];
                   const dlId = currentVideo.src.split('/api/files/download/')[1]?.split('?')[0];
-                  const candidates = Array.from(new Set([initialId, fid, viewId, dlId, currentVideo.title].filter(Boolean) as string[]));
+                  const stViewId = currentVideo.src.split('/api/storage/view/')[1]?.split('?')[0];
+                  const stDlId = currentVideo.src.split('/api/storage/download/')[1]?.split('?')[0];
+                  const candidates = Array.from(new Set([initialId, fid, viewId, dlId, stViewId, stDlId, currentVideo.title].filter(Boolean) as string[]));
                   for (const k of candidates) {
                     const blob = await getFileBlobLocally(k);
                     if (blob && blob.size > 0) {
@@ -1176,11 +1221,33 @@ export default function AllInOneVideoPlayer({
                   }
                 } catch {}
 
-                // 2. If streaming failed on a moderate network file (<= 60MB), attempt clean multi-range Blob assembly once
+                // 2. Fallback URL recovery (?proxy=1 for B2/storage endpoints or direct Telegram CDN URL for single files — works for 150MB+ files too)
+                if (!triedMediaFallbackRef.current) {
+                  triedMediaFallbackRef.current = true;
+                  try {
+                    const fb = await resolveMediaFallbackUrl(currentVideo.src, initialId);
+                    if (fb?.url && fb.url !== currentVideo.src) {
+                      if (fb.revoke) {
+                        if (activeBlobUrlRef.current) URL.revokeObjectURL(activeBlobUrlRef.current);
+                        activeBlobUrlRef.current = fb.url;
+                      }
+                      setCurrentVideo((prev) =>
+                        prev ? { ...prev, src: fb.url, isLocal: Boolean(fb.revoke) } : prev
+                      );
+                      setPlaybackError(null);
+                      setIsMetadataLoading(true);
+                      return;
+                    }
+                  } catch {}
+                }
+
+                // 3. If streaming failed on a moderate network file (<= 80MB), attempt clean multi-range Blob assembly once
                 const numericHint = typeof initialSize === 'number' ? initialSize : 0;
                 if (
-                  numericHint <= 60 * 1024 * 1024 &&
-                  (currentVideo.src.includes('/api/telegram/download') || currentVideo.src.includes('/api/files/view/'))
+                  numericHint <= 80 * 1024 * 1024 &&
+                  (currentVideo.src.includes('/api/telegram/download') ||
+                    currentVideo.src.includes('/api/files/view/') ||
+                    currentVideo.src.includes('/api/storage/view/'))
                 ) {
                   try {
                     const assembledBlob = await fetchVerifiedBlobFromUrl(
@@ -1189,7 +1256,7 @@ export default function AllInOneVideoPlayer({
                       numericHint || undefined,
                       { forceRangeProbe: true }
                     );
-                    if (assembledBlob.size > 0 && assembledBlob.size <= 60 * 1024 * 1024) {
+                    if (assembledBlob.size > 0 && assembledBlob.size <= 80 * 1024 * 1024) {
                       if (activeBlobUrlRef.current) URL.revokeObjectURL(activeBlobUrlRef.current);
                       const blobUrl = URL.createObjectURL(assembledBlob);
                       activeBlobUrlRef.current = blobUrl;
@@ -1202,7 +1269,12 @@ export default function AllInOneVideoPlayer({
                 }
               }
               wantsPlayRef.current = false;
-              setPlaybackError(tRef.current('player.cannot_play_default'));
+              const isCodecOrFormatError = mediaErrCode === 3 || mediaErrCode === 4;
+              setPlaybackError(
+                isCodecOrFormatError
+                  ? tRef.current('player.cannot_play_default')
+                  : tRef.current('player.stream_failed', 'Không thể tải luồng video trực tiếp.')
+              );
               setIsBuffering(false);
               setIsPlaying(false);
             }}

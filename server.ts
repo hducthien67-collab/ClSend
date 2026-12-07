@@ -298,7 +298,7 @@ async function startServer() {
           await execFileAsync(
             'ffmpeg',
             ['-y', '-i', filePath, '-c:v', 'copy', '-c:a', 'aac', '-movflags', '+faststart', tmpCached],
-            { timeout: 25000, maxBuffer: 8 * 1024 * 1024 }
+            { timeout: 45000, maxBuffer: 8 * 1024 * 1024 }
           );
         } catch {
           try { if (fs.existsSync(tmpCached)) fs.unlinkSync(tmpCached); } catch {}
@@ -336,6 +336,7 @@ async function startServer() {
       // Never compress or buffer binary media/video/GIF/Range streams
       if (
         urlPath.startsWith('/api/files/') ||
+        urlPath.startsWith('/api/storage/') ||
         urlPath.startsWith('/api/telegram/') ||
         Boolean(req.headers?.range)
       ) {
@@ -361,8 +362,8 @@ async function startServer() {
     } else {
       res.header('Access-Control-Allow-Origin', '*');
     }
-    res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization');
+    res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, HEAD, OPTIONS');
+    res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization, Range');
     if (req.method === 'OPTIONS') {
       return res.sendStatus(200);
     }
@@ -1243,6 +1244,7 @@ async function startServer() {
   const tgManifestCache = new Map<string, any>();
   const tgManifestFetchInFlight = new Map<string, Promise<any | null>>();
   const tgFilePathCache = new Map<string, { fileUrl: string; fileSize?: number; expiresAt: number }>();
+  const tgFileUrlInFlight = new Map<string, Promise<{ fileUrl: string; fileSize?: number }>>();
 
   const fetchWithAbortTimeout = async (
     url: string,
@@ -1301,6 +1303,10 @@ async function startServer() {
       if (cached && cached.expiresAt > Date.now()) {
         return { fileUrl: cached.fileUrl, fileSize: cached.fileSize };
       }
+      const inFlight = tgFileUrlInFlight.get(cacheKey);
+      if (inFlight) {
+        return inFlight;
+      }
     }
 
     if (!forceRefresh && fallbackUrl && fallbackUrl.startsWith('https://api.telegram.org/file/bot')) {
@@ -1308,30 +1314,42 @@ async function startServer() {
     }
 
     if (fileId && botToken) {
-      try {
-        const getFileRes = await fetchWithAbortTimeout(
-          `https://api.telegram.org/bot${botToken}/getFile?file_id=${encodeURIComponent(fileId)}`,
-          {},
-          15000
-        );
-        const getFileData: any = await getFileRes.json();
-        if (getFileData.ok && getFileData.result?.file_path) {
-          const freshUrl = `https://api.telegram.org/file/bot${botToken}/${getFileData.result.file_path}`;
-          const fileSize = typeof getFileData.result.file_size === 'number' ? getFileData.result.file_size : undefined;
-          tgFilePathCache.set(cacheKey, {
-            fileUrl: freshUrl,
-            fileSize,
-            expiresAt: Date.now() + 40 * 60 * 1000
-          });
-          if (tgFilePathCache.size > 2000) {
-            const firstKey = tgFilePathCache.keys().next().value;
-            if (firstKey) tgFilePathCache.delete(firstKey);
+      const task = (async (): Promise<{ fileUrl: string; fileSize?: number }> => {
+        try {
+          const getFileRes = await fetchWithAbortTimeout(
+            `https://api.telegram.org/bot${botToken}/getFile?file_id=${encodeURIComponent(fileId)}`,
+            {},
+            15000
+          );
+          const getFileData: any = await getFileRes.json();
+          if (getFileData.ok && getFileData.result?.file_path) {
+            const freshUrl = `https://api.telegram.org/file/bot${botToken}/${getFileData.result.file_path}`;
+            const fileSize = typeof getFileData.result.file_size === 'number' ? getFileData.result.file_size : undefined;
+            tgFilePathCache.set(cacheKey, {
+              fileUrl: freshUrl,
+              fileSize,
+              expiresAt: Date.now() + 40 * 60 * 1000
+            });
+            if (tgFilePathCache.size > 2000) {
+              const firstKey = tgFilePathCache.keys().next().value;
+              if (firstKey) tgFilePathCache.delete(firstKey);
+            }
+            return { fileUrl: freshUrl, fileSize };
           }
-          return { fileUrl: freshUrl, fileSize };
+        } catch (e) {
+          console.warn('Could not resolve Telegram file_path:', e);
         }
-      } catch (e) {
-        console.warn('Could not resolve Telegram file_path:', e);
+        return { fileUrl: fallbackUrl };
+      })().finally(() => {
+        if (tgFileUrlInFlight.get(cacheKey)) {
+          tgFileUrlInFlight.delete(cacheKey);
+        }
+      });
+
+      if (!forceRefresh) {
+        tgFileUrlInFlight.set(cacheKey, task);
       }
+      return task;
     }
 
     return { fileUrl: fallbackUrl };
@@ -1991,18 +2009,16 @@ async function startServer() {
           (shard) => totalSize <= 0 || (shard.end > reqStart && shard.start <= reqEnd)
         );
 
-        // Background-warm up to 2 NEXT shards (never re-download the active shard we just streamed via Range!)
+        // Background-warm only 1 NEXT shard when no background shard fetch is active so active playback/seek Range keeps priority
         const scheduleNextShardPrefetch = (baseIdx: number) => {
-          for (let ahead = 1; ahead <= 2; ahead++) {
-            if (tgShardFetchInFlight.size >= 2) break;
-            const targetShard = shardList[baseIdx + ahead];
-            if (!targetShard) continue;
-            void ensureCachedTelegramFile(
-              `shard_${targetShard.fileId}`,
-              targetShard.fileId,
-              targetShard.botToken
-            ).catch(() => {});
-          }
+          if (tgShardFetchInFlight.size >= 1) return;
+          const targetShard = shardList[baseIdx + 1];
+          if (!targetShard) return;
+          void ensureCachedTelegramFile(
+            `shard_${targetShard.fileId}`,
+            targetShard.fileId,
+            targetShard.botToken
+          ).catch(() => {});
         };
 
         if (isPartial) {
@@ -2045,7 +2061,7 @@ async function startServer() {
                 return { shard, filePath: cachedPath, localStart, localEnd };
               }
 
-              // Multi-socket 4x parallel Range pipeline for cold >= 2MB slices: streams sub-chunk 0 LIVE while 1..3 download in parallel!
+              // Multi-socket 4x parallel Range pipeline for cold >= 2MB slices: streams sub-chunk 0 LIVE while 1..3 download in parallel with retries!
               if (expectedSliceLen >= 2 * 1024 * 1024 && expectedSliceLen <= 8 * 1024 * 1024) {
                 try {
                   const subCount = 4;
@@ -2067,20 +2083,23 @@ async function startServer() {
                       30000
                     );
                     const tailPromises = subRanges.slice(1).map(async (sr): Promise<Buffer | null> => {
-                      try {
-                        const r = await fetchTelegramWithRetry(
-                          shard.fileId,
-                          shard.botToken,
-                          '',
-                          { Range: `bytes=${sr.start}-${sr.end}` },
-                          30000
-                        );
-                        if (r.status !== 206) return null;
-                        const b = Buffer.from(await r.arrayBuffer());
-                        return b.length === sr.len ? b : null;
-                      } catch {
-                        return null;
+                      for (let retry = 0; retry < 3; retry++) {
+                        try {
+                          const r = await fetchTelegramWithRetry(
+                            shard.fileId,
+                            shard.botToken,
+                            '',
+                            { Range: `bytes=${sr.start}-${sr.end}` },
+                            30000
+                          );
+                          if (r.status === 206) {
+                            const b = Buffer.from(await r.arrayBuffer());
+                            if (b.length === sr.len) return b;
+                          }
+                        } catch {}
+                        await new Promise((r) => setTimeout(r, 250 * (retry + 1)));
                       }
+                      return null;
                     });
                     const firstRes = await firstPromise;
                     const firstLen = Number(firstRes.headers.get('content-length') || 0);
@@ -2754,10 +2773,14 @@ async function startServer() {
         }
       }
 
-      // Ensure MP4/MOV has moov atom at front (instant cached lookup after first check; skip blocking on HEAD probes)
+      const rawStat = fs.statSync(filePath);
+      // Ensure MP4/MOV has moov atom at front only synchronously for small files (<= 25MB);
+      // for large videos (like 150MB+), stream immediately via HTTP 206 so browser reads tail moov in milliseconds without blocking!
       if (req.method !== 'HEAD') {
         if (['.mp4', '.m4v', '.mov'].includes(ext)) {
-          await ensureFastStartVideo(filePath).catch(() => {});
+          if (rawStat.size <= 25 * 1024 * 1024) {
+            await ensureFastStartVideo(filePath).catch(() => {});
+          }
         } else if (['.mkv', '.avi', '.wmv', '.flv'].includes(ext)) {
           // Remux/transcode non-web containers on demand into cached faststart MP4 so browsers can play them smoothly
           const playablePath = await ensureBrowserPlayableVideo(filePath, rawId).catch(() => null);

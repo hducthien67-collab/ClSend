@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Play, AlertCircle, RefreshCw, ExternalLink, Download, Film } from 'lucide-react';
 import { getFileBlobLocally } from '../utils/idbStorage';
-import { downloadFileSafely } from '../utils/fileDownload';
+import { downloadFileSafely, resolveMediaFallbackUrl } from '../utils/fileDownload';
 import { formatFileSize } from '../utils/fileUpload';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -54,6 +54,7 @@ const ChatInlineVideoPlayerComponent: React.FC<ChatInlineVideoPlayerProps> = ({
   const [isBuffering, setIsBuffering] = useState(false);
   const [hasError, setHasError] = useState(false);
   const [retrySeed, setRetrySeed] = useState(0);
+  const triedFallbackRef = useRef(false);
 
   const [isReady, setIsReady] = useState(false);
 
@@ -62,6 +63,7 @@ const ChatInlineVideoPlayerComponent: React.FC<ChatInlineVideoPlayerProps> = ({
     setIsPlaying(false);
     setIsBuffering(false);
     setIsReady(false);
+    triedFallbackRef.current = false;
 
     let cancelled = false;
     if (!src || src.startsWith('blob:') || src.startsWith('data:')) {
@@ -239,6 +241,21 @@ const ChatInlineVideoPlayerComponent: React.FC<ChatInlineVideoPlayerProps> = ({
                         setResolvedSrc(blobUrl);
                         setHasError(false);
                         setIsBuffering(false);
+                        return;
+                      }
+                    } catch {}
+                  }
+                  if (!triedFallbackRef.current) {
+                    triedFallbackRef.current = true;
+                    try {
+                      const fb = await resolveMediaFallbackUrl(resolvedSrc);
+                      if (fb?.url && fb.url !== resolvedSrc) {
+                        if (fb.revoke) {
+                          if (localBlobUrlRef.current) URL.revokeObjectURL(localBlobUrlRef.current);
+                          localBlobUrlRef.current = fb.url;
+                        }
+                        setResolvedSrc(fb.url);
+                        setHasError(false);
                         return;
                       }
                     } catch {}
