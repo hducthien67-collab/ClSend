@@ -14,6 +14,7 @@ import { ChatMediaImage } from '../ChatMediaImage';
 import { FileDocIcon } from '../FileDocIcon';
 import { useLanguage, pickLang } from '../../context/LanguageContext';
 import { downloadFileSafely } from '../../utils/fileDownload';
+import { resolveApiUrl } from '../../utils/apiOrigin';
 import { formatFileSize } from '../../utils/fileUpload';
 import { CombinedMediaItem, ExtractedRoomFile, ExtractedRoomLink } from './types';
 
@@ -99,7 +100,7 @@ export const RoomMediaGalleryView: React.FC<RoomMediaGalleryViewProps> = ({
                 <>
                   {item.poster ? (
                     <img
-                      src={item.poster}
+                      src={resolveApiUrl(item.poster)}
                       alt={item.name}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-150"
                     />

@@ -229,7 +229,7 @@ const ChatMediaImageComponent: React.FC<ChatMediaImageProps> = ({
               setTriedBackup(false);
               setIsLoaded(false);
               setRetryCount((c) => c + 1);
-              setActiveSrc(src);
+              setActiveSrc(normalizedSrc);
             }}
             className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer border border-slate-700"
           >

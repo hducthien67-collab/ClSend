@@ -4,6 +4,7 @@ import { getFileBlobLocally } from '../utils/idbStorage';
 import { ExternalLink } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { openMediaInLargeViewer } from '../utils/mediaViewerSession';
+import { resolveApiUrl } from '../utils/apiOrigin';
 
 export interface VideoPreviewPlayerProps {
   src?: string;
@@ -31,7 +32,7 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
 }) => {
   const { t } = useLanguage();
   const [resolvedFile, setResolvedFile] = useState<File | Blob | undefined>(file);
-  const [resolvedSrc, setResolvedSrc] = useState<string>(src || fallbackUrl || '');
+  const [resolvedSrc, setResolvedSrc] = useState<string>(() => resolveApiUrl(src || fallbackUrl || ''));
 
   useEffect(() => {
     if (file) {
@@ -40,12 +41,12 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
     }
 
     if (src) {
-      setResolvedSrc(src);
+      setResolvedSrc(resolveApiUrl(src));
       return;
     }
 
     if (fallbackUrl) {
-      setResolvedSrc(fallbackUrl);
+      setResolvedSrc(resolveApiUrl(fallbackUrl));
       return;
     }
 

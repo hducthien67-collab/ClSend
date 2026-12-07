@@ -41,6 +41,7 @@ import {
 import { uploadFileToServer, isImageFile, isVideoFile, generateImageThumbnail, generateVideoThumbnail, createClientFallbackFileInfo } from '../../utils/fileUpload';
 import { VideoPreviewPlayer } from '../VideoPreviewPlayer';
 import { downloadFileSafely } from '../../utils/fileDownload';
+import { resolveApiUrl } from '../../utils/apiOrigin';
 import { formatFileSize } from '../../utils/device';
 import { FileDocIcon } from '../FileDocIcon';
 import { MobileBottomSheet } from './MobileBottomSheet';
@@ -455,7 +456,7 @@ export const MobileCloudView: React.FC = () => {
                 {file.thumbnail ? (
                   <div className="relative w-full h-full flex items-center justify-center">
                     <img
-                      src={file.thumbnail}
+                      src={resolveApiUrl(file.thumbnail)}
                       alt={file.name}
                       className="w-full h-full object-cover"
                       loading="lazy"
@@ -473,7 +474,7 @@ export const MobileCloudView: React.FC = () => {
                   <FileDocIcon fileName={file.name} mimeType={file.type || 'video/mp4'} size="sm" />
                 ) : (file.url && isImageFile({ name: file.name, type: file.type })) ? (
                   <img
-                    src={file.url}
+                    src={resolveApiUrl(file.url)}
                     alt={file.name}
                     className="w-full h-full object-cover"
                     loading="lazy"
@@ -741,7 +742,7 @@ export const MobileCloudView: React.FC = () => {
                 <Music className="w-12 h-12 text-emerald-400 animate-pulse" />
                 <p className="text-sm font-bold text-white text-center truncate w-full">{previewFile.name}</p>
                 <audio
-                  src={previewFile.viewUrl || previewFile.url}
+                  src={resolveApiUrl(previewFile.viewUrl || previewFile.url)}
                   controls
                   autoPlay
                   className="w-full"
@@ -749,7 +750,7 @@ export const MobileCloudView: React.FC = () => {
               </div>
             ) : previewFile.category === 'image' || (previewFile.type && previewFile.type.startsWith('image/')) || previewFile.name.match(/\.(jpg|jpeg|png|webp|gif|heic|heif)$/i) ? (
               <img
-                src={previewFile.viewUrl || previewFile.url || previewFile.thumbnail || ''}
+                src={resolveApiUrl(previewFile.viewUrl || previewFile.url || previewFile.thumbnail || '')}
                 alt={previewFile.name}
                 className="max-w-full max-h-[75vh] object-contain rounded-2xl shadow-2xl"
               />
