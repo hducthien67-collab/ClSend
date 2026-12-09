@@ -50,7 +50,8 @@ import {
 import { uploadFileToServer, isImageFile, isVideoFile, generateImageThumbnail, generateVideoThumbnail, createClientFallbackFileInfo } from '../utils/fileUpload';
 import { VideoPreviewPlayer } from './VideoPreviewPlayer';
 import { FileDocIcon, getDocumentTypeInfo } from './FileDocIcon';
-import { downloadFileSafely } from '../utils/fileDownload';
+import { downloadFileSafely, resolveMediaFallbackUrl } from '../utils/fileDownload';
+import { resolveApiUrl } from '../utils/apiOrigin';
 import { cacheFileInCommunitySwarm, getFileFromCommunitySwarm } from '../utils/p2pCommunitySwarm';
 import { showGlobalToast } from '../utils/toast';
 import { AudioPreviewPlayer } from './AudioPreviewPlayer';
@@ -1125,17 +1126,25 @@ const CloudDriveViewComponent: React.FC = () => {
                 <div className="relative aspect-video w-full rounded-xl bg-slate-950/80 border border-slate-800/60 overflow-hidden mb-3 flex items-center justify-center group-hover:border-emerald-500/40 transition-colors">
                   {file.category === 'image' ? (
                     <img
-                      src={file.thumbnail || file.viewUrl || file.url}
+                      src={resolveApiUrl(file.thumbnail || file.viewUrl || file.url)}
                       alt={file.name}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       loading="lazy"
                       decoding="async"
+                      onError={(e) => {
+                        const img = e.currentTarget;
+                        if (img.dataset.fbTried) return;
+                        img.dataset.fbTried = '1';
+                        void resolveMediaFallbackUrl(img.currentSrc || img.src, file.id).then((fb) => {
+                          if (fb?.url) img.src = fb.url;
+                        });
+                      }}
                     />
                   ) : file.category === 'video' ? (
                     file.thumbnail ? (
                       <div className="relative w-full h-full flex items-center justify-center">
                         <img
-                          src={file.thumbnail}
+                          src={resolveApiUrl(file.thumbnail)}
                           alt={file.name}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                           loading="lazy"
@@ -1419,9 +1428,20 @@ const CloudDriveViewComponent: React.FC = () => {
                 <div className={`overflow-auto flex-1 flex items-center justify-center bg-[#070b14]/80 modal-scrollable ${isMediaPreview ? 'p-4 sm:p-6 min-h-[280px]' : 'p-6 sm:p-8'}`}>
                   {previewFile.category === 'image' ? (
                     <img
-                      src={previewFile.viewUrl || previewFile.url}
+                      src={resolveApiUrl(previewFile.viewUrl || previewFile.url)}
                       alt={previewFile.name}
                       className="max-h-[65dvh] max-w-full object-contain rounded-xl shadow-lg"
+                      onError={(e) => {
+                        const img = e.currentTarget;
+                        if (img.dataset.fbTried) return;
+                        img.dataset.fbTried = '1';
+                        void resolveMediaFallbackUrl(img.currentSrc || img.src, previewFile.id, {
+                          allowManifestAssembly: true,
+                          maxManifestBytes: 80 * 1024 * 1024
+                        }).then((fb) => {
+                          if (fb?.url) img.src = fb.url;
+                        });
+                      }}
                     />
                   ) : previewFile.category === 'video' ? (
                     <VideoPreviewPlayer

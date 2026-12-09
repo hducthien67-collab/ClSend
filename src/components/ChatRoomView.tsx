@@ -101,6 +101,7 @@ import {
   MAX_FILE_SIZE_LABEL
 } from '../utils/fileUpload';
 import { FileDocIcon } from './FileDocIcon';
+import { resolveApiUrl } from '../utils/apiOrigin';
 import { RichChatInput, RichChatInputHandle } from './RichChatInput';
 import { cleanFirestoreObject } from '../utils/firestoreClean';
 import { triggerIncomingChatMessageNotification } from '../utils/tabNotification';
@@ -3377,7 +3378,7 @@ const ChatRoomViewComponent: React.FC = () => {
                         ? (att.url.includes('inline=true') ? att.url : `${att.url}${att.url.includes('?') ? '&' : '?'}inline=true`)
                         : att.url.replace('/api/files/download/', '/api/files/view/'))
                     : '';
-                  const displaySrc = att.data || viewUrl;
+                  const displaySrc = resolveApiUrl(att.data || viewUrl);
                   const pct = Math.max(0, Math.min(100, Math.round(att.uploadProgress ?? (att.isUploading ? 0 : 100))));
                   return (
                     <div

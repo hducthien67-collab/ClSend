@@ -18,6 +18,8 @@ import {
   addGifUrlToLibrary,
   removeGifFromLibrary,
 } from '../utils/gifLibrary';
+import { resolveApiUrl } from '../utils/apiOrigin';
+import { resolveMediaFallbackUrl } from '../utils/fileDownload';
 
 interface ChatGifPickerProps {
   isOpen: boolean;
@@ -306,7 +308,7 @@ export const ChatGifPicker: React.FC<ChatGifPickerProps> = ({
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {filtered.map((gif) => {
-              const src = gif.url || gif.data || '';
+              const src = resolveApiUrl(gif.url || gif.data || '');
               const isSending = sendingId === gif.id;
               return (
                 <div
@@ -320,6 +322,14 @@ export const ChatGifPicker: React.FC<ChatGifPickerProps> = ({
                     alt={gif.name}
                     loading="lazy"
                     className="w-full h-full object-cover"
+                    onError={(e) => {
+                      const img = e.currentTarget;
+                      if (img.dataset.fbTried) return;
+                      img.dataset.fbTried = '1';
+                      void resolveMediaFallbackUrl(img.currentSrc || img.src, gif.id).then((fb) => {
+                        if (fb?.url) img.src = fb.url;
+                      });
+                    }}
                   />
 
                   <span className="absolute top-1.5 left-1.5 px-1 py-0.5 rounded bg-black/70 text-[9px] font-bold text-emerald-300 border border-emerald-500/30 pointer-events-none">

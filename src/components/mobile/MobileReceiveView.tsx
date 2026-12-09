@@ -29,7 +29,8 @@ import {
   Link as LinkIcon,
   Zap,
 } from 'lucide-react';
-import { downloadFileSafely } from '../../utils/fileDownload';
+import { downloadFileSafely, resolveMediaFallbackUrl } from '../../utils/fileDownload';
+import { resolveApiUrl } from '../../utils/apiOrigin';
 import { formatFileSize } from '../../utils/device';
 import { FileDocIcon } from '../FileDocIcon';
 import { extractUrls, renderClickableText } from '../../utils/textFormat';
@@ -410,7 +411,7 @@ export const MobileReceiveView: React.FC = () => {
             });
             const firstUrl = item.textContent ? extractUrls(item.textContent)[0] : undefined;
 
-            const mediaSrc = item.fileUrl || item.fileData || '';
+            const mediaSrc = resolveApiUrl(item.fileUrl || item.fileData || '');
             const isImg = Boolean(
               (item.fileType && item.fileType.startsWith('image/')) ||
                 /\.(jpg|jpeg|png|webp|gif|svg|bmp|heic|heif|avif)([?#&]|$)/i.test(item.fileName || '') ||
@@ -540,6 +541,21 @@ export const MobileReceiveView: React.FC = () => {
                           alt={item.fileName}
                           onClick={() => (isVid || item.fileUrl ? openReceivedMedia() : setPreviewImage(item.fileData || null))}
                           className="w-12 h-12 rounded-xl object-cover border border-slate-700 shrink-0 cursor-pointer"
+                        />
+                      ) : isImg && mediaSrc ? (
+                        <img
+                          src={mediaSrc}
+                          alt={item.fileName}
+                          onClick={openReceivedMedia}
+                          className="w-12 h-12 rounded-xl object-cover border border-slate-700 shrink-0 cursor-pointer"
+                          onError={(e) => {
+                            const img = e.currentTarget;
+                            if (img.dataset.fbTried) return;
+                            img.dataset.fbTried = '1';
+                            void resolveMediaFallbackUrl(img.currentSrc || img.src, item.id).then((fb) => {
+                              if (fb?.url) img.src = fb.url;
+                            });
+                          }}
                         />
                       ) : (
                         <div

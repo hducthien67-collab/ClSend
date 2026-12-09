@@ -256,7 +256,11 @@ function normalizeDownloadSourceUrl(source: string, safeFileName: string): {
  */
 export async function resolveMediaFallbackUrl(
   srcUrl: string,
-  itemId?: string
+  itemId?: string,
+  options?: {
+    allowManifestAssembly?: boolean;
+    maxManifestBytes?: number;
+  }
 ): Promise<{ url: string; revoke?: boolean } | null> {
   if (!srcUrl || srcUrl.startsWith('data:') || srcUrl.startsWith('blob:')) return null;
 
@@ -310,8 +314,29 @@ export async function resolveMediaFallbackUrl(
   const tgParams = extractTelegramParamsFromUrl(srcUrl);
   if (tgParams) {
     const resolved = await resolveDirectTelegramFileUrl(tgParams.fileId, tgParams.botToken);
-    if (resolved && resolved.directUrl && !resolved.isLikelyManifest) {
-      return { url: resolved.directUrl, revoke: false };
+    if (resolved && resolved.directUrl) {
+      if (!resolved.isLikelyManifest) {
+        return { url: resolved.directUrl, revoke: false };
+      }
+
+      // Manifest file (.clsend_manifest.json): assemble shards client-side directly from Telegram CDN / proxy when requested or compact
+      try {
+        const manifestRes = await fetchWithTimeout(resolved.directUrl, { method: 'GET', cache: 'no-cache' }, 15000);
+        if (manifestRes.ok) {
+          const manifestJson = await manifestRes.json();
+          const totalBytes = Number(manifestJson?.size || 0);
+          const maxAllowed = options?.allowManifestAssembly
+            ? (options.maxManifestBytes ?? 260 * 1024 * 1024)
+            : 60 * 1024 * 1024;
+          if (totalBytes > 0 && totalBytes <= maxAllowed) {
+            const targetName = String(manifestJson?.name || 'media');
+            const assembledBlob = await downloadTelegramManifestBlob(manifestJson, targetName);
+            if (assembledBlob.size > 0) {
+              return { url: URL.createObjectURL(assembledBlob), revoke: true };
+            }
+          }
+        }
+      } catch {}
     }
   }
 
@@ -343,11 +368,157 @@ async function fetchWithTimeout(
   }
 }
 
+const VERCEL_SAFE_RANGE_SLICE_BYTES = 2 * 1024 * 1024;
 const MAX_PROXY_RANGE_SLICE_BYTES = 8 * 1024 * 1024;
+
+function getPreferredSliceBytes(url: string, isExpressStream?: boolean): number {
+  if (isExpressStream) return MAX_PROXY_RANGE_SLICE_BYTES;
+  if (url.includes('/api/telegram/download')) return VERCEL_SAFE_RANGE_SLICE_BYTES;
+  return MAX_PROXY_RANGE_SLICE_BYTES;
+}
+
+function concatArrayBuffers(parts: ArrayBuffer[]): ArrayBuffer {
+  if (parts.length === 1) return parts[0];
+  const total = parts.reduce((sum, p) => sum + p.byteLength, 0);
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) {
+    out.set(new Uint8Array(part), offset);
+    offset += part.byteLength;
+  }
+  return out.buffer;
+}
+
+type ExactWindowResult =
+  | { kind: 'window'; buffer: ArrayBuffer }
+  | { kind: 'manifest'; manifest: any }
+  | { kind: 'full200'; buffer: ArrayBuffer; contentType: string | null };
+
+async function fetchExactRangeWindow(
+  url: string,
+  winStart: number,
+  winEnd: number,
+  targetFileName: string,
+  mimeHint: string,
+  options?: {
+    probeFirstBytes?: boolean;
+    onChunkReceived?: (bytesAdded: number) => void;
+  }
+): Promise<ExactWindowResult> {
+  const parts: ArrayBuffer[] = [];
+  let cursor = winStart;
+  let total206Expected = winEnd - winStart + 1;
+
+  while (cursor <= winEnd) {
+    let lastErr: any = null;
+    let chunkReceived = false;
+
+    for (let attempt = 0; attempt < 4; attempt++) {
+      try {
+        const res = await fetchWithTimeout(
+          url,
+          {
+            method: 'GET',
+            headers: {
+              Accept: '*/*',
+              Range: `bytes=${cursor}-${winEnd}`
+            },
+            cache: 'no-cache'
+          },
+          45000
+        );
+
+        if (!res.ok && res.status !== 206) {
+          if (res.status === 404) throw new Error('FILE_NOT_FOUND_ON_SERVER');
+          throw new Error(`HTTP ${res.status}`);
+        }
+
+        const ab = await res.arrayBuffer();
+
+        if (cursor === winStart && options?.probeFirstBytes) {
+          const probe = await inspectDownloadedPayload(
+            new Blob([ab.slice(0, Math.min(ab.byteLength, 1024 * 1024))], { type: mimeHint }),
+            targetFileName
+          );
+          if (probe.kind === 'html_error') {
+            throw new Error(probe.errorMessage || 'FILE_NOT_FOUND_ON_SERVER');
+          }
+          if (probe.kind === 'json_error') {
+            throw new Error(probe.errorMessage || pickActiveLang('Lỗi tải tệp.', 'File download error.', '文件下载出错。'));
+          }
+          if (probe.kind === 'tg_manifest' && probe.manifest) {
+            return { kind: 'manifest', manifest: probe.manifest };
+          }
+        }
+
+        if (res.status === 200) {
+          if (ab.byteLength >= winEnd + 1) {
+            const slice = ab.slice(cursor, winEnd + 1);
+            options?.onChunkReceived?.(slice.byteLength);
+            parts.push(slice);
+            return { kind: 'window', buffer: concatArrayBuffers(parts) };
+          }
+          if (cursor === winStart && winStart === 0) {
+            return { kind: 'full200', buffer: ab, contentType: res.headers.get('content-type') };
+          }
+          throw new Error(`Incomplete 200 slice (${ab.byteLength}/${winEnd - cursor + 1})`);
+        }
+
+        if (ab.byteLength === 0) {
+          throw new Error(`Empty 206 slice at byte ${cursor}`);
+        }
+
+        const subRange = parseContentRangeHeader(res.headers.get('content-range'));
+        if (subRange && subRange.start > cursor) {
+          throw new Error(`Misaligned 206 range (${subRange.start} > ${cursor})`);
+        }
+
+        let effectiveSlice = ab;
+        if (subRange && subRange.start < cursor) {
+          const offsetInside = cursor - subRange.start;
+          const takeLen = Math.min(ab.byteLength - offsetInside, winEnd - cursor + 1);
+          if (takeLen <= 0) {
+            throw new Error(`Empty adjusted 206 range at byte ${cursor}`);
+          }
+          effectiveSlice = ab.slice(offsetInside, offsetInside + takeLen);
+        } else if (ab.byteLength > winEnd - cursor + 1) {
+          effectiveSlice = ab.slice(0, winEnd - cursor + 1);
+        }
+
+        parts.push(effectiveSlice);
+        cursor += effectiveSlice.byteLength;
+        options?.onChunkReceived?.(effectiveSlice.byteLength);
+        chunkReceived = true;
+        lastErr = null;
+        break;
+      } catch (e: any) {
+        lastErr = e;
+        if (
+          e?.message === 'FILE_NOT_FOUND_ON_SERVER' ||
+          e?.message?.includes('từ chối') ||
+          e?.message?.includes('rejected')
+        ) {
+          throw e;
+        }
+        await new Promise((r) => setTimeout(r, 350 * (attempt + 1)));
+      }
+    }
+
+    if (!chunkReceived) {
+      throw lastErr || new Error(`Failed to fetch bytes ${cursor}-${winEnd}`);
+    }
+  }
+
+  const finalBuf = concatArrayBuffers(parts);
+  if (finalBuf.byteLength !== total206Expected) {
+    throw new Error(`Incomplete window (${finalBuf.byteLength}/${total206Expected})`);
+  }
+  return { kind: 'window', buffer: finalBuf };
+}
 
 /**
  * Fetches a full verified binary Blob from any URL, transparently stitching HTTP 206
- * Range slices (keeping each request <= 8MB to stay well under Cloud Run 32MB caps while cutting round-trips in half)
+ * Range slices (automatically matching 2MB Vercel caps or looping sub-slices cleanly)
  * and expanding Telegram manifests if returned raw.
  */
 export async function fetchVerifiedBlobFromUrl(
@@ -359,22 +530,24 @@ export async function fetchVerifiedBlobFromUrl(
     onProgress?: (loadedBytes: number, totalBytes: number) => void;
     knownTotalSize?: number;
     acceptsRanges?: boolean;
+    isExpressStream?: boolean;
   }
 ): Promise<Blob> {
   const mimeHint = resolveDownloadMime(targetFileName);
+  const sliceBytes = getPreferredSliceBytes(url, options?.isExpressStream);
 
-  // Fast path: HEAD already confirmed exact totalSize and Accept-Ranges: bytes -> launch all 8 parallel workers from t=0ms
+  // Fast path: HEAD already confirmed exact totalSize and Accept-Ranges: bytes -> launch parallel workers from t=0ms
   if (
     options?.acceptsRanges &&
     typeof options.knownTotalSize === 'number' &&
-    options.knownTotalSize > MAX_PROXY_RANGE_SLICE_BYTES &&
+    options.knownTotalSize > sliceBytes &&
     !url.startsWith('data:') &&
     !url.startsWith('blob:')
   ) {
     const totalSize = options.knownTotalSize;
     const windows: Array<{ start: number; end: number }> = [];
-    for (let cursor = 0; cursor < totalSize; cursor += MAX_PROXY_RANGE_SLICE_BYTES) {
-      windows.push({ start: cursor, end: Math.min(totalSize - 1, cursor + MAX_PROXY_RANGE_SLICE_BYTES - 1) });
+    for (let cursor = 0; cursor < totalSize; cursor += sliceBytes) {
+      windows.push({ start: cursor, end: Math.min(totalSize - 1, cursor + sliceBytes - 1) });
     }
 
     const collected: ArrayBuffer[] = new Array(windows.length);
@@ -382,6 +555,7 @@ export async function fetchVerifiedBlobFromUrl(
     let nextIdx = 0;
     let detectedManifest: any = null;
     let fatalProbeErr: Error | null = null;
+    let full200Fallback: Blob | null = null;
     const isMobileDev = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
     const devDlConcurrency = getDevTransferTweaks().downloadConcurrency;
     const CONCURRENCY = Math.min(
@@ -390,72 +564,33 @@ export async function fetchVerifiedBlobFromUrl(
     );
 
     const runFastWorker = async () => {
-      while (nextIdx < windows.length && !detectedManifest && !fatalProbeErr) {
+      while (nextIdx < windows.length && !detectedManifest && !fatalProbeErr && !full200Fallback) {
         const idx = nextIdx++;
         const win = windows[idx];
-        const expectedBytes = win.end - win.start + 1;
-        let lastErr: any = null;
-
-        for (let attempt = 0; attempt < 4; attempt++) {
-          if (detectedManifest || fatalProbeErr) return;
-          try {
-            const sliceRes = await fetchWithTimeout(
-              url,
-              {
-                method: 'GET',
-                headers: {
-                  Accept: '*/*',
-                  Range: `bytes=${win.start}-${win.end}`
-                },
-                cache: 'no-cache'
-              },
-              45000
-            );
-            if (!sliceRes.ok && sliceRes.status !== 206) {
-              if (sliceRes.status === 404) throw new Error('FILE_NOT_FOUND_ON_SERVER');
-              throw new Error(`HTTP ${sliceRes.status}`);
+        try {
+          const result = await fetchExactRangeWindow(url, win.start, win.end, targetFileName, mimeHint, {
+            probeFirstBytes: idx === 0,
+            onChunkReceived: (bytesAdded) => {
+              loadedBytes += bytesAdded;
+              options?.onProgress?.(Math.min(loadedBytes, totalSize), totalSize);
             }
-            const ab = await sliceRes.arrayBuffer();
-            if (idx === 0) {
-              const probe = await inspectDownloadedPayload(new Blob([ab.slice(0, Math.min(ab.byteLength, 1024 * 1024))], { type: mimeHint }), targetFileName);
-              if (probe.kind === 'html_error') {
-                fatalProbeErr = new Error(probe.errorMessage || 'FILE_NOT_FOUND_ON_SERVER');
-                throw fatalProbeErr;
-              }
-              if (probe.kind === 'json_error') {
-                fatalProbeErr = new Error(probe.errorMessage || pickActiveLang('Lỗi tải tệp.', 'File download error.', '文件下载出错。'));
-                throw fatalProbeErr;
-              }
-              if (probe.kind === 'tg_manifest' && probe.manifest) {
-                detectedManifest = probe.manifest;
-                return;
-              }
-            }
-            if (sliceRes.status === 200 && ab.byteLength >= win.end + 1) {
-              collected[idx] = ab.slice(win.start, win.end + 1);
-            } else if (ab.byteLength !== expectedBytes) {
-              const subRange = parseContentRangeHeader(sliceRes.headers.get('content-range'));
-              if (subRange && ab.byteLength === subRange.end - subRange.start + 1 && ab.byteLength > 0 && subRange.start === win.start) {
-                collected[idx] = ab;
-              } else {
-                throw new Error(`Incomplete slice (${ab.byteLength}/${expectedBytes})`);
-              }
-            } else {
-              collected[idx] = ab;
-            }
-            loadedBytes += collected[idx].byteLength;
-            options?.onProgress?.(Math.min(loadedBytes, totalSize), totalSize);
-            lastErr = null;
-            break;
-          } catch (e: any) {
-            lastErr = e;
-            if (fatalProbeErr || e?.message === 'FILE_NOT_FOUND_ON_SERVER') throw e;
-            await new Promise((r) => setTimeout(r, 350 * (attempt + 1)));
+          });
+          if (result.kind === 'manifest') {
+            detectedManifest = result.manifest;
+            return;
           }
-        }
-
-        if (lastErr && !detectedManifest) {
-          throw lastErr;
+          if (result.kind === 'full200') {
+            if (result.buffer.byteLength === totalSize) {
+              const ct = resolveDownloadMime(targetFileName, result.contentType);
+              full200Fallback = new Blob([result.buffer], { type: ct });
+              return;
+            }
+            throw new Error(`Incomplete 200 payload (${result.buffer.byteLength}/${totalSize})`);
+          }
+          collected[idx] = result.buffer;
+        } catch (err: any) {
+          fatalProbeErr = err;
+          throw err;
         }
       }
     };
@@ -465,6 +600,9 @@ export async function fetchVerifiedBlobFromUrl(
     if (fatalProbeErr) throw fatalProbeErr;
     if (detectedManifest) {
       return await downloadTelegramManifestBlob(detectedManifest, targetFileName, options?.onProgress);
+    }
+    if (full200Fallback) {
+      return full200Fallback;
     }
 
     const fullBlob = new Blob(collected, { type: mimeHint });
@@ -480,7 +618,7 @@ export async function fetchVerifiedBlobFromUrl(
 
   const shouldUseRange =
     Boolean(options?.forceRangeProbe) ||
-    (typeof expectedTotalHint === 'number' && expectedTotalHint > MAX_PROXY_RANGE_SLICE_BYTES) ||
+    (typeof expectedTotalHint === 'number' && expectedTotalHint > sliceBytes) ||
     url.includes('/api/telegram/download') ||
     url.includes('/api/files/download/') ||
     url.includes('/api/files/view/') ||
@@ -490,7 +628,7 @@ export async function fetchVerifiedBlobFromUrl(
 
   const initialHeaders: Record<string, string> = { Accept: '*/*' };
   if (shouldUseRange && !url.startsWith('data:') && !url.startsWith('blob:')) {
-    initialHeaders.Range = `bytes=0-${MAX_PROXY_RANGE_SLICE_BYTES - 1}`;
+    initialHeaders.Range = `bytes=0-${sliceBytes - 1}`;
   }
 
   let firstRes = await fetchWithTimeout(
@@ -530,7 +668,7 @@ export async function fetchVerifiedBlobFromUrl(
     throw new Error(errMsg);
   }
 
-  // Case A: Server returned HTTP 206 Partial Content (e.g. 8MB window)
+  // Case A: Server returned HTTP 206 Partial Content
   if (firstRes.status === 206) {
     const rangeMeta = parseContentRangeHeader(firstRes.headers.get('content-range'));
     const firstBuf = await firstRes.arrayBuffer();
@@ -541,12 +679,11 @@ export async function fetchVerifiedBlobFromUrl(
     const totalSize = rangeMeta.total;
     const firstEnd = rangeMeta.start + firstBuf.byteLength - 1;
     const sliceWindow = Math.min(
-      MAX_PROXY_RANGE_SLICE_BYTES,
+      sliceBytes,
       Math.max(512 * 1024, firstBuf.byteLength)
     );
     const mime = resolveDownloadMime(targetFileName, firstRes.headers.get('content-type'));
 
-    // Check first chunk isn't secretly HTML
     const firstProbe = await inspectDownloadedPayload(new Blob([firstBuf], { type: mime }), targetFileName);
     if (firstProbe.kind === 'html_error') {
       throw new Error(firstProbe.errorMessage || 'FILE_NOT_FOUND_ON_SERVER');
@@ -589,53 +726,16 @@ export async function fetchVerifiedBlobFromUrl(
       while (nextIdx < windows.length) {
         const idx = nextIdx++;
         const win = windows[idx];
-        const expectedBytes = win.end - win.start + 1;
-        let lastErr: any = null;
-
-        for (let attempt = 0; attempt < 4; attempt++) {
-          try {
-            const sliceRes = await fetchWithTimeout(
-              url,
-              {
-                method: 'GET',
-                headers: {
-                  Accept: '*/*',
-                  Range: `bytes=${win.start}-${win.end}`
-                },
-                cache: 'no-cache'
-              },
-              45000
-            );
-            if (!sliceRes.ok && sliceRes.status !== 206) {
-              throw new Error(`HTTP ${sliceRes.status}`);
-            }
-            const ab = await sliceRes.arrayBuffer();
-            if (sliceRes.status === 200 && ab.byteLength >= win.end + 1) {
-              collected[idx + 1] = ab.slice(win.start, win.end + 1);
-            } else if (ab.byteLength !== expectedBytes) {
-              // If server returned more or less, verify range match
-              const subRange = parseContentRangeHeader(sliceRes.headers.get('content-range'));
-              if (subRange && ab.byteLength === subRange.end - subRange.start + 1 && ab.byteLength > 0 && subRange.start === win.start) {
-                collected[idx + 1] = ab;
-              } else {
-                throw new Error(`Incomplete slice (${ab.byteLength}/${expectedBytes})`);
-              }
-            } else {
-              collected[idx + 1] = ab;
-            }
-            loadedBytes += collected[idx + 1].byteLength;
+        const result = await fetchExactRangeWindow(url, win.start, win.end, targetFileName, mime, {
+          onChunkReceived: (bytesAdded) => {
+            loadedBytes += bytesAdded;
             options?.onProgress?.(Math.min(loadedBytes, totalSize), totalSize);
-            lastErr = null;
-            break;
-          } catch (e: any) {
-            lastErr = e;
-            await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
           }
+        });
+        if (result.kind !== 'window') {
+          throw new Error('Unexpected payload during sliced assembly');
         }
-
-        if (lastErr) {
-          throw lastErr;
-        }
+        collected[idx + 1] = result.buffer;
       }
     };
 
@@ -679,11 +779,7 @@ export async function fetchVerifiedBlobFromUrl(
   return blob.type === finalMime ? blob : new Blob([blob], { type: finalMime });
 }
 
-async function downloadTelegramManifestBlob(
-  manifest: any,
-  targetFileName: string,
-  onProgress?: (loadedBytes: number, totalBytes: number) => void
-): Promise<Blob> {
+function normalizeManifestShards(manifest: any): any[] {
   let shards: any[] = Array.isArray(manifest?.shards) ? manifest.shards : [];
   if (shards.length === 0 && Array.isArray(manifest?.parts) && manifest.parts.length > 0) {
     const total = Number(manifest.size || 0);
@@ -694,6 +790,41 @@ async function downloadTelegramManifestBlob(
       size: idx === manifest.parts.length - 1 && total > 0 ? Math.max(0, total - estChunk * idx) : estChunk
     }));
   }
+  return shards;
+}
+
+async function fetchSingleManifestShardBlob(s: any, idx: number, targetFileName: string): Promise<Blob> {
+  const shardSize = Number(s.size) || 0;
+  const partName = `${targetFileName}.part${idx}`;
+  const shardUrl = resolveApiUrl(
+    `/api/telegram/download?fileId=${encodeURIComponent(String(s.fileId || ''))}&botToken=${encodeURIComponent(String(s.botToken || ''))}&name=${encodeURIComponent(partName)}`
+  );
+  try {
+    return await fetchVerifiedBlobFromUrl(shardUrl, partName, shardSize || undefined, {
+      forceRangeProbe: shardSize > VERCEL_SAFE_RANGE_SLICE_BYTES,
+      acceptsRanges: shardSize > VERCEL_SAFE_RANGE_SLICE_BYTES,
+      knownTotalSize: shardSize || undefined,
+      isExpressStream: false
+    });
+  } catch (shardErr) {
+    const directShard = await resolveDirectTelegramFileUrl(String(s.fileId || ''), String(s.botToken || ''));
+    if (!directShard?.directUrl) throw shardErr;
+    const directRes = await fetchWithTimeout(directShard.directUrl, { method: 'GET', cache: 'no-cache' }, 45000);
+    if (!directRes.ok) throw shardErr;
+    const directBlob = await directRes.blob();
+    if (shardSize > 0 && directBlob.size !== shardSize) {
+      throw shardErr;
+    }
+    return directBlob;
+  }
+}
+
+async function downloadTelegramManifestBlob(
+  manifest: any,
+  targetFileName: string,
+  onProgress?: (loadedBytes: number, totalBytes: number) => void
+): Promise<Blob> {
+  const shards = normalizeManifestShards(manifest);
   if (shards.length === 0) {
     throw new Error(pickActiveLang('Cấu trúc tệp chia mảnh không hợp lệ.', 'Invalid sharded file structure.', '无效的分片文件结构。'));
   }
@@ -706,22 +837,7 @@ async function downloadTelegramManifestBlob(
   const worker = async () => {
     while (nextIdx < shards.length) {
       const idx = nextIdx++;
-      const s = shards[idx];
-      const shardSize = Number(s.size) || 0;
-      const shardUrl = resolveApiUrl(`/api/telegram/download?fileId=${encodeURIComponent(String(s.fileId || ''))}&botToken=${encodeURIComponent(String(s.botToken || ''))}&name=${encodeURIComponent(`${targetFileName}.part${idx}`)}`);
-      try {
-        shardBlobs[idx] = await fetchVerifiedBlobFromUrl(shardUrl, `${targetFileName}.part${idx}`, shardSize || undefined, {
-          forceRangeProbe: shardSize > MAX_PROXY_RANGE_SLICE_BYTES,
-          acceptsRanges: shardSize > MAX_PROXY_RANGE_SLICE_BYTES,
-          knownTotalSize: shardSize || undefined,
-        });
-      } catch (shardErr) {
-        const directShard = await resolveDirectTelegramFileUrl(String(s.fileId || ''), String(s.botToken || ''));
-        if (!directShard?.directUrl) throw shardErr;
-        const directRes = await fetchWithTimeout(directShard.directUrl, { method: 'GET', cache: 'no-cache' }, 45000);
-        if (!directRes.ok) throw shardErr;
-        shardBlobs[idx] = await directRes.blob();
-      }
+      shardBlobs[idx] = await fetchSingleManifestShardBlob(shards[idx], idx, targetFileName);
       loadedBytes += shardBlobs[idx].size;
       if (totalBytes > 0) {
         onProgress?.(Math.min(loadedBytes, totalBytes), totalBytes);
@@ -793,7 +909,8 @@ async function tryStreamLargeFileToSavePicker(
   url: string,
   safeFileName: string,
   totalSize: number,
-  onSliceProgress?: (loadedBytes: number, totalBytes: number) => void
+  onSliceProgress?: (loadedBytes: number, totalBytes: number) => void,
+  options?: { isExpressStream?: boolean }
 ): Promise<'saved' | 'cancelled' | 'unsupported'> {
   if (typeof window === 'undefined') return 'unsupported';
   // File System Access API throws SecurityError inside cross-origin iframes (like preview panes)
@@ -818,73 +935,66 @@ async function tryStreamLargeFileToSavePicker(
   try {
     writable = await fileHandle.createWritable();
 
-    const sliceSize = MAX_PROXY_RANGE_SLICE_BYTES;
+    const sliceSize = getPreferredSliceBytes(url, options?.isExpressStream);
+    const mimeHint = resolveDownloadMime(safeFileName);
     const windows: Array<{ start: number; end: number }> = [];
     for (let cursor = 0; cursor < totalSize; cursor += sliceSize) {
       windows.push({ start: cursor, end: Math.min(totalSize - 1, cursor + sliceSize - 1) });
     }
 
-    const fetchRangeSlice = async (win: { start: number; end: number }): Promise<ArrayBuffer> => {
-      const expected = win.end - win.start + 1;
-      let lastErr: any = null;
-      for (let attempt = 0; attempt < 4; attempt++) {
-        try {
-          const res = await fetchWithTimeout(
-            url,
-            {
-              method: 'GET',
-              headers: {
-                Accept: '*/*',
-                Range: `bytes=${win.start}-${win.end}`
-              },
-              cache: 'no-cache'
-            },
-            45000
-          );
-          if (!res.ok && res.status !== 206) {
-            throw new Error(`HTTP ${res.status}`);
-          }
-          const ab = await res.arrayBuffer();
-          if (win.start === 0) {
-            const probe = await inspectDownloadedPayload(new Blob([ab.slice(0, Math.min(ab.byteLength, 2048))]), safeFileName);
-            if (probe.kind === 'html_error') throw new Error(probe.errorMessage || 'FILE_NOT_FOUND_ON_SERVER');
-            if (probe.kind === 'json_error') throw new Error(probe.errorMessage || 'Server download error');
-          }
-          if (res.status === 200 && ab.byteLength >= win.end + 1) {
-            return ab.slice(win.start, win.end + 1);
-          }
-          if (ab.byteLength !== expected) {
-            throw new Error(`Incomplete slice (${ab.byteLength}/${expected})`);
-          }
-          return ab;
-        } catch (err: any) {
-          lastErr = err;
-          if (err?.message === 'FILE_NOT_FOUND_ON_SERVER') throw err;
-          await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
-        }
-      }
-      throw lastErr || new Error('Failed streaming slice to disk');
+    const fetchRangeSlice = async (win: { start: number; end: number }, probeFirstBytes = false): Promise<ExactWindowResult> => {
+      return await fetchExactRangeWindow(url, win.start, win.end, safeFileName, mimeHint, {
+        probeFirstBytes
+      });
     };
+
+    // Probe first window synchronously before prefetching so raw tg_manifest JSONs or HTML 404s short-circuit cleanly
+    const firstResult = await fetchRangeSlice(windows[0], true);
+    if (firstResult.kind === 'manifest') {
+      const shards = normalizeManifestShards(firstResult.manifest);
+      const manifestTotal = Number(firstResult.manifest?.size || totalSize);
+      let writtenBytes = 0;
+      for (let sIdx = 0; sIdx < shards.length; sIdx++) {
+        const shardBlob = await fetchSingleManifestShardBlob(shards[sIdx], sIdx, safeFileName);
+        await writable.write(await shardBlob.arrayBuffer());
+        writtenBytes += shardBlob.size;
+        onSliceProgress?.(Math.min(writtenBytes, manifestTotal), manifestTotal);
+      }
+      await writable.close();
+      return 'saved';
+    }
+    if (firstResult.kind === 'full200') {
+      await writable.write(firstResult.buffer);
+      onSliceProgress?.(firstResult.buffer.byteLength, firstResult.buffer.byteLength);
+      await writable.close();
+      return 'saved';
+    }
+
+    await writable.write(firstResult.buffer);
+    let writtenBytes = firstResult.buffer.byteLength;
+    onSliceProgress?.(Math.min(writtenBytes, totalSize), totalSize);
 
     // Keep up to 10 slices in flight while writing sequentially to disk (or Dev Mode override)
     const devDlPrefetch = getDevTransferTweaks().downloadConcurrency;
     const PREFETCH_DEPTH = devDlPrefetch > 0 ? devDlPrefetch : 10;
-    const pending = new Map<number, Promise<ArrayBuffer>>();
-    for (let k = 0; k < Math.min(PREFETCH_DEPTH, windows.length); k++) {
-      pending.set(k, fetchRangeSlice(windows[k]));
+    const pending = new Map<number, Promise<ExactWindowResult>>();
+    for (let k = 1; k < Math.min(1 + PREFETCH_DEPTH, windows.length); k++) {
+      pending.set(k, fetchRangeSlice(windows[k], false));
     }
 
-    let writtenBytes = 0;
-    for (let i = 0; i < windows.length; i++) {
+    for (let i = 1; i < windows.length; i++) {
       const lookahead = i + PREFETCH_DEPTH;
       if (lookahead < windows.length && !pending.has(lookahead)) {
-        pending.set(lookahead, fetchRangeSlice(windows[lookahead]));
+        pending.set(lookahead, fetchRangeSlice(windows[lookahead], false));
       }
       const slicePromise = pending.get(i)!;
       pending.delete(i);
-      const buf = await slicePromise;
-      await writable.write(buf);
-      writtenBytes += buf.byteLength;
+      const result = await slicePromise;
+      if (result.kind !== 'window') {
+        throw new Error('Unexpected slice kind during disk stream');
+      }
+      await writable.write(result.buffer);
+      writtenBytes += result.buffer.byteLength;
       onSliceProgress?.(Math.min(writtenBytes, totalSize), totalSize);
     }
 
@@ -978,6 +1088,7 @@ export async function downloadFileSafely(
     // or delegate ultra-huge files (> 500MB desktop / > 250MB mobile) to direct streaming endpoint to avoid browser RAM OOM.
     let headSize = 0;
     let acceptsRanges = false;
+    let isExpressStream = false;
     let lastProgressBucket = -1;
     const handleSliceProgress = (loadedBytes: number, totalBytes: number) => {
       if (!totalBytes) return;
@@ -1005,7 +1116,7 @@ export async function downloadFileSafely(
         }
         headSize = Number(headRes.headers.get('content-length') || 0);
         acceptsRanges = (headRes.headers.get('accept-ranges') || '').toLowerCase().includes('bytes');
-        const isExpressStream = (headRes.headers.get('x-clsend-stream') || '').toLowerCase() === 'express';
+        isExpressStream = (headRes.headers.get('x-clsend-stream') || '').toLowerCase() === 'express';
 
         const runtimeOrigin = getRuntimeApiOrigin();
         const isClsendBackendEndpoint =
@@ -1018,7 +1129,7 @@ export async function downloadFileSafely(
         const isTelegramProxyStream = fetchUrl.includes('/api/telegram/download');
 
         // Fast Path: Express backend handles direct disk/B2 streaming natively.
-        // For Telegram proxy streams (>8MB), DO NOT downgrade to 1-connection browser GET: use parallel 10-slice Range below!
+        // For Telegram proxy streams (>8MB), DO NOT downgrade to 1-connection browser GET: use parallel sliced Range below!
         if (
           isNativeSameOrigin &&
           isClsendBackendEndpoint &&
@@ -1038,12 +1149,18 @@ export async function downloadFileSafely(
 
         const isRangeBackendEndpoint = isClsendBackendEndpoint && (acceptsRanges || headSize > 0);
 
-        // Zero-RAM disk streaming using 10 parallel HTTP 206 slices for huge files (>120MB on Telegram or serverless proxies)
+        // Zero-RAM disk streaming using parallel HTTP 206 slices for huge files (>120MB on Telegram or serverless proxies)
         if (
           isRangeBackendEndpoint &&
           ((!isExpressStream && headSize > 150 * 1024 * 1024) || (isTelegramProxyStream && headSize > 120 * 1024 * 1024))
         ) {
-          const pickerOutcome = await tryStreamLargeFileToSavePicker(fetchUrl, safeFileName, headSize, handleSliceProgress);
+          const pickerOutcome = await tryStreamLargeFileToSavePicker(
+            fetchUrl,
+            safeFileName,
+            headSize,
+            handleSliceProgress,
+            { isExpressStream }
+          );
           if (pickerOutcome === 'saved') {
             if (onProgress) onProgress('completed', 100);
             notifyDownload(
@@ -1082,9 +1199,10 @@ export async function downloadFileSafely(
     }
 
     try {
+      const preferredSliceBytes = getPreferredSliceBytes(fetchUrl, isExpressStream);
       const shouldRangeProbe =
         acceptsRanges ||
-        headSize > MAX_PROXY_RANGE_SLICE_BYTES ||
+        headSize > preferredSliceBytes ||
         fetchUrl.includes('/api/telegram/download') ||
         fetchUrl.includes('/api/files/download/') ||
         fetchUrl.includes('/api/storage/download/');
@@ -1095,7 +1213,8 @@ export async function downloadFileSafely(
           forceRangeProbe: shouldRangeProbe,
           onProgress: handleSliceProgress,
           knownTotalSize: headSize || undefined,
-          acceptsRanges
+          acceptsRanges,
+          isExpressStream
         });
       } catch (primaryErr: any) {
         if (primaryErr?.message !== 'FILE_NOT_FOUND_ON_SERVER' && fetchUrl.includes('/api/storage/')) {
@@ -1104,7 +1223,8 @@ export async function downloadFileSafely(
             forceRangeProbe: shouldRangeProbe,
             onProgress: handleSliceProgress,
             knownTotalSize: headSize || undefined,
-            acceptsRanges
+            acceptsRanges,
+            isExpressStream
           });
         } else {
           throw primaryErr;
@@ -1167,18 +1287,41 @@ export async function downloadFileSafely(
         }
       }
 
+      const saveDirectTelegramUrl = async (directUrl: string) => {
+        try {
+          const directRes = await fetchWithTimeout(directUrl, { method: 'GET', cache: 'no-cache' }, 45000);
+          if (directRes.ok) {
+            const rawBlob = await directRes.blob();
+            const probe = await inspectDownloadedPayload(rawBlob, safeFileName);
+            if (probe.kind === 'tg_manifest' && probe.manifest) {
+              const assembled = await downloadTelegramManifestBlob(probe.manifest, safeFileName, handleSliceProgress);
+              const blobUrl = URL.createObjectURL(assembled);
+              triggerBrowserSaveHref(blobUrl, safeFileName, 60000);
+              return;
+            }
+            if (probe.kind === 'valid' && rawBlob.size > 0) {
+              const typedBlob = new Blob([rawBlob], { type: resolveDownloadMime(safeFileName, rawBlob.type) });
+              const blobUrl = URL.createObjectURL(typedBlob);
+              triggerBrowserSaveHref(blobUrl, safeFileName, 60000);
+              return;
+            }
+          }
+        } catch {}
+        triggerBrowserSaveHref(directUrl, safeFileName, 0);
+      };
+
       // Only allow raw Telegram CDN direct link fallback if we genuinely extracted a direct api.telegram.org/file/bot URL
       if (telegramOriginalUrl) {
-        triggerBrowserSaveHref(telegramOriginalUrl, safeFileName, 0);
+        await saveDirectTelegramUrl(telegramOriginalUrl);
         if (onProgress) onProgress('completed');
         notifyDownload(
-          pickActiveLang('Đang tải về "{name}" trực tiếp từ Telegram!', 'Downloading "{name}" directly from Telegram!', '正在从 Telegram 直接下载“{name}”！').replace('{name}', safeFileName),
+          pickActiveLang('Đã tải về "{name}" trực tiếp từ Telegram!', 'Downloaded "{name}" directly from Telegram!', '已从 Telegram 直接下载“{name}”！').replace('{name}', safeFileName),
           'success'
         );
         return true;
       }
 
-      // If `/api/telegram/download?fileId=...&botToken=...` failed (e.g. preview proxy HTTP 403), resolve direct Telegram CDN URL via getFile
+      // If `/api/telegram/download?fileId=...&botToken=...` failed, resolve direct Telegram CDN URL via getFile
       const tgParams = extractTelegramParamsFromUrl(fetchUrl);
       if (tgParams) {
         const resolved = await resolveDirectTelegramFileUrl(tgParams.fileId, tgParams.botToken);
@@ -1200,10 +1343,10 @@ export async function downloadFileSafely(
               }
             } catch {}
           } else {
-            triggerBrowserSaveHref(resolved.directUrl, safeFileName, 0);
+            await saveDirectTelegramUrl(resolved.directUrl);
             if (onProgress) onProgress('completed');
             notifyDownload(
-              pickActiveLang('Đang tải về "{name}" trực tiếp từ Telegram!', 'Downloading "{name}" directly from Telegram!', '正在从 Telegram 直接下载“{name}”！').replace('{name}', safeFileName),
+              pickActiveLang('Đã tải về "{name}" trực tiếp từ Telegram!', 'Downloaded "{name}" directly from Telegram!', '已从 Telegram 直接下载“{name}”！').replace('{name}', safeFileName),
               'success'
             );
             return true;

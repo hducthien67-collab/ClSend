@@ -64,7 +64,8 @@ import { playReceiveSound, playDeleteSound } from '../utils/sound';
 import { isImageFile, isVideoFile } from '../utils/fileUpload';
 import { FileDocIcon, getDocumentTypeInfo } from './FileDocIcon';
 import { extractUrls, hasUrls, renderClickableText } from '../utils/textFormat';
-import { downloadFileSafely, openSafeExternalTab } from '../utils/fileDownload';
+import { downloadFileSafely, openSafeExternalTab, resolveMediaFallbackUrl } from '../utils/fileDownload';
+import { resolveApiUrl } from '../utils/apiOrigin';
 import { showGlobalToast } from '../utils/toast';
 import { VideoPreviewPlayer } from './VideoPreviewPlayer';
 import { inspectFileSecurity } from '../utils/fileSecurity';
@@ -1065,7 +1066,7 @@ const ReceiveViewComponent: React.FC = () => {
               const viewUrl = item.fileUrl
                 ? item.fileUrl.replace('/api/files/download/', '/api/files/view/').replace('/api/storage/download/', '/api/storage/view/')
                 : '';
-              const mediaSrc = item.fileData || viewUrl || item.fileUrl;
+              const mediaSrc = resolveApiUrl(item.fileData || viewUrl || item.fileUrl || '');
               const isSavedInCloud = savedCloudIds[item.id] === 'saved';
               const isSavingInCloud = savedCloudIds[item.id] === 'saving';
               const fileSafety = item.fileName
@@ -1104,6 +1105,14 @@ const ReceiveViewComponent: React.FC = () => {
                           src={mediaSrc}
                           alt={item.fileName || pick('Ảnh', 'Image', '图片')}
                           className="w-full h-full object-cover"
+                          onError={(e) => {
+                            const img = e.currentTarget;
+                            if (img.dataset.fbTried) return;
+                            img.dataset.fbTried = '1';
+                            void resolveMediaFallbackUrl(img.currentSrc || img.src, item.id).then((fb) => {
+                              if (fb?.url) img.src = fb.url;
+                            });
+                          }}
                         />
                       </button>
                     ) : isVideo ? (
@@ -1407,15 +1416,26 @@ const ReceiveViewComponent: React.FC = () => {
               </div>
               {previewMedia.type === 'video' ? (
                 <VideoPreviewPlayer 
-                  src={previewMedia.url} 
+                  src={resolveApiUrl(previewMedia.url)} 
                   fileName={previewMedia.name || 'Video'}
                   onDownload={() => downloadFileSafely(previewMedia.url, previewMedia.name || 'video.mp4')}
                 />
               ) : (
                 <img 
-                  src={previewMedia.url} 
+                  src={resolveApiUrl(previewMedia.url)} 
                   alt={pick('Xem trước', 'Preview', '预览')} 
                   className="max-w-full max-h-[75dvh] rounded-xl object-contain mx-auto shadow-lg" 
+                  onError={(e) => {
+                    const img = e.currentTarget;
+                    if (img.dataset.fbTried) return;
+                    img.dataset.fbTried = '1';
+                    void resolveMediaFallbackUrl(img.currentSrc || img.src, undefined, {
+                      allowManifestAssembly: true,
+                      maxManifestBytes: 80 * 1024 * 1024
+                    }).then((fb) => {
+                      if (fb?.url) img.src = fb.url;
+                    });
+                  }}
                 />
               )}
             </div>

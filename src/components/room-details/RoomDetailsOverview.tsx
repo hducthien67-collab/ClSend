@@ -34,6 +34,7 @@ import { ChatMediaImage } from '../ChatMediaImage';
 import { FileDocIcon } from '../FileDocIcon';
 import { useLanguage, pickLang } from '../../context/LanguageContext';
 import { downloadFileSafely } from '../../utils/fileDownload';
+import { resolveApiUrl } from '../../utils/apiOrigin';
 import { formatFileSize } from '../../utils/fileUpload';
 import { DEFAULT_ANNOUNCEMENT_ROOM_AVATAR } from '../../utils/announcements';
 import {
@@ -667,7 +668,7 @@ export const RoomDetailsOverview: React.FC<RoomDetailsOverviewProps> = ({
                         <>
                           {item.poster ? (
                             <img
-                              src={item.poster}
+                              src={resolveApiUrl(item.poster)}
                               alt={item.name}
                               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-150"
                             />

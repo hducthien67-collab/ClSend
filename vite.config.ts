@@ -14,7 +14,7 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'autoUpdate',
         injectRegister: 'script',
-        includeAssets: ['favicon.ico', 'favicon.svg', 'favicon-16x16.png', 'favicon-32x32.png', 'favicon-48x48.png', 'favicon-96x96.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'maskable-icon-512x512.png', 'manifest.json', 'sw-share-target.js'],
+        includeAssets: ['favicon.ico', 'favicon.svg', 'clsend-icon-48.png', 'clsend-icon-96.png', 'clsend-icon-192.png', 'favicon-16x16.png', 'favicon-32x32.png', 'favicon-48x48.png', 'favicon-96x96.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'maskable-icon-512x512.png', 'manifest.json', 'sw-share-target.js'],
         manifest: {
           id: '/',
           name: 'ClSend - Truyền Tệp Siêu Tốc & Chat Trực Tuyến',
@@ -130,7 +130,25 @@ export default defineConfig(() => {
           runtimeCaching: [
             {
               urlPattern: ({ url, sameOrigin }) =>
-                sameOrigin && /\.(?:png|jpg|jpeg|svg|gif|webp|ico)$/i.test(url.pathname),
+                sameOrigin && /(?:favicon|clsend-icon|apple-touch-icon|pwa-|maskable-icon)/i.test(url.pathname),
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'brand-icons-cache',
+                networkTimeoutSeconds: 3,
+                expiration: {
+                  maxEntries: 20,
+                  maxAgeSeconds: 60 * 60 * 24, // 1 day
+                },
+                cacheableResponse: {
+                  statuses: [200],
+                },
+              },
+            },
+            {
+              urlPattern: ({ url, sameOrigin }) =>
+                sameOrigin &&
+                /\.(?:png|jpg|jpeg|svg|gif|webp|ico)$/i.test(url.pathname) &&
+                !/(?:favicon|clsend-icon|apple-touch-icon|pwa-|maskable-icon)/i.test(url.pathname),
               handler: 'StaleWhileRevalidate',
               options: {
                 cacheName: 'static-images-cache',

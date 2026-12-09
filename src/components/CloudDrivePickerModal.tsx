@@ -21,6 +21,7 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage, pickLang } from '../context/LanguageContext';
 import { FileDocIcon, getDocumentTypeInfo } from './FileDocIcon';
 import { formatFileSize, isImageFile } from '../utils/fileUpload';
+import { resolveApiUrl } from '../utils/apiOrigin';
 import { ViewportModalPortal } from './ViewportModalPortal';
 
 interface CloudDrivePickerModalProps {
@@ -384,7 +385,7 @@ export const CloudDrivePickerModal: React.FC<CloudDrivePickerModalProps> = ({
                       {isImg && (file.thumbnail || file.viewUrl || file.url) ? (
                         <div className="w-11 h-11 rounded-lg overflow-hidden border border-slate-700 bg-slate-950">
                           <img
-                            src={file.thumbnail || file.viewUrl || file.url}
+                            src={resolveApiUrl(file.thumbnail || file.viewUrl || file.url)}
                             alt={file.name}
                             className="w-full h-full object-cover"
                             loading="lazy"

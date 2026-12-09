@@ -9,7 +9,8 @@ import {
   AlertCircle,
   ExternalLink
 } from 'lucide-react';
-import { downloadFileSafely } from '../utils/fileDownload';
+import { downloadFileSafely, resolveMediaFallbackUrl } from '../utils/fileDownload';
+import { resolveApiUrl } from '../utils/apiOrigin';
 import { useLanguage } from '../context/LanguageContext';
 import { openMediaInLargeViewer } from '../utils/mediaViewerSession';
 import { ViewportModalPortal } from './ViewportModalPortal';
@@ -40,6 +41,9 @@ export const ZoomableImageViewerModal: React.FC<ZoomableImageViewerModalProps> =
   const [imgError, setImgError] = useState(false);
   const [renderAsVideo, setRenderAsVideo] = useState(false);
   const [retrySeed, setRetrySeed] = useState(0);
+  const [activeUrl, setActiveUrl] = useState<string>(() => resolveApiUrl(imageUrl));
+  const triedFallbackRef = useRef(false);
+  const localBlobUrlRef = useRef<string | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -51,8 +55,23 @@ export const ZoomableImageViewerModal: React.FC<ZoomableImageViewerModalProps> =
       setImgError(false);
       setRenderAsVideo(false);
       setRetrySeed(0);
+      triedFallbackRef.current = false;
+      if (localBlobUrlRef.current) {
+        URL.revokeObjectURL(localBlobUrlRef.current);
+        localBlobUrlRef.current = null;
+      }
+      setActiveUrl(resolveApiUrl(imageUrl));
     }
   }, [isOpen, imageUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (localBlobUrlRef.current) {
+        URL.revokeObjectURL(localBlobUrlRef.current);
+        localBlobUrlRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -200,10 +219,10 @@ export const ZoomableImageViewerModal: React.FC<ZoomableImageViewerModalProps> =
               openMediaInLargeViewer({
                 source: 'cloud',
                 activeItem: {
-                  id: imageUrl,
+                  id: activeUrl || imageUrl,
                   name: displayName,
                   title: displayName,
-                  src: imageUrl,
+                  src: activeUrl || resolveApiUrl(imageUrl),
                   size: fileSize,
                   type: 'image',
                 },
@@ -279,14 +298,31 @@ export const ZoomableImageViewerModal: React.FC<ZoomableImageViewerModalProps> =
           </div>
         ) : renderAsVideo ? (
           <video
-            key={`v_${imageUrl}_${retrySeed}`}
-            src={imageUrl}
+            key={`v_${activeUrl}_${retrySeed}`}
+            src={activeUrl}
             autoPlay
             loop
             muted
             playsInline
             onClick={(e) => e.stopPropagation()}
-            onError={() => setImgError(true)}
+            onError={async () => {
+              if (!triedFallbackRef.current && activeUrl && !activeUrl.startsWith('blob:') && !activeUrl.startsWith('data:')) {
+                triedFallbackRef.current = true;
+                try {
+                  const fb = await resolveMediaFallbackUrl(activeUrl, undefined, { allowManifestAssembly: true, maxManifestBytes: 120 * 1024 * 1024 });
+                  if (fb?.url && fb.url !== activeUrl) {
+                    if (fb.revoke) {
+                      if (localBlobUrlRef.current) URL.revokeObjectURL(localBlobUrlRef.current);
+                      localBlobUrlRef.current = fb.url;
+                    }
+                    setImgError(false);
+                    setActiveUrl(fb.url);
+                    return;
+                  }
+                } catch {}
+              }
+              setImgError(true);
+            }}
             className="max-w-[92vw] max-h-[82vh] object-contain transition-transform duration-75 ease-out shadow-2xl rounded-lg"
             style={{
               transform: `translate(${position.x}px, ${position.y}px) scale(${scale}) rotate(${rotation}deg)`
@@ -294,16 +330,31 @@ export const ZoomableImageViewerModal: React.FC<ZoomableImageViewerModalProps> =
           />
         ) : (
           <img
-            key={`${imageUrl}_${retrySeed}`}
-            src={imageUrl}
+            key={`${activeUrl}_${retrySeed}`}
+            src={activeUrl}
             alt={displayName}
             draggable={false}
             referrerPolicy="no-referrer"
             onDoubleClick={handleDoubleClick}
             onClick={(e) => e.stopPropagation()}
             onLoad={() => setImgError(false)}
-            onError={() => {
-              if (!renderAsVideo && /\.gif([?#&]|$)/i.test(`${displayName} ${imageUrl}`)) {
+            onError={async () => {
+              if (!triedFallbackRef.current && activeUrl && !activeUrl.startsWith('blob:') && !activeUrl.startsWith('data:')) {
+                triedFallbackRef.current = true;
+                try {
+                  const fb = await resolveMediaFallbackUrl(activeUrl, undefined, { allowManifestAssembly: true, maxManifestBytes: 80 * 1024 * 1024 });
+                  if (fb?.url && fb.url !== activeUrl) {
+                    if (fb.revoke) {
+                      if (localBlobUrlRef.current) URL.revokeObjectURL(localBlobUrlRef.current);
+                      localBlobUrlRef.current = fb.url;
+                    }
+                    setImgError(false);
+                    setActiveUrl(fb.url);
+                    return;
+                  }
+                } catch {}
+              }
+              if (!renderAsVideo && /\.gif([?#&]|$)/i.test(`${displayName} ${activeUrl}`)) {
                 setRenderAsVideo(true);
               } else {
                 setImgError(true);

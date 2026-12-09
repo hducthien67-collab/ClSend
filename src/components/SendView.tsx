@@ -2692,6 +2692,20 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
         </div>
       )}
 
+      <footer className="mt-4 pt-3 border-t border-slate-800/60 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
+        <a href="/privacy.html" className="hover:text-emerald-400 transition-colors">
+          {pick('Chính sách bảo mật (Privacy Policy)', 'Privacy Policy', '隐私政策')}
+        </a>
+        <span aria-hidden="true">•</span>
+        <a href="/?page=rules" className="hover:text-emerald-400 transition-colors">
+          {pick('Điều khoản dịch vụ', 'Terms of Service', '服务条款')}
+        </a>
+        <span aria-hidden="true">•</span>
+        <a href="/?page=landing" className="hover:text-emerald-400 transition-colors">
+          {pick('Giới thiệu ClSend', 'About ClSend', '关于 ClSend')}
+        </a>
+      </footer>
+
       <SendModals
         isCloudPickerOpen={isCloudPickerOpen}
         onCloseCloudPicker={() => setIsCloudPickerOpen(false)}

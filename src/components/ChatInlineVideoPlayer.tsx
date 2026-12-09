@@ -250,7 +250,11 @@ const ChatInlineVideoPlayerComponent: React.FC<ChatInlineVideoPlayerProps> = ({
                   if (!triedFallbackRef.current) {
                     triedFallbackRef.current = true;
                     try {
-                      const fb = await resolveMediaFallbackUrl(resolvedSrc);
+                      const isMobileUa = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+                      const fb = await resolveMediaFallbackUrl(resolvedSrc, undefined, {
+                        allowManifestAssembly: true,
+                        maxManifestBytes: isMobileUa ? 80 * 1024 * 1024 : 180 * 1024 * 1024
+                      });
                       if (fb?.url && fb.url !== resolvedSrc) {
                         if (fb.revoke) {
                           if (localBlobUrlRef.current) URL.revokeObjectURL(localBlobUrlRef.current);

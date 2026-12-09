@@ -69,7 +69,11 @@ async function resolveTelegramUrl(
     );
     const data: any = await res.json();
     if (data?.ok && data?.result?.file_path) {
-      const url = `https://api.telegram.org/file/bot${botToken}/${data.result.file_path}`;
+      const encodedPath = String(data.result.file_path)
+        .split('/')
+        .map((seg) => encodeURIComponent(seg))
+        .join('/');
+      const url = `https://api.telegram.org/file/bot${botToken}/${encodedPath}`;
       const fileSize = typeof data.result.file_size === 'number' ? data.result.file_size : undefined;
       if (fileUrlCache.size > 400) fileUrlCache.clear();
       fileUrlCache.set(cacheKey, {
@@ -127,7 +131,8 @@ async function fetchTelegramByteSlice(
   botToken: string,
   fallbackUrl: string,
   localStart: number,
-  localEnd: number
+  localEnd: number,
+  useRange = true
 ): Promise<Buffer> {
   let targetUrl = fallbackUrl;
   if (!targetUrl && fileId && botToken) {
@@ -138,15 +143,22 @@ async function fetchTelegramByteSlice(
     throw new Error('Could not resolve Telegram shard URL');
   }
 
-  const headers: Record<string, string> = {
-    Range: `bytes=${localStart}-${localEnd}`
-  };
+  const headers: Record<string, string> = {};
+  if (useRange && localEnd >= localStart) {
+    headers.Range = `bytes=${localStart}-${localEnd}`;
+  }
   let res = await fetch(targetUrl, { headers });
+  if (useRange && (res.status === 416 || res.status === 400)) {
+    res = await fetch(targetUrl);
+  }
   if (!res.ok && res.status !== 206 && (res.status === 404 || res.status === 403 || res.status === 400) && fileId && botToken) {
     const refreshed = await resolveTelegramUrl(fileId, botToken, true);
     if (refreshed?.url) {
       targetUrl = refreshed.url;
       res = await fetch(targetUrl, { headers });
+      if (useRange && (res.status === 416 || res.status === 400)) {
+        res = await fetch(targetUrl);
+      }
     }
   }
   if (!res.ok && res.status !== 206) {
@@ -174,12 +186,22 @@ async function tryLoadManifest(
   if (knownFileSize !== undefined && knownFileSize > 512 * 1024) {
     return null;
   }
+  const skipRangeForSmallProbe = knownFileSize !== undefined && knownFileSize > 0 && knownFileSize <= 262144;
+  let detectedManifestText = false;
   try {
-    const headBytes = await fetchTelegramByteSlice(fileId, botToken, fileUrl, 0, 262143);
+    const headBytes = await fetchTelegramByteSlice(
+      fileId,
+      botToken,
+      fileUrl,
+      0,
+      262143,
+      !skipRangeForSmallProbe
+    );
     const trimmed = headBytes.toString('utf-8').trimStart();
     if (!trimmed.startsWith('{') || (!trimmed.includes('clsend_tg_manifest') && !trimmed.includes('"shards"') && !trimmed.includes('"parts"'))) {
       return null;
     }
+    detectedManifestText = trimmed.includes('clsend_tg_manifest');
 
     let parsed: any = null;
     try {
@@ -198,14 +220,26 @@ async function tryLoadManifest(
 
     let normalizedShards: ShardEntry[] = [];
     if (parsed && Array.isArray(parsed.shards) && parsed.shards.length > 0) {
-      normalizedShards = parsed.shards.map((s: any, idx: number) => ({
-        index: typeof s.index === 'number' ? s.index : idx,
-        start: Number(s.start) || 0,
-        end: Number(s.end) || 0,
-        size: Number(s.size) || Math.max(0, (Number(s.end) || 0) - (Number(s.start) || 0)),
-        fileId: String(s.fileId || ''),
-        botToken: String(s.botToken || botToken)
-      }));
+      let runningOffset = 0;
+      normalizedShards = parsed.shards.map((s: any, idx: number) => {
+        const rawStart = Number(s.start);
+        const rawEnd = Number(s.end);
+        const rawSize = Number(s.size);
+        const computedSize = rawSize > 0 ? rawSize : Math.max(0, (Number.isFinite(rawEnd) ? rawEnd : 0) - (Number.isFinite(rawStart) ? rawStart : 0));
+        const hasValidBounds = Number.isFinite(rawStart) && Number.isFinite(rawEnd) && rawEnd > rawStart;
+        const start = hasValidBounds ? rawStart : runningOffset;
+        const size = computedSize > 0 ? computedSize : Math.max(0, (Number.isFinite(rawEnd) ? rawEnd : 0) - start);
+        const end = hasValidBounds ? rawEnd : start + size;
+        runningOffset = Math.max(runningOffset, end);
+        return {
+          index: typeof s.index === 'number' ? s.index : idx,
+          start,
+          end,
+          size,
+          fileId: String(s.fileId || ''),
+          botToken: String(s.botToken || botToken)
+        };
+      });
     } else if (parsed && Array.isArray(parsed.parts) && parsed.parts.length > 0) {
       const totalSizeNum = Number(parsed.size) || 0;
       const estChunk = Number(parsed.chunkSize || Math.ceil(totalSizeNum / parsed.parts.length));
@@ -227,10 +261,11 @@ async function tryLoadManifest(
     }
 
     if (normalizedShards.length > 0) {
+      const computedTotal = normalizedShards.reduce((acc, s) => acc + (Number(s.size) || 0), 0);
       const normalized: ManifestData = {
         schema: parsed.schema || 'clsend_tg_manifest_v2',
         name: parsed.name,
-        size: Number(parsed.size) || normalizedShards.reduce((acc, s) => acc + (Number(s.size) || 0), 0),
+        size: Number(parsed.size) > 0 ? Number(parsed.size) : computedTotal,
         type: parsed.type,
         chunkSize: Number(parsed.chunkSize) || 0,
         shards: normalizedShards
@@ -241,7 +276,13 @@ async function tryLoadManifest(
       }
       return normalized;
     }
-  } catch {
+    if (detectedManifestText) {
+      throw new Error('CORRUPT_TELEGRAM_MANIFEST');
+    }
+  } catch (err: any) {
+    if (err?.message === 'CORRUPT_TELEGRAM_MANIFEST') {
+      throw err;
+    }
     // Not a manifest JSON
   }
   return null;
@@ -321,7 +362,7 @@ export default async function handler(req: any, res: any) {
 
       const { start: reqStart, end: rawReqEnd } = rangeInfo;
       const firstShard = manifest.shards.find((s) => s.end > reqStart && s.start <= rawReqEnd);
-      if (!firstShard) {
+      if (!firstShard || firstShard.size <= 0) {
         res.status(416).setHeader('Content-Range', `bytes */${totalSize}`);
         return res.end();
       }
@@ -329,7 +370,7 @@ export default async function handler(req: any, res: any) {
       // Strictly touch ONLY 1 shard per Vercel serverless invocation to stay safely under memory/10s timeout caps
       const clampedEnd = Math.min(rawReqEnd, firstShard.end - 1);
       const localStart = Math.max(0, reqStart - firstShard.start);
-      const localEnd = Math.min(firstShard.size - 1, clampedEnd - firstShard.start);
+      const localEnd = Math.max(localStart, Math.min(firstShard.size - 1, clampedEnd - firstShard.start));
       const sliceBuf = await fetchTelegramByteSlice(firstShard.fileId, firstShard.botToken, '', localStart, localEnd);
 
       const actualEnd = reqStart + sliceBuf.length - 1;
@@ -340,7 +381,7 @@ export default async function handler(req: any, res: any) {
     }
 
     // -------------------------------------------------------------------------
-    // 2. Single Telegram File (<= 20MB): Stream via 2.5MB Range slices on Vercel
+    // 2. Single Telegram File (<= 20MB): Stream via 2MB Range slices on Vercel
     // -------------------------------------------------------------------------
     if (req.method === 'HEAD') {
       let headRes = await fetch(fileUrl, { method: 'HEAD' });
@@ -400,6 +441,10 @@ export default async function handler(req: any, res: any) {
     }
 
     let upstreamRes = await fetch(fileUrl, { headers: upstreamHeaders });
+    if (upstreamHeaders['range'] && (upstreamRes.status === 416 || upstreamRes.status === 400)) {
+      delete upstreamHeaders['range'];
+      upstreamRes = await fetch(fileUrl);
+    }
     if (!upstreamRes.ok && upstreamRes.status === 404 && fileId && effectiveBotToken) {
       const refreshed = await resolveTelegramUrl(fileId, effectiveBotToken, true);
       if (refreshed?.url) {

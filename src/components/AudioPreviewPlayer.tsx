@@ -12,6 +12,8 @@ import {
   Sparkles
 } from 'lucide-react';
 import { useLanguage, pickLang } from '../context/LanguageContext';
+import { resolveApiUrl } from '../utils/apiOrigin';
+import { resolveMediaFallbackUrl } from '../utils/fileDownload';
 
 interface AudioPreviewPlayerProps {
   src: string;
@@ -39,6 +41,28 @@ export const AudioPreviewPlayer: React.FC<AudioPreviewPlayerProps> = ({
   const [isLooping, setIsLooping] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const [audioError, setAudioError] = useState<string | null>(null);
+  const [activeSrc, setActiveSrc] = useState<string>(() => resolveApiUrl(src));
+  const triedFallbackRef = useRef(false);
+  const localBlobUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    setAudioError(null);
+    triedFallbackRef.current = false;
+    if (localBlobUrlRef.current) {
+      URL.revokeObjectURL(localBlobUrlRef.current);
+      localBlobUrlRef.current = null;
+    }
+    setActiveSrc(resolveApiUrl(src));
+  }, [src]);
+
+  useEffect(() => {
+    return () => {
+      if (localBlobUrlRef.current) {
+        URL.revokeObjectURL(localBlobUrlRef.current);
+        localBlobUrlRef.current = null;
+      }
+    };
+  }, []);
 
   // Format time (seconds) to mm:ss
   const formatTime = (secs: number): string => {
@@ -124,7 +148,7 @@ export const AudioPreviewPlayer: React.FC<AudioPreviewPlayerProps> = ({
       {/* Hidden native audio element */}
       <audio
         ref={audioRef}
-        src={src}
+        src={activeSrc}
         autoPlay={autoPlay}
         preload="metadata"
         onPlay={() => setIsPlaying(true)}
@@ -151,7 +175,25 @@ export const AudioPreviewPlayer: React.FC<AudioPreviewPlayerProps> = ({
             setCurrentTime(0);
           }
         }}
-        onError={() => {
+        onError={async () => {
+          if (!triedFallbackRef.current && activeSrc && !activeSrc.startsWith('blob:') && !activeSrc.startsWith('data:')) {
+            triedFallbackRef.current = true;
+            try {
+              const fb = await resolveMediaFallbackUrl(activeSrc, undefined, {
+                allowManifestAssembly: true,
+                maxManifestBytes: 120 * 1024 * 1024
+              });
+              if (fb?.url && fb.url !== activeSrc) {
+                if (fb.revoke) {
+                  if (localBlobUrlRef.current) URL.revokeObjectURL(localBlobUrlRef.current);
+                  localBlobUrlRef.current = fb.url;
+                }
+                setAudioError(null);
+                setActiveSrc(fb.url);
+                return;
+              }
+            } catch {}
+          }
           setIsBuffering(false);
           setIsPlaying(false);
           setAudioError(pick('Không thể phát tệp âm thanh này hoặc liên kết đã hết hạn.', 'Unable to play this audio file or the link has expired.', '无法播放此音频文件或链接已过期。'));

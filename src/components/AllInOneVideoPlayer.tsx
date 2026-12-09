@@ -54,6 +54,22 @@ export interface AllInOneVideoPlayerProps {
   onDownload?: () => void;
 }
 
+function parseFormattedByteHint(size?: string | number): number {
+  if (typeof size === 'number' && Number.isFinite(size)) return size;
+  if (typeof size !== 'string') return 0;
+  const trimmed = size.trim();
+  const m = trimmed.match(/^([\d.,]+)\s*(B|KB|MB|GB|TB)?$/i);
+  if (!m) return 0;
+  const num = parseFloat(m[1].replace(',', '.'));
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  const unit = (m[2] || 'B').toUpperCase();
+  if (unit === 'KB') return Math.round(num * 1024);
+  if (unit === 'MB') return Math.round(num * 1024 * 1024);
+  if (unit === 'GB') return Math.round(num * 1024 * 1024 * 1024);
+  if (unit === 'TB') return Math.round(num * 1024 * 1024 * 1024 * 1024);
+  return Math.round(num);
+}
+
 /* 2. HỆ THỐNG LƯU TRỮ INDEXEDDB NỘI BỘ (F5 Không mất, không cần thư viện ngoài) */
 const DB_NAME = 'AllInOneVideoDB';
 const STORE_NAME = 'saved_videos';
@@ -452,11 +468,15 @@ export default function AllInOneVideoPlayer({
         return;
       }
 
-      // Thử chuyển sang đường dẫn dự phòng (?proxy=1 cho Storage/B2 hoặc direct Telegram URL) trước khi reset
+      // Thử chuyển sang đường dẫn dự phòng (?proxy=1 cho Storage/B2 hoặc direct Telegram CDN / ghép mảnh) trước khi reset
       if (!triedMediaFallbackRef.current) {
         triedMediaFallbackRef.current = true;
         try {
-          const fb = await resolveMediaFallbackUrl(src, initialId);
+          const isMobileUa = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+          const fb = await resolveMediaFallbackUrl(src, initialId, {
+            allowManifestAssembly: true,
+            maxManifestBytes: isMobileUa ? 120 * 1024 * 1024 : 260 * 1024 * 1024
+          });
           if (!cancelled && fb?.url && fb.url !== src) {
             if (fb.revoke) {
               if (activeBlobUrlRef.current) URL.revokeObjectURL(activeBlobUrlRef.current);
@@ -709,9 +729,12 @@ export default function AllInOneVideoPlayer({
         }
 
         showToast(pickLang(currentLang, 'Đang tải dữ liệu để lưu ngoại tuyến & đồng bộ...', 'Downloading data for offline save & sync...', '正在下载数据以离线保存并同步...'));
-        const res = await fetch(currentVideo.src);
-        if (!res.ok) throw new Error(pickLang(currentLang, 'Không thể tải tệp từ máy chủ', 'Unable to fetch file from server', '无法从服务器加载文件'));
-        const downloadedBlob = await res.blob();
+        const downloadedBlob = await fetchVerifiedBlobFromUrl(
+          resolveApiUrl(currentVideo.src),
+          currentVideo.title || 'video.mp4',
+          parseFormattedByteHint(initialSize) || undefined,
+          { forceRangeProbe: true }
+        );
         const sizeMB = formatBytes(downloadedBlob.size);
         const id = 'saved-' + Date.now();
         await saveVideoToIndexedDB({ id, title: currentVideo.title, blob: downloadedBlob, size: sizeMB });
@@ -801,7 +824,7 @@ export default function AllInOneVideoPlayer({
     const newVideo: VideoItem = {
       id: 'url-' + Date.now(),
       title: url.split('/').pop()?.split('?')[0] || 'Video URL',
-      src: url,
+      src: resolveApiUrl(url),
       type: 'video/mp4',
       isLocal: false,
     };
@@ -1223,11 +1246,17 @@ export default function AllInOneVideoPlayer({
                   }
                 } catch {}
 
-                // 2. Fallback URL recovery (?proxy=1 for B2/storage endpoints or direct Telegram CDN URL for single files — works for 150MB+ files too)
+                // 2. Fallback URL recovery (?proxy=1 for B2/storage endpoints, direct Telegram CDN URL, or client-side manifest assembly)
+                const numericHint = parseFormattedByteHint(initialSize);
+                const isMobileUa = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+                const maxBlobFallbackBytes = isMobileUa ? 120 * 1024 * 1024 : 260 * 1024 * 1024;
                 if (!triedMediaFallbackRef.current) {
                   triedMediaFallbackRef.current = true;
                   try {
-                    const fb = await resolveMediaFallbackUrl(currentVideo.src, initialId);
+                    const fb = await resolveMediaFallbackUrl(currentVideo.src, initialId, {
+                      allowManifestAssembly: true,
+                      maxManifestBytes: maxBlobFallbackBytes
+                    });
                     if (fb?.url && fb.url !== currentVideo.src) {
                       if (fb.revoke) {
                         if (activeBlobUrlRef.current) URL.revokeObjectURL(activeBlobUrlRef.current);
@@ -1243,10 +1272,7 @@ export default function AllInOneVideoPlayer({
                   } catch {}
                 }
 
-                // 3. If streaming failed on a moderate network file (<= 200MB desktop / 80MB mobile), attempt clean multi-range Blob assembly once
-                const numericHint = typeof initialSize === 'number' ? initialSize : 0;
-                const isMobileUa = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
-                const maxBlobFallbackBytes = isMobileUa ? 80 * 1024 * 1024 : 200 * 1024 * 1024;
+                // 3. If streaming failed on a moderate network file (<= 260MB desktop / 120MB mobile), attempt clean multi-range Blob assembly once
                 if (
                   numericHint <= maxBlobFallbackBytes &&
                   (currentVideo.src.includes('/api/telegram/download') ||
@@ -1255,7 +1281,7 @@ export default function AllInOneVideoPlayer({
                 ) {
                   try {
                     const assembledBlob = await fetchVerifiedBlobFromUrl(
-                      currentVideo.src,
+                      resolveApiUrl(currentVideo.src),
                       currentVideo.title || 'video.mp4',
                       numericHint || undefined,
                       { forceRangeProbe: true }

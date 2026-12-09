@@ -15,7 +15,7 @@
   ],
   "headers": [
     {
-      "source": "/(favicon\\.ico|favicon-.*\\.png|favicon\\.svg|apple-touch-icon\\.png|pwa-.*\\.png|maskable-icon-.*\\.png)",
+      "source": "/(favicon\\.ico|favicon-.*\\.png|favicon\\.svg|clsend-icon-.*\\.png|apple-touch-icon\\.png|pwa-.*\\.png|maskable-icon-.*\\.png)",
       "headers": [
         {
           "key": "Cache-Control",

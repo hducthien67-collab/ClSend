@@ -1257,7 +1257,10 @@ export const VideoPlayerPage: React.FC<VideoPlayerPageProps> = ({
                     onError={async () => {
                       if (!stageTriedFallbackRef.current && effectiveStageImageSrc) {
                         stageTriedFallbackRef.current = true;
-                        const fb = await resolveMediaFallbackUrl(effectiveStageImageSrc, activeItem.id);
+                        const fb = await resolveMediaFallbackUrl(effectiveStageImageSrc, activeItem.id, {
+                          allowManifestAssembly: true,
+                          maxManifestBytes: 80 * 1024 * 1024
+                        });
                         if (fb?.url && fb.url !== effectiveStageImageSrc) {
                           if (stageFallbackBlobRef.current) {
                             try {

@@ -33,6 +33,7 @@ import {
 } from '../types';
 import { formatFileSize } from '../../utils/device';
 import { isDevUser } from '../../utils/devModeration';
+import { resolveApiUrl } from '../../utils/apiOrigin';
 import { unwrapSecureBase64Message } from '../../utils/base64Security';
 import {
   UserAccountMetaSummary,
@@ -635,9 +636,9 @@ export const UserInspectorPanel: React.FC<UserInspectorPanelProps> = ({
                   {msg.fileUrl && (
                     <div className="mt-2">
                       {msg.fileType?.startsWith('image/') || msg.fileName?.match(/\.(jpg|jpeg|png|gif|webp)$/i) ? (
-                        <img src={msg.fileUrl} alt={msg.fileName || 'Ảnh đính kèm'} className="max-h-40 rounded-xl border border-slate-800 object-cover" />
+                        <img src={resolveApiUrl(msg.fileUrl)} alt={msg.fileName || 'Ảnh đính kèm'} className="max-h-40 rounded-xl border border-slate-800 object-cover" />
                       ) : (
-                        <a href={msg.fileUrl} target="_blank" rel="noreferrer" className="text-xs text-sky-400 hover:underline flex items-center gap-1">
+                        <a href={resolveApiUrl(msg.fileUrl)} target="_blank" rel="noreferrer" className="text-xs text-sky-400 hover:underline flex items-center gap-1">
                           <Paperclip className="w-3.5 h-3.5" />
                           <span>{msg.fileName || 'Xem tệp đính kèm'}</span>
                         </a>

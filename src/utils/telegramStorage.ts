@@ -7,6 +7,7 @@
 
 import { pickActiveLang } from '../context/LanguageContext';
 import { getDevTransferTweaks } from './localDevMode';
+import { resolveApiUrl } from './apiOrigin';
 
 export interface TelegramStorageConfig {
   enabled: boolean;
@@ -795,16 +796,8 @@ function recordFloodCooldown(token: string, chatId: string, retryAfterSec: numbe
   }
 }
 
-// Remember if direct browser->api.telegram.org calls are blocked/slow so subsequent uploads skip straight to relay
-let preferTelegramRelay =
-  typeof window !== 'undefined' &&
-  (() => {
-    try {
-      return window.sessionStorage?.getItem('clsend_tg_relay_pref') === '1';
-    } catch {
-      return false;
-    }
-  })();
+// Remember only if a verified JSON relay on this origin actually succeeded after direct browser->Telegram was blocked
+let preferTelegramRelay = false;
 
 export function isGifFile(fileName: string, mimeType?: string): boolean {
   const lower = (fileName || '').toLowerCase();
@@ -961,7 +954,9 @@ function sendXhrPostForm(
         const parsed = JSON.parse(xhr.responseText || '{}');
         resolve(parsed);
       } catch {
-        resolve({ ok: false, error: `HTTP ${xhr.status}` });
+        const body = String(xhr.responseText || '');
+        const isHtmlResponse = /^\s*</.test(body);
+        resolve({ ok: false, error: `HTTP ${xhr.status}`, isHtmlResponse });
       }
     };
     xhr.onerror = () => reject(Object.assign(new Error('NETWORK_ERROR'), { isNetwork: true }));
@@ -989,42 +984,71 @@ async function uploadFormToTelegramEndpoint(
     relayForm.append('endpoint', endpoint);
     relayForm.append('caption', caption);
     relayForm.append('file', blob, fileName);
-    return await sendXhrPostForm('/api/telegram/upload-chunk', relayForm, blob.size, 90000, onBytesProgress);
+    return await sendXhrPostForm(resolveApiUrl('/api/telegram/upload-chunk'), relayForm, blob.size, 90000, onBytesProgress);
   };
 
   if (preferTelegramRelay) {
-    return await sendViaRelay();
+    try {
+      const relayRes = await sendViaRelay();
+      if (!relayRes?.isHtmlResponse && relayRes?.error !== 'HTTP 404' && relayRes?.error !== 'HTTP 405') {
+        return relayRes;
+      }
+    } catch {}
+    // Relay unavailable on this host (e.g. Vercel static catch-all HTML) -> reset and use direct Telegram API
+    preferTelegramRelay = false;
   }
 
-  const form = new FormData();
-  form.append('chat_id', targetChat);
-  form.append(fieldName, blob, fileName);
-  form.append('caption', caption);
-  if (mode === 'video') {
-    form.append('supports_streaming', 'true');
-  } else if (mode === 'audio') {
-    form.append('title', fileName.replace(/\.[^/.]+$/, ''));
-  }
+  const buildDirectForm = () => {
+    const form = new FormData();
+    form.append('chat_id', targetChat);
+    form.append(fieldName, blob, fileName);
+    form.append('caption', caption);
+    if (mode === 'video') {
+      form.append('supports_streaming', 'true');
+    } else if (mode === 'audio') {
+      form.append('title', fileName.replace(/\.[^/.]+$/, ''));
+    }
+    return form;
+  };
 
   const startedAt = Date.now();
   try {
     return await sendXhrPostForm(
       `https://api.telegram.org/bot${token}/${endpoint}`,
-      form,
+      buildDirectForm(),
       blob.size,
       90000,
       onBytesProgress
     );
   } catch (err: any) {
-    // Only latch relay mode if direct browser->Telegram call was fast-blocked (CORS/DNS/firewall)
-    if (!err?.isAbort && Date.now() - startedAt < 8000) {
-      preferTelegramRelay = true;
+    // Transient network glitch -> retry direct Telegram once before testing Express relay fallback
+    if (!err?.isAbort) {
+      await new Promise((r) => setTimeout(r, 350));
       try {
-        window.sessionStorage?.setItem('clsend_tg_relay_pref', '1');
+        onBytesProgress?.(0, blob.size);
+        return await sendXhrPostForm(
+          `https://api.telegram.org/bot${token}/${endpoint}`,
+          buildDirectForm(),
+          blob.size,
+          90000,
+          onBytesProgress
+        );
       } catch {}
     }
+
     onBytesProgress?.(0, blob.size);
-    return await sendViaRelay();
+    try {
+      const relayRes = await sendViaRelay();
+      if (relayRes?.isHtmlResponse || relayRes?.error === 'HTTP 404' || relayRes?.error === 'HTTP 405') {
+        throw err;
+      }
+      if (!err?.isAbort && Date.now() - startedAt < 8000 && (relayRes?.ok || relayRes?.error_code)) {
+        preferTelegramRelay = true;
+      }
+      return relayRes;
+    } catch {
+      throw err;
+    }
   }
 }
 
@@ -1294,7 +1318,7 @@ export async function uploadToTelegram(
     // Pre-register manifest with backend cache (race with 1.2s timeout so slow cache calls never stall transfer finish)
     try {
       await Promise.race([
-        fetch('/api/telegram/register-manifest', {
+        fetch(resolveApiUrl('/api/telegram/register-manifest'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ fileId, botToken: manifestToken, manifest }),
