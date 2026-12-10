@@ -812,7 +812,7 @@ body.modal-open .animate-ping {
 @keyframes achievement-modal-pop {
   0% {
     opacity: 0;
-    transform: translate3d(0, 10px, 0) scale(0.972);
+    transform: translate3d(0, 18px, 0) scale(0.95);
   }
   100% {
     opacity: 1;
@@ -823,7 +823,7 @@ body.modal-open .animate-ping {
 .animate-achievement-modal-pop,
 .animate-modal-panel,
 .clsend-modal-enter {
-  animation: achievement-modal-pop 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: achievement-modal-pop 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
   backface-visibility: hidden;
 }
 
@@ -911,7 +911,7 @@ textarea,
 @keyframes clsend-soft-enter {
   0% {
     opacity: 0;
-    transform: translate3d(0, 8px, 0);
+    transform: translate3d(0, 14px, 0);
   }
   100% {
     opacity: 1;
@@ -919,21 +919,117 @@ textarea,
   }
 }
 
+@keyframes clsend-pop-in-kf {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.955);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes clsend-field-enter-kf {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes clsend-btn-pop-kf {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.92);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(0, -1px, 0) scale(1.015);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
 .clsend-enter,
 .animate-mobile-screen-in {
-  animation: clsend-soft-enter 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: clsend-soft-enter 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .clsend-enter-stagger,
 .animate-card-enter {
-  animation: clsend-soft-enter 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
-  animation-delay: calc(min(var(--stagger-index, 0), 6) * 20ms);
+  animation: clsend-soft-enter 270ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(min(var(--stagger-index, 0), 10) * 42ms);
+}
+
+.clsend-pop-in {
+  animation: clsend-pop-in-kf 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(min(var(--stagger-index, 0), 10) * 48ms);
+}
+
+.clsend-field-enter {
+  animation: clsend-field-enter-kf 300ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(min(var(--stagger-index, 0), 10) * 52ms);
+}
+
+.clsend-btn-pop {
+  animation: clsend-btn-pop-kf 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(min(var(--stagger-index, 0), 10) * 52ms);
 }
 
 @keyframes clsend-tab-enter {
   0% {
-    opacity: 0.62;
-    transform: translate3d(0, 5px, 0);
+    opacity: 0.45;
+    transform: translate3d(0, 10px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes clsend-tab-from-right-kf {
+  0% {
+    opacity: 0.38;
+    transform: translate3d(24px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes clsend-tab-from-left-kf {
+  0% {
+    opacity: 0.38;
+    transform: translate3d(-24px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes clsend-auth-slide-right-kf {
+  0% {
+    opacity: 0;
+    transform: translate3d(22px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes clsend-auth-slide-left-kf {
+  0% {
+    opacity: 0;
+    transform: translate3d(-22px, 0, 0);
   }
   100% {
     opacity: 1;
@@ -942,7 +1038,28 @@ textarea,
 }
 
 .clsend-tab-panel-active {
-  animation: clsend-tab-enter 170ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: clsend-tab-enter 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.clsend-tab-from-right {
+  animation: clsend-tab-from-right-kf 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.clsend-tab-from-left {
+  animation: clsend-tab-from-left-kf 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.clsend-auth-slide-right {
+  animation: clsend-auth-slide-right-kf 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.clsend-auth-slide-left {
+  animation: clsend-auth-slide-left-kf 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.clsend-card-grid-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
 }
 
 @keyframes clsend-sheet-up {
@@ -978,6 +1095,23 @@ textarea,
   transform: translate3d(0, 0, 0) scale(0.988);
 }
 
+.clsend-chip-interactive {
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 140ms ease,
+              background-color 140ms ease,
+              color 140ms ease;
+}
+
+@media (hover: hover) {
+  .clsend-chip-interactive:hover {
+    transform: translate3d(0, -1px, 0);
+  }
+}
+
+.clsend-chip-interactive:active {
+  transform: scale(0.965);
+}
+
 .clsend-nav-item {
   transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
               color 140ms ease,
@@ -997,13 +1131,13 @@ textarea,
 }
 
 /* Clean, non-stacking global tap response (never dims opacity or double-scales switches/custom-scaled controls) */
-:where(button, [role="button"]):not(:disabled):not([aria-disabled="true"]):not([role="switch"]):not([data-no-tap-scale="true"]):not(.fixed.inset-0):not(.clsend-card-interactive):not(.clsend-nav-item):not(.achievement-card-interactive):not(.interactive-press) {
+:where(button, [role="button"]):not(:disabled):not([aria-disabled="true"]):not([role="switch"]):not([data-no-tap-scale="true"]):not(.fixed.inset-0):not(.clsend-card-interactive):not(.clsend-chip-interactive):not(.clsend-nav-item):not(.achievement-card-interactive):not(.interactive-press) {
   transition-property: scale, transform, opacity, background-color, border-color, color, box-shadow;
   transition-duration: 135ms;
   transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-:where(button, [role="button"]):not(:disabled):not([aria-disabled="true"]):not([role="switch"]):not([data-no-tap-scale="true"]):not(.fixed.inset-0):not(.clsend-card-interactive):not(.clsend-nav-item):not(.achievement-card-interactive):not(.interactive-press):not([class*="active:scale-"]):active {
+:where(button, [role="button"]):not(:disabled):not([aria-disabled="true"]):not([role="switch"]):not([data-no-tap-scale="true"]):not(.fixed.inset-0):not(.clsend-card-interactive):not(.clsend-chip-interactive):not(.clsend-nav-item):not(.achievement-card-interactive):not(.interactive-press):not([class*="active:scale-"]):active {
   scale: 0.978;
 }
 
@@ -1028,9 +1162,16 @@ textarea,
   .animate-in,
   .clsend-enter,
   .clsend-enter-stagger,
+  .clsend-pop-in,
+  .clsend-field-enter,
+  .clsend-btn-pop,
   .animate-mobile-screen-in,
   .animate-card-enter,
   .clsend-tab-panel-active,
+  .clsend-tab-from-right,
+  .clsend-tab-from-left,
+  .clsend-auth-slide-right,
+  .clsend-auth-slide-left,
   .animate-sheet-up,
   .animate-tab-switch,
   .animate-fadeIn,
@@ -1043,6 +1184,7 @@ textarea,
   .achievement-card-emblem,
   .achievement-progress-scale,
   .clsend-card-interactive,
+  .clsend-chip-interactive,
   .clsend-nav-item,
   .interactive-press,
   button,
@@ -1054,6 +1196,8 @@ textarea,
   .achievement-card-interactive:active,
   .clsend-card-interactive:hover,
   .clsend-card-interactive:active,
+  .clsend-chip-interactive:hover,
+  .clsend-chip-interactive:active,
   .clsend-nav-item:active,
   .interactive-press:active,
   button:active,

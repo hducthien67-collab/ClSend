@@ -26,7 +26,9 @@ import {
   MessageCircle,
   UserPlus,
   UserCheck,
+  Video
 } from 'lucide-react';
+import { useCall } from '../context/CallContext';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { useAuth } from '../context/AuthContext';
@@ -126,6 +128,7 @@ const DEV_PROFILE_TIER_OPTIONS: Array<{
 export const UserProfileModal: React.FC<UserProfileModalProps> = ({ user, anchorPosition, onClose, onStartDirectMessage }) => {
   const { currentLang } = useLanguage();
   const { currentUser } = useAuth();
+  const { startCall, callStatus } = useCall();
   const pick = <T,>(vi: T, en: T, zh?: T) => pickLang(currentLang, vi, en, zh);
 
   const modalRef = useRef<HTMLDivElement>(null);
@@ -1152,6 +1155,48 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ user, anchor
                   </button>
                 );
               })()}
+              {targetUid && currentUser?.uid && targetUid !== currentUser.uid && targetUid !== 'u_clsend_official' && (
+                <>
+                  <button
+                    type="button"
+                    disabled={callStatus !== 'idle'}
+                    onClick={() => {
+                      onClose();
+                      void startCall({
+                        targetUid,
+                        displayName: mergedUser.displayName,
+                        avatarUrl: mergedUser.avatarUrl,
+                        avatarColor: mergedUser.avatarColor,
+                        deviceName: mergedUser.deviceName,
+                        callType: 'audio',
+                      });
+                    }}
+                    title={pick('Gọi thoại', 'Voice call', '语音通话')}
+                    className="p-1.5 bg-slate-800 hover:bg-emerald-500/20 disabled:opacity-40 text-emerald-400 border border-slate-700 hover:border-emerald-500/40 rounded-lg transition-colors cursor-pointer"
+                  >
+                    <Phone className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={callStatus !== 'idle'}
+                    onClick={() => {
+                      onClose();
+                      void startCall({
+                        targetUid,
+                        displayName: mergedUser.displayName,
+                        avatarUrl: mergedUser.avatarUrl,
+                        avatarColor: mergedUser.avatarColor,
+                        deviceName: mergedUser.deviceName,
+                        callType: 'video',
+                      });
+                    }}
+                    title={pick('Gọi video', 'Video call', '视频通话')}
+                    className="p-1.5 bg-slate-800 hover:bg-sky-500/20 disabled:opacity-40 text-sky-400 border border-slate-700 hover:border-sky-500/40 rounded-lg transition-colors cursor-pointer"
+                  >
+                    <Video className="w-4 h-4" />
+                  </button>
+                </>
+              )}
               {onStartDirectMessage && targetUid && (
                 <button
                   type="button"

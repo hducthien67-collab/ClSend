@@ -5,6 +5,8 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { AuthProvider, useAuth, getClientDeviceId } from './context/AuthContext';
+import { CallProvider } from './context/CallContext';
+import { CallOverlayModal } from './components/CallOverlayModal';
 import { AchievementProvider } from './context/AchievementContext';
 import { AchievementToastContainer } from './components/AchievementToastContainer';
 import { clsendWebRtcClient } from './utils/webrtcP2P';
@@ -403,8 +405,16 @@ function MainApp() {
   });
 
   const [visitedTabs, setVisitedTabs] = useState<Set<'send' | 'receive' | 'chat' | 'drive'>>(() => new Set([activeTab]));
+  const [tabDirection, setTabDirection] = useState<'right' | 'left'>('right');
+  const prevTabForDirRef = useRef<'send' | 'receive' | 'chat' | 'drive'>(activeTab);
 
   useEffect(() => {
+    const prevTab = prevTabForDirRef.current;
+    if (prevTab !== activeTab) {
+      const order: Record<'send' | 'receive' | 'chat' | 'drive', number> = { send: 0, receive: 1, chat: 2, drive: 3 };
+      setTabDirection(order[activeTab] >= order[prevTab] ? 'right' : 'left');
+      prevTabForDirRef.current = activeTab;
+    }
     setVisitedTabs((prev) => {
       if (prev.has(activeTab)) return prev;
       const next = new Set(prev);
@@ -2262,7 +2272,7 @@ function MainApp() {
               }}
               className={`w-full h-full flex flex-col overflow-y-auto smooth-scroll-pane pb-20 md:pb-6 ${
                 activeTab === 'send' 
-                  ? 'relative z-10 opacity-100 pointer-events-auto visible clsend-tab-panel-active' 
+                  ? `relative z-10 opacity-100 pointer-events-auto visible ${tabDirection === 'left' ? 'clsend-tab-from-left' : 'clsend-tab-from-right'}` 
                   : 'absolute inset-0 -z-10 opacity-0 pointer-events-none invisible'
               }`}
             >
@@ -2290,7 +2300,7 @@ function MainApp() {
               }}
               className={`w-full h-full flex flex-col overflow-y-auto smooth-scroll-pane pb-20 md:pb-6 ${
                 activeTab === 'receive' 
-                  ? 'relative z-10 opacity-100 pointer-events-auto visible clsend-tab-panel-active' 
+                  ? `relative z-10 opacity-100 pointer-events-auto visible ${tabDirection === 'left' ? 'clsend-tab-from-left' : 'clsend-tab-from-right'}` 
                   : 'absolute inset-0 -z-10 opacity-0 pointer-events-none invisible'
               }`}
             >
@@ -2307,7 +2317,7 @@ function MainApp() {
               }}
               className={`w-full h-full flex flex-col overflow-y-auto smooth-scroll-pane pb-20 md:pb-6 ${
                 activeTab === 'drive' 
-                  ? 'relative z-10 opacity-100 pointer-events-auto visible clsend-tab-panel-active' 
+                  ? `relative z-10 opacity-100 pointer-events-auto visible ${tabDirection === 'left' ? 'clsend-tab-from-left' : 'clsend-tab-from-right'}` 
                   : 'absolute inset-0 -z-10 opacity-0 pointer-events-none invisible'
               }`}
             >
@@ -2323,7 +2333,7 @@ function MainApp() {
               }}
               className={`w-full h-full flex flex-col overflow-hidden pb-16 md:pb-0 ${
                 activeTab === 'chat' 
-                  ? 'relative z-10 opacity-100 pointer-events-auto visible clsend-tab-panel-active' 
+                  ? `relative z-10 opacity-100 pointer-events-auto visible ${tabDirection === 'left' ? 'clsend-tab-from-left' : 'clsend-tab-from-right'}` 
                   : 'absolute inset-0 -z-10 opacity-0 pointer-events-none invisible'
               }`}
             >
@@ -2466,22 +2476,25 @@ export default function App() {
     <LanguageProvider>
       <AppHealthCheck>
         <AuthProvider>
-          <CustomCursorManager />
-          <TouchFeedbackManager />
-          <AchievementProvider>
-            <React.Suspense fallback={
-              <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-4 text-white">
-                <Loader2 className="w-8 h-8 animate-spin text-emerald-400 mb-2" />
-                <span className="text-xs text-slate-400 font-mono">{pickLang(initialLang, 'Đang khởi chạy ClSend...', 'Starting ClSend...', '正在启动 ClSend...')}</span>
-              </div>
-            }>
-              <div id="clsend-stage-root" className="w-full min-h-full flex-1 flex flex-col">
-                <MainApp />
-              </div>
-            </React.Suspense>
-            <AchievementToastContainer />
-            <DevPlaygroundOverlay />
-          </AchievementProvider>
+          <CallProvider>
+            <CustomCursorManager />
+            <TouchFeedbackManager />
+            <AchievementProvider>
+              <React.Suspense fallback={
+                <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-4 text-white">
+                  <Loader2 className="w-8 h-8 animate-spin text-emerald-400 mb-2" />
+                  <span className="text-xs text-slate-400 font-mono">{pickLang(initialLang, 'Đang khởi chạy ClSend...', 'Starting ClSend...', '正在启动 ClSend...')}</span>
+                </div>
+              }>
+                <div id="clsend-stage-root" className="w-full min-h-full flex-1 flex flex-col">
+                  <MainApp />
+                </div>
+              </React.Suspense>
+              <CallOverlayModal />
+              <AchievementToastContainer />
+              <DevPlaygroundOverlay />
+            </AchievementProvider>
+          </CallProvider>
         </AuthProvider>
       </AppHealthCheck>
     </LanguageProvider>

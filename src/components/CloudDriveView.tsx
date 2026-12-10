@@ -61,6 +61,7 @@ import { saveVideoToIndexedDB } from './AllInOneVideoPlayer';
 import { subscribeUserCloudFiles } from '../utils/cloudSync';
 import { ViewportModalPortal } from './ViewportModalPortal';
 import { playDeleteSound } from '../utils/sound';
+import { prewarmSqliteEngine, recordFileOpenedSqlite, warmBatchResolvedUrlsSqlite } from '../utils/sqliteFileEngine';
 
 const CloudDriveViewComponent: React.FC = () => {
   const { currentUser, userProfile, settings } = useAuth();
@@ -178,7 +179,11 @@ const CloudDriveViewComponent: React.FC = () => {
     }
   }, [previewFile, filePendingDelete, bulkPendingDelete, isCloudUrlModalOpen]);
 
-  // Real-time synchronization of personal Cloud files via Firestore (supports linked UIDs & email across Chrome profiles)
+  // Pre-warm Web SQLite WASM on idle and subscribe to real-time Cloud Drive files
+  useEffect(() => {
+    prewarmSqliteEngine();
+  }, []);
+
   useEffect(() => {
     if (!currentUser?.uid) {
       setFiles([]);
@@ -652,9 +657,8 @@ const CloudDriveViewComponent: React.FC = () => {
     }
   };
 
-  // Xử lý khi nhấn vào thẻ tệp trên Cloud Drive:
-  // Nếu là Video hoặc Hình ảnh, chuyển sang trang xem lớn độc lập (nguồn Kho Cloud)
   const handleFileCardClick = (file: CloudDriveFile) => {
+    void recordFileOpenedSqlite(file.id);
     const isVideo = file.category === 'video' || (file.type && file.type.startsWith('video/')) || file.name.match(/\.(mp4|webm|mov|mkv|avi|m4v|3gp)$/i);
     const isImage = file.category === 'image' || (file.type && file.type.startsWith('image/')) || file.name.match(/\.(jpg|jpeg|png|webp|gif|svg|bmp)$/i);
     const mediaSrc = file.viewUrl || file.url;
@@ -810,7 +814,10 @@ const CloudDriveViewComponent: React.FC = () => {
       <div className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
       {/* Top Banner & Storage Bar */}
       <div className="clsend-enter bg-slate-900/95 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-80 h-80 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div
+          className="absolute -top-12 -right-12 w-72 h-72 pointer-events-none rounded-full"
+          style={{ background: 'radial-gradient(circle, rgba(16,185,129,0.12) 0%, rgba(16,185,129,0) 70%)' }}
+        />
         
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
           <div>
@@ -1118,8 +1125,9 @@ const CloudDriveViewComponent: React.FC = () => {
             <div
               key={file.id}
               onClick={() => handleFileCardClick(file)}
+              onMouseEnter={() => { void warmBatchResolvedUrlsSqlite([file]); }}
               style={{ '--stagger-index': Math.min(fileIdx, 10) } as React.CSSProperties}
-              className="scroll-card-item clsend-enter-stagger clsend-card-interactive group bg-slate-900/90 border border-slate-800 hover:border-slate-700/80 hover:bg-slate-850/80 rounded-2xl p-4 transition-colors shadow-sm cursor-pointer flex flex-col justify-between"
+              className="scroll-card-item clsend-card-grid-item clsend-enter-stagger clsend-card-interactive group bg-slate-900/95 border border-slate-800 hover:border-emerald-500/40 hover:bg-slate-900 rounded-2xl p-4 transition-[border-color,background-color,transform] duration-150 shadow-sm cursor-pointer flex flex-col justify-between"
             >
               {/* Card Header & Preview Thumbnail */}
               <div>
@@ -1356,7 +1364,7 @@ const CloudDriveViewComponent: React.FC = () => {
           <ViewportModalPortal onClose={() => setPreviewFile(null)}>
             <div
               onClick={() => setPreviewFile(null)}
-              className="fixed inset-0 z-[90] bg-slate-950/90 md:backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-150 overscroll-none"
+              className="fixed inset-0 z-[90] bg-slate-950/92 flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-150 overscroll-none"
             >
               <div
                 onClick={(e) => e.stopPropagation()}
@@ -1529,15 +1537,18 @@ const CloudDriveViewComponent: React.FC = () => {
       {filePendingDelete && (
         <ViewportModalPortal onClose={() => setFilePendingDelete(null)}>
           <div
-            className="fixed inset-0 z-[100] bg-slate-950/88 md:backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-150 select-none overscroll-none"
+            className="fixed inset-0 z-[100] bg-slate-950/92 flex items-center justify-center p-4 animate-in fade-in duration-150 select-none overscroll-none"
             onClick={() => setFilePendingDelete(null)}
           >
             <div
-              className="w-full max-w-sm sm:max-w-md bg-slate-900/98 border border-rose-500/40 rounded-3xl p-5 sm:p-6 shadow-2xl shadow-rose-950/40 space-y-4 animate-in zoom-in-95 text-slate-100 relative overflow-hidden"
+              className="w-full max-w-sm sm:max-w-md bg-slate-900 border border-rose-500/40 rounded-3xl p-5 sm:p-6 shadow-2xl shadow-rose-950/40 space-y-4 animate-in zoom-in-95 text-slate-100 relative overflow-hidden"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Glow trang trí */}
-              <div className="absolute top-0 left-1/2 -translate-x-1/2 w-36 h-36 bg-rose-500/10 rounded-full blur-2xl pointer-events-none" />
+              <div
+                className="absolute -top-6 left-1/2 -translate-x-1/2 w-40 h-40 rounded-full pointer-events-none"
+                style={{ background: 'radial-gradient(circle, rgba(244,63,94,0.14) 0%, rgba(244,63,94,0) 70%)' }}
+              />
 
               {/* Header: Icon tệp lớn & Tiêu đề */}
               <div className="text-center space-y-3 relative z-10">
@@ -1615,7 +1626,7 @@ const CloudDriveViewComponent: React.FC = () => {
       {bulkPendingDelete && (
         <ViewportModalPortal onClose={() => setBulkPendingDelete(null)}>
           <div
-            className="fixed inset-0 z-[100] bg-slate-950/88 md:backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-150 select-none overscroll-none"
+            className="fixed inset-0 z-[100] bg-slate-950/92 flex items-center justify-center p-4 animate-in fade-in duration-150 select-none overscroll-none"
             onClick={() => setBulkPendingDelete(null)}
           >
             <div
@@ -1666,7 +1677,7 @@ const CloudDriveViewComponent: React.FC = () => {
       {isCloudUrlModalOpen && (
         <ViewportModalPortal onClose={() => setIsCloudUrlModalOpen(false)}>
           <div 
-            className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-4 bg-slate-950/88 md:backdrop-blur-[2px] animate-in fade-in duration-150 overscroll-none"
+            className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-4 bg-slate-950/92 animate-in fade-in duration-150 overscroll-none"
             onClick={() => setIsCloudUrlModalOpen(false)}
           >
             <div 

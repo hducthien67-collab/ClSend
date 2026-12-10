@@ -12,6 +12,11 @@ import { AppUser, CloudDriveFile, UserDevice } from '../types';
 import { uploadFileToServer, generateVideoThumbnail, formatFileSize } from './fileUpload';
 import { saveVideoToIndexedDB } from '../components/AllInOneVideoPlayer';
 import { pickActiveLang } from '../context/LanguageContext';
+import {
+  getCloudFilesFromSqlite,
+  syncCloudFilesToSqlite,
+  warmBatchResolvedUrlsSqlite,
+} from './sqliteFileEngine';
 
 /**
  * Subscribe to all cloud_files belonging to the active ClSend account,
@@ -65,6 +70,15 @@ export function subscribeUserCloudFiles(
   const unsubscribers: Array<() => void> = [];
   let isDisposed = false;
   let hasPrimaryResult = false;
+  let hasSqliteWarmHit = false;
+
+  // Instant cold-start hydration from Web SQLite before Firestore network snapshot returns
+  void getCloudFilesFromSqlite(currentUser.uid).then((cachedList) => {
+    if (isDisposed || hasPrimaryResult || cachedList.length === 0) return;
+    hasSqliteWarmHit = true;
+    onFiles(cachedList);
+    void warmBatchResolvedUrlsSqlite(cachedList);
+  });
 
   const emitMerged = () => {
     if (isDisposed || !hasPrimaryResult) return;
@@ -87,6 +101,11 @@ export function subscribeUserCloudFiles(
     });
 
     onFiles(list);
+    void syncCloudFilesToSqlite(currentUser.uid, list).then(() => {
+      if (!isDisposed) {
+        void warmBatchResolvedUrlsSqlite(list);
+      }
+    });
   };
 
   const mapDoc = (docSnap: any): CloudDriveFile => {
@@ -108,6 +127,10 @@ export function subscribeUserCloudFiles(
         typeof data.createdAt === 'string'
           ? data.createdAt
           : data.createdAt?.toDate?.()?.toISOString?.() || new Date().toISOString(),
+      storageType: data.storageType,
+      objectId: data.objectId,
+      sha256: data.sha256,
+      dedupSaved: typeof data.dedupSaved === 'boolean' ? data.dedupSaved : undefined,
       telegramFileId: data.telegramFileId,
       telegramBotToken: data.telegramBotToken,
     };
@@ -128,7 +151,7 @@ export function subscribeUserCloudFiles(
       (err: any) => {
         if (isPrimary) {
           hasPrimaryResult = true;
-          if (onError) onError(err);
+          if (onError && !hasSqliteWarmHit) onError(err);
         } else {
           console.warn(`Secondary cloud sync listener (${bucketKey}) notice:`, err);
         }

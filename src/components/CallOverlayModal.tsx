@@ -1,0 +1,556 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  Maximize2,
+  Minimize2,
+  Mic,
+  MicOff,
+  MonitorUp,
+  Phone,
+  PhoneIncoming,
+  PhoneOff,
+  SwitchCamera,
+  Video,
+  VideoOff,
+  Zap,
+  AlertCircle,
+  Maximize,
+  Minimize,
+} from 'lucide-react';
+import { useCall } from '../context/CallContext';
+import { useLanguage, pickLang } from '../context/LanguageContext';
+
+function formatTimer(sec: number): string {
+  const hrs = Math.floor(sec / 3600);
+  const mins = Math.floor((sec % 3600) / 60);
+  const secs = sec % 60;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export const CallOverlayModal: React.FC = () => {
+  const {
+    callStatus,
+    callType,
+    endReason,
+    peer,
+    localStream,
+    remoteStream,
+    localStreamRevision,
+    remoteStreamRevision,
+    isPeerRinging,
+    isMicMuted,
+    isCamOff,
+    remoteMicMuted,
+    remoteCamOff,
+    isScreenSharing,
+    facingMode,
+    isMinimized,
+    connectionRoute,
+    durationSec,
+    mediaWarning,
+    acceptIncomingCall,
+    declineIncomingCall,
+    hangupCall,
+    toggleMic,
+    toggleCamera,
+    switchCamera,
+    toggleScreenShare,
+    setMinimized,
+  } = useCall();
+
+  const { currentLang } = useLanguage();
+  const pick = (vi: string, en: string, zh?: string) => pickLang(currentLang, vi, en, zh);
+
+  const stageRef = useRef<HTMLDivElement>(null);
+  const localVideoRef = useRef<HTMLVideoElement>(null);
+  const remoteVideoRef = useRef<HTMLVideoElement>(null);
+  const miniVideoRef = useRef<HTMLVideoElement>(null);
+  const voiceRingRef = useRef<HTMLDivElement>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  const canScreenShare = useMemo(() => {
+    if (typeof navigator === 'undefined') return false;
+    const isMobileUa = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+    return !isMobileUa && Boolean((navigator.mediaDevices as any)?.getDisplayMedia);
+  }, []);
+
+  const hasLocalVideoTrack = useMemo(() => {
+    void localStreamRevision;
+    return Boolean(localStream && localStream.getVideoTracks().some((t) => t.readyState === 'live'));
+  }, [localStream, localStreamRevision]);
+
+  const hasRemoteVideoTrack = useMemo(() => {
+    void remoteStreamRevision;
+    return Boolean(remoteStream && remoteStream.getVideoTracks().some((t) => t.readyState === 'live'));
+  }, [remoteStream, remoteStreamRevision]);
+
+  // Attach local video preview
+  useEffect(() => {
+    const el = localVideoRef.current;
+    if (!el) return;
+    if (localStream && hasLocalVideoTrack && !isCamOff) {
+      el.srcObject = new MediaStream(localStream.getVideoTracks());
+      el.play().catch(() => {});
+    } else {
+      el.srcObject = null;
+    }
+  }, [localStream, localStreamRevision, hasLocalVideoTrack, isCamOff, isMinimized, callStatus]);
+
+  // Attach remote video to main stage & minimized thumbnail
+  useEffect(() => {
+    const remoteVidStream =
+      remoteStream && hasRemoteVideoTrack && !remoteCamOff
+        ? new MediaStream(remoteStream.getVideoTracks())
+        : null;
+
+    if (remoteVideoRef.current) {
+      remoteVideoRef.current.srcObject = remoteVidStream;
+      if (remoteVidStream) remoteVideoRef.current.play().catch(() => {});
+    }
+    if (miniVideoRef.current) {
+      miniVideoRef.current.srcObject = remoteVidStream;
+      if (remoteVidStream) miniVideoRef.current.play().catch(() => {});
+    }
+  }, [remoteStream, remoteStreamRevision, hasRemoteVideoTrack, remoteCamOff, isMinimized, callStatus]);
+
+  // Lightweight AudioContext level visualizer for voice calls (DOM ref only, zero React re-renders)
+  useEffect(() => {
+    if (callStatus !== 'connected' || !remoteStream || !voiceRingRef.current || isMinimized) {
+      return;
+    }
+    const audioTracks = remoteStream.getAudioTracks();
+    if (audioTracks.length === 0) return;
+
+    let ctx: AudioContext | null = null;
+    let rafId = 0;
+    let cancelled = false;
+
+    try {
+      const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AC) return;
+      ctx = new AC();
+      const source = ctx.createMediaStreamSource(new MediaStream(audioTracks));
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 64;
+      analyser.smoothingTimeConstant = 0.78;
+      source.connect(analyser);
+
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      const tick = () => {
+        if (cancelled) return;
+        analyser.getByteFrequencyData(data);
+        let sum = 0;
+        for (let i = 0; i < data.length; i++) sum += data[i];
+        const avg = sum / Math.max(1, data.length);
+        const norm = Math.min(1, avg / 95);
+        if (voiceRingRef.current) {
+          const scale = 1 + norm * 0.24;
+          voiceRingRef.current.style.transform = `scale(${scale.toFixed(3)})`;
+          voiceRingRef.current.style.opacity = `${(0.25 + norm * 0.6).toFixed(2)}`;
+        }
+        rafId = requestAnimationFrame(tick);
+      };
+      rafId = requestAnimationFrame(tick);
+    } catch {}
+
+    return () => {
+      cancelled = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      if (ctx) {
+        ctx.close().catch(() => {});
+      }
+    };
+  }, [callStatus, remoteStream, remoteStreamRevision, isMinimized]);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const handleToggleFullscreen = async () => {
+    const el = stageRef.current;
+    if (!el) return;
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else if (el.requestFullscreen) {
+        await el.requestFullscreen();
+      }
+    } catch {}
+  };
+
+  if (callStatus === 'idle' || !peer) return null;
+
+  const initialChar = (peer.displayName || 'U').trim().charAt(0).toUpperCase();
+  const isVideoMode = callType === 'video' || hasRemoteVideoTrack || (hasLocalVideoTrack && !isCamOff);
+
+  const getStatusText = () => {
+    if (callStatus === 'outgoing') {
+      return isPeerRinging
+        ? pick('Đang đổ chuông...', 'Ringing...', '正在响铃...')
+        : pick('Đang gọi...', 'Calling...', '正在呼叫...');
+    }
+    if (callStatus === 'connecting') {
+      return pick('Đang kết nối P2P...', 'Connecting P2P...', '正在建立 P2P 连接...');
+    }
+    if (callStatus === 'connected') {
+      return formatTimer(durationSec);
+    }
+    if (callStatus === 'ended') {
+      if (endReason === 'declined') return pick('Cuộc gọi bị từ chối', 'Call declined', '对方已拒绝');
+      if (endReason === 'busy') return pick('Người nhận đang bận', 'Recipient is busy', '对方忙线中');
+      if (endReason === 'offline') return pick('Thiết bị đang ngoại tuyến', 'Device is offline', '设备当前离线');
+      if (endReason === 'missed') return pick('Không có phản hồi', 'No answer', '无人接听');
+      if (endReason === 'cancelled') return pick('Đã hủy cuộc gọi', 'Call cancelled', '已取消通话');
+      if (endReason === 'error') return pick('Mất kết nối cuộc gọi', 'Connection lost', '通话连接断开');
+      return pick('Đã kết thúc cuộc gọi', 'Call ended', '通话已结束');
+    }
+    return '';
+  };
+
+  const renderAvatar = (sizeClass: string, textClass = 'text-2xl') => (
+    <div
+      className={`${sizeClass} rounded-full flex items-center justify-center font-bold text-white shadow-xl border border-white/15 overflow-hidden relative shrink-0`}
+      style={{ backgroundColor: peer.avatarColor || '#10B981' }}
+    >
+      <span className={textClass}>{initialChar}</span>
+      {peer.avatarUrl && (
+        <img
+          src={peer.avatarUrl}
+          alt={peer.displayName}
+          className="absolute inset-0 w-full h-full object-cover"
+          referrerPolicy="no-referrer"
+          onError={(e) => {
+            (e.currentTarget as HTMLElement).style.display = 'none';
+          }}
+        />
+      )}
+    </div>
+  );
+
+  // 1. Incoming Call Card
+  if (callStatus === 'incoming') {
+    return createPortal(
+      <div className="fixed inset-0 z-[9995] bg-slate-950/80 flex items-center justify-center p-4">
+        <div className="clsend-modal-enter w-full max-w-sm rounded-3xl bg-[#0c1322] border border-emerald-500/30 shadow-2xl p-6 text-center space-y-6 relative overflow-hidden">
+          <div className="flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-400">
+            {callType === 'video' ? <Video className="w-4 h-4" /> : <PhoneIncoming className="w-4 h-4" />}
+            <span>
+              {callType === 'video'
+                ? pick('Cuộc gọi video đến', 'Incoming Video Call', '视频来电')
+                : pick('Cuộc gọi thoại đến', 'Incoming Voice Call', '语音来电')}
+            </span>
+          </div>
+
+          <div className="relative mx-auto w-24 h-24 flex items-center justify-center">
+            <span className="absolute inset-0 rounded-full border-2 border-emerald-400/50 animate-ping" />
+            {renderAvatar('w-24 h-24', 'text-3xl')}
+          </div>
+
+          <div className="space-y-1">
+            <h3 className="text-xl font-extrabold text-white truncate px-2">{peer.displayName}</h3>
+            {peer.deviceName && (
+              <p className="text-xs text-slate-400 truncate">{peer.deviceName}</p>
+            )}
+          </div>
+
+          <div className="flex items-center justify-center gap-6 pt-2">
+            <button
+              type="button"
+              onClick={declineIncomingCall}
+              className="clsend-btn-pop clsend-chip-interactive flex flex-col items-center gap-1.5 group cursor-pointer"
+              style={{ '--stagger-index': 0 } as React.CSSProperties}
+            >
+              <div className="w-14 h-14 rounded-full bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center shadow-lg shadow-rose-600/30">
+                <PhoneOff className="w-6 h-6" />
+              </div>
+              <span className="text-xs font-semibold text-slate-300">
+                {pick('Từ chối', 'Decline', '拒绝')}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void acceptIncomingCall()}
+              className="clsend-btn-pop clsend-chip-interactive flex flex-col items-center gap-1.5 group cursor-pointer"
+              style={{ '--stagger-index': 1 } as React.CSSProperties}
+            >
+              <div className="w-14 h-14 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center justify-center shadow-lg shadow-emerald-500/35">
+                {callType === 'video' ? <Video className="w-6 h-6" /> : <Phone className="w-6 h-6" />}
+              </div>
+              <span className="text-xs font-semibold text-emerald-300">
+                {pick('Nghe máy', 'Accept', '接听')}
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>,
+      document.body
+    );
+  }
+
+  // 2. Minimized Floating Pill (allows multitasking across tabs while on a call)
+  if (isMinimized && callStatus !== 'ended') {
+    return createPortal(
+      <div className="clsend-pop-in fixed top-14 right-3 sm:top-4 sm:right-4 z-[9995] bg-[#0b1220] border border-emerald-500/40 rounded-2xl shadow-2xl p-2.5 flex items-center gap-3 max-w-[300px]">
+        <div
+          onClick={() => setMinimized(false)}
+          className="flex items-center gap-2.5 min-w-0 cursor-pointer flex-1"
+          title={pick('Mở lại màn hình cuộc gọi', 'Expand call', '展开通话界面')}
+        >
+          {hasRemoteVideoTrack && !remoteCamOff ? (
+            <div className="w-11 h-11 rounded-xl overflow-hidden bg-black border border-white/10 shrink-0">
+              <video ref={miniVideoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
+            </div>
+          ) : (
+            renderAvatar('w-10 h-10', 'text-sm')
+          )}
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-white truncate">{peer.displayName}</p>
+            <p className="text-[11px] font-mono tabular-nums text-emerald-400 flex items-center gap-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              <span>{getStatusText()}</span>
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={toggleMic}
+            title={isMicMuted ? pick('Bật micro', 'Unmute', '取消静音') : pick('Tắt micro', 'Mute', '静音')}
+            className={`w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer transition-colors ${
+              isMicMuted ? 'bg-rose-500/20 text-rose-400' : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
+            }`}
+          >
+            {isMicMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMinimized(false)}
+            title={pick('Mở rộng', 'Expand', '全屏展开')}
+            className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center cursor-pointer"
+          >
+            <Maximize2 className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={hangupCall}
+            title={pick('Kết thúc', 'End call', '挂断')}
+            className="w-8 h-8 rounded-xl bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center cursor-pointer"
+          >
+            <PhoneOff className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>,
+      document.body
+    );
+  }
+
+  // 3. Full Active Call Modal (Outgoing / Connecting / Connected / Ended)
+  return createPortal(
+    <div className="fixed inset-0 z-[9995] bg-slate-950/90 flex items-center justify-center sm:p-4">
+      <div
+        ref={stageRef}
+        className="clsend-modal-enter w-full h-full sm:h-[86vh] sm:max-w-4xl sm:rounded-3xl bg-[#090f1c] border-0 sm:border sm:border-slate-800 shadow-2xl flex flex-col overflow-hidden relative"
+      >
+        {/* Top Bar */}
+        <div className="px-4 py-3 bg-slate-950/80 border-b border-slate-800/80 flex items-center justify-between gap-3 shrink-0 z-20">
+          <div className="flex items-center gap-3 min-w-0">
+            {renderAvatar('w-9 h-9', 'text-sm')}
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-bold text-white truncate">{peer.displayName}</h3>
+                {connectionRoute !== 'unknown' && callStatus === 'connected' && (
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold shrink-0">
+                    <Zap className="w-2.5 h-2.5" />
+                    {connectionRoute === 'lan'
+                      ? 'LAN P2P'
+                      : connectionRoute === 'direct'
+                      ? 'P2P Direct'
+                      : 'Relay'}
+                  </span>
+                )}
+                {remoteMicMuted && (
+                  <span
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 text-[10px] font-semibold shrink-0"
+                    title={pick('Đối phương đang tắt micro', 'Peer muted mic', '对方已静音')}
+                  >
+                    <MicOff className="w-2.5 h-2.5" />
+                  </span>
+                )}
+              </div>
+              <p className="text-xs font-mono tabular-nums text-emerald-400">
+                {getStatusText()}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {callStatus !== 'ended' && (
+              <button
+                type="button"
+                onClick={() => setMinimized(true)}
+                title={pick('Thu nhỏ để vừa gọi vừa nhắn tin', 'Minimize call', '最小化悬浮窗')}
+                className="w-9 h-9 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer transition-colors"
+              >
+                <Minimize2 className="w-4 h-4" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleToggleFullscreen()}
+              title={isFullscreen ? pick('Thoát toàn màn hình', 'Exit fullscreen', '退出全屏') : pick('Toàn màn hình', 'Fullscreen', '全屏')}
+              className="hidden sm:flex w-9 h-9 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white items-center justify-center cursor-pointer transition-colors"
+            >
+              {isFullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
+            </button>
+          </div>
+        </div>
+
+        {/* Warning banner if mic/camera fallback occurred */}
+        {mediaWarning && (
+          <div className="px-4 py-2 bg-amber-500/10 border-b border-amber-500/25 flex items-center justify-center gap-2 text-xs text-amber-300 shrink-0 z-20">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            <span>{mediaWarning}</span>
+          </div>
+        )}
+
+        {/* Main Media Stage */}
+        <div className="flex-1 min-h-0 relative bg-[#060a14] flex items-center justify-center overflow-hidden">
+          {isVideoMode && hasRemoteVideoTrack && !remoteCamOff ? (
+            <video
+              ref={remoteVideoRef}
+              autoPlay
+              playsInline
+              muted
+              className="w-full h-full object-contain bg-black"
+            />
+          ) : (
+            <div className="flex flex-col items-center justify-center p-6 text-center space-y-5 relative z-10">
+              <div className="relative flex items-center justify-center">
+                <div
+                  ref={voiceRingRef}
+                  className="absolute -inset-4 rounded-full bg-emerald-500/20 border border-emerald-400/35 pointer-events-none transition-transform duration-75"
+                  style={{ opacity: callStatus === 'connected' ? 0.35 : 0 }}
+                />
+                {callStatus === 'outgoing' && (
+                  <span className="absolute -inset-3 rounded-full border-2 border-emerald-400/40 animate-ping pointer-events-none" />
+                )}
+                {renderAvatar('w-28 h-28 sm:w-32 sm:h-32', 'text-4xl')}
+              </div>
+
+              <div className="space-y-1.5">
+                <h2 className="text-xl sm:text-2xl font-extrabold text-white">{peer.displayName}</h2>
+                <p className="text-sm text-emerald-400 font-mono tabular-nums">{getStatusText()}</p>
+                {callStatus === 'connected' && remoteCamOff && callType === 'video' && (
+                  <p className="text-xs text-slate-400">
+                    {pick('Camera của đối phương đang tắt', 'Remote camera is off', '对方摄像头已关闭')}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Local Camera / Screen Share PiP Preview */}
+          {hasLocalVideoTrack && !isCamOff && callStatus !== 'ended' && (
+            <div className="absolute bottom-4 right-4 w-28 sm:w-44 aspect-[3/4] sm:aspect-video rounded-2xl overflow-hidden border border-white/20 bg-slate-900 shadow-2xl z-20">
+              <video
+                ref={localVideoRef}
+                autoPlay
+                playsInline
+                muted
+                className={`w-full h-full object-cover ${
+                  facingMode === 'user' && !isScreenSharing ? '-scale-x-100' : ''
+                }`}
+              />
+              {isScreenSharing && (
+                <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-sky-600/90 text-[10px] font-bold text-white">
+                  {pick('Đang chia sẻ', 'Sharing', '共享中')}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Bottom Control Dock */}
+        {callStatus !== 'ended' && (
+          <div className="px-4 py-4 bg-slate-950/90 border-t border-slate-800/80 flex items-center justify-center gap-3 sm:gap-4 shrink-0 z-20 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
+            <button
+              type="button"
+              onClick={toggleMic}
+              title={isMicMuted ? pick('Bật micro', 'Unmute mic', '开启麦克风') : pick('Tắt micro', 'Mute mic', '静音')}
+              className={`clsend-chip-interactive w-12 h-12 rounded-2xl flex items-center justify-center border cursor-pointer transition-colors ${
+                isMicMuted
+                  ? 'bg-rose-500/20 border-rose-500/50 text-rose-300'
+                  : 'bg-slate-800/90 hover:bg-slate-700 border-slate-700 text-white'
+              }`}
+            >
+              {isMicMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void toggleCamera()}
+              title={
+                isCamOff || !hasLocalVideoTrack
+                  ? pick('Bật camera', 'Turn camera on', '开启摄像头')
+                  : pick('Tắt camera', 'Turn camera off', '关闭摄像头')
+              }
+              className={`clsend-chip-interactive w-12 h-12 rounded-2xl flex items-center justify-center border cursor-pointer transition-colors ${
+                isCamOff || !hasLocalVideoTrack
+                  ? 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
+                  : 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
+              }`}
+            >
+              {isCamOff || !hasLocalVideoTrack ? <VideoOff className="w-5 h-5" /> : <Video className="w-5 h-5" />}
+            </button>
+
+            {hasLocalVideoTrack && !isCamOff && !isScreenSharing && (
+              <button
+                type="button"
+                onClick={() => void switchCamera()}
+                title={pick('Đổi camera trước/sau', 'Switch camera', '切换前后摄像头')}
+                className="clsend-chip-interactive w-12 h-12 rounded-2xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-white flex items-center justify-center cursor-pointer transition-colors"
+              >
+                <SwitchCamera className="w-5 h-5" />
+              </button>
+            )}
+
+            {canScreenShare && (callStatus === 'connected' || callStatus === 'connecting') && (
+              <button
+                type="button"
+                onClick={() => void toggleScreenShare()}
+                title={isScreenSharing ? pick('Dừng chia sẻ màn hình', 'Stop screen share', '停止屏幕共享') : pick('Chia sẻ màn hình', 'Share screen', '共享屏幕')}
+                className={`clsend-chip-interactive w-12 h-12 rounded-2xl flex items-center justify-center border cursor-pointer transition-colors ${
+                  isScreenSharing
+                    ? 'bg-sky-500/25 border-sky-400/60 text-sky-300'
+                    : 'bg-slate-800/90 hover:bg-slate-700 border-slate-700 text-white'
+                }`}
+              >
+                <MonitorUp className="w-5 h-5" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={hangupCall}
+              title={pick('Kết thúc cuộc gọi', 'End call', '挂断通话')}
+              className="clsend-chip-interactive h-12 px-6 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-rose-600/30 cursor-pointer"
+            >
+              <PhoneOff className="w-5 h-5" />
+              <span className="hidden sm:inline">{pick('Kết thúc', 'End', '挂断')}</span>
+            </button>
+          </div>
+        )}
+      </div>
+    </div>,
+    document.body
+  );
+};

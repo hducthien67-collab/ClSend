@@ -138,7 +138,17 @@ export function attachWebRtcSignalingHub(server: http.Server) {
         type === 'p2p:ice' ||
         type === 'p2p:ready' ||
         type === 'p2p:decline' ||
-        type === 'p2p:cancel'
+        type === 'p2p:cancel' ||
+        type === 'call:invite' ||
+        type === 'call:ringing' ||
+        type === 'call:accept' ||
+        type === 'call:decline' ||
+        type === 'call:hangup' ||
+        type === 'call:offer' ||
+        type === 'call:answer' ||
+        type === 'call:ice' ||
+        type === 'call:media_state' ||
+        type === 'call:answered_elsewhere'
       ) {
         const targetUid = typeof msg.toUid === 'string' ? msg.toUid.trim() : '';
         const targetDeviceId = typeof msg.toDeviceId === 'string' ? msg.toDeviceId.trim() : '';
@@ -146,8 +156,9 @@ export function attachWebRtcSignalingHub(server: http.Server) {
 
         if (targets.length === 0) {
           sendSafe(ws, {
-            type: 'p2p:peer_offline',
+            type: type.startsWith('call:') ? 'call:peer_offline' : 'p2p:peer_offline',
             transferSessionId: msg.transferSessionId,
+            callId: msg.callId,
             toUid: targetUid,
           });
           return;

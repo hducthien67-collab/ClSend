@@ -563,3 +563,148 @@ export function playShieldAlertSound(force = false, volumeOverride?: number) {
     // Ignore
   }
 }
+
+let incomingRingTimer: ReturnType<typeof setInterval> | null = null;
+let outgoingDialTimer: ReturnType<typeof setInterval> | null = null;
+
+function playSingleRingBurst() {
+  if (!soundEffectsEnabled) return;
+  const mult = Math.max(getCategoryMultiplier('alert'), getCategoryMultiplier('chat'));
+  if (mult <= 0) return;
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    const out = getOutputNode(ctx, mult);
+    const now = ctx.currentTime;
+
+    const notes = [
+      { freq: 659.25, start: 0, dur: 0.18 }, // E5
+      { freq: 830.61, start: 0.14, dur: 0.18 }, // G#5
+      { freq: 987.77, start: 0.28, dur: 0.34 }, // B5
+      { freq: 830.61, start: 0.56, dur: 0.16 }, // G#5
+      { freq: 987.77, start: 0.70, dur: 0.38 }, // B5
+    ];
+
+    for (const n of notes) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(n.freq, now + n.start);
+      gain.gain.setValueAtTime(0.001, now + n.start);
+      gain.gain.linearRampToValueAtTime(Math.max(0.002, 0.12 * mult), now + n.start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + n.start + n.dur);
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(now + n.start);
+      osc.stop(now + n.start + n.dur + 0.02);
+    }
+  } catch {}
+}
+
+function playSingleDialBurst() {
+  if (!soundEffectsEnabled) return;
+  const mult = getCategoryMultiplier('alert');
+  if (mult <= 0) return;
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    const out = getOutputNode(ctx, mult);
+    const now = ctx.currentTime;
+
+    for (const freq of [440, 480]) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(Math.max(0.002, 0.045 * mult), now + 0.03);
+      gain.gain.setValueAtTime(Math.max(0.002, 0.045 * mult), now + 0.75);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(now);
+      osc.stop(now + 0.92);
+    }
+  } catch {}
+}
+
+export function startIncomingRingtone() {
+  stopIncomingRingtone();
+  stopOutgoingDialTone();
+  playSingleRingBurst();
+  incomingRingTimer = setInterval(() => {
+    playSingleRingBurst();
+  }, 2200);
+}
+
+export function stopIncomingRingtone() {
+  if (incomingRingTimer !== null) {
+    clearInterval(incomingRingTimer);
+    incomingRingTimer = null;
+  }
+}
+
+export function startOutgoingDialTone() {
+  stopOutgoingDialTone();
+  stopIncomingRingtone();
+  playSingleDialBurst();
+  outgoingDialTimer = setInterval(() => {
+    playSingleDialBurst();
+  }, 2500);
+}
+
+export function stopOutgoingDialTone() {
+  if (outgoingDialTimer !== null) {
+    clearInterval(outgoingDialTimer);
+    outgoingDialTimer = null;
+  }
+}
+
+export function playCallConnectedSound() {
+  if (!soundEffectsEnabled) return;
+  const mult = getCategoryMultiplier('chat');
+  if (mult <= 0) return;
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    const out = getOutputNode(ctx, mult);
+    const now = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(587.33, now);
+    osc.frequency.exponentialRampToValueAtTime(880, now + 0.1);
+    gain.gain.setValueAtTime(Math.max(0.002, 0.08 * mult), now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(gain);
+    gain.connect(out);
+    osc.start(now);
+    osc.stop(now + 0.2);
+  } catch {}
+}
+
+export function playCallEndedSound() {
+  if (!soundEffectsEnabled) return;
+  const mult = getCategoryMultiplier('chat');
+  if (mult <= 0) return;
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    const out = getOutputNode(ctx, mult);
+    const now = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(480, now);
+    osc.frequency.exponentialRampToValueAtTime(280, now + 0.18);
+    gain.gain.setValueAtTime(Math.max(0.002, 0.085 * mult), now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    osc.connect(gain);
+    gain.connect(out);
+    osc.start(now);
+    osc.stop(now + 0.24);
+  } catch {}
+}
+

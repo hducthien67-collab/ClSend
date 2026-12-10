@@ -54,8 +54,10 @@ import {
   MessageCircle,
   UserPlus,
   Shield,
-  Bell
+  Bell,
+  Phone
 } from 'lucide-react';
+import { useCall } from '../../context/CallContext';
 import { uploadFileToServer, ensureReadableFileSnapshot, isImageFile, isVideoFile, isGifFile, generateImageThumbnail, compressImageForDirectTransfer, extractVideoModerationFrames, fileToBase64, createClientFallbackFileInfo } from '../../utils/fileUpload';
 import { formatFileSize } from '../../utils/device';
 import { wrapSecureBase64Message, unwrapSecureBase64Message } from '../../utils/base64Security';
@@ -122,8 +124,10 @@ import { MobileRoomsListView } from './chat/MobileRoomsListView';
 
 export const MobileChatView: React.FC = () => {
   const { currentUser, userProfile, settings } = useAuth();
+  const { startCall, callStatus } = useCall();
   const { t, currentLang, messageLang } = useLanguage();
   const pick = <T = string,>(vi: T, en: T, zh?: T): T => pickLang(currentLang, vi, en, zh);
+  const [groupCallPickerMode, setGroupCallPickerMode] = useState<'audio' | 'video' | null>(null);
   
   // Room navigation state: 'rooms_list' | 'chat_feed'
   const [viewMode, setViewMode] = useState<'rooms_list' | 'chat_feed'>('chat_feed');
@@ -2539,8 +2543,152 @@ export const MobileChatView: React.FC = () => {
           </div>
         </div>
 
-        {/* Right: Info (i) button & DEV Reset button */}
-        <div className="flex items-center gap-1 shrink-0 ml-1.5">
+        {/* Right: Call, DEV Reset & Info (i) buttons */}
+        <div className="flex items-center gap-1 shrink-0 ml-1.5 relative">
+          {activeRoom.isDirect && activeDmPeer && activeDmPeer.uid !== currentUser?.uid && (
+            <>
+              <button
+                type="button"
+                disabled={callStatus !== 'idle'}
+                onClick={() =>
+                  void startCall({
+                    targetUid: activeDmPeer.uid,
+                    displayName: activeDmPeer.displayName,
+                    avatarUrl: activeDmPeer.avatarUrl,
+                    avatarColor: activeDmPeer.avatarColor,
+                    callType: 'audio',
+                    roomContext: { roomId: activeRoom.id, roomName: activeDmPeer.displayName, isDirect: true },
+                  })
+                }
+                className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-emerald-500/20 disabled:opacity-40 text-emerald-400 flex items-center justify-center shrink-0 border border-slate-700/60 active:scale-95 transition-all"
+                title={pick('Gọi thoại', 'Voice call', '语音通话')}
+              >
+                <Phone className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={callStatus !== 'idle'}
+                onClick={() =>
+                  void startCall({
+                    targetUid: activeDmPeer.uid,
+                    displayName: activeDmPeer.displayName,
+                    avatarUrl: activeDmPeer.avatarUrl,
+                    avatarColor: activeDmPeer.avatarColor,
+                    callType: 'video',
+                    roomContext: { roomId: activeRoom.id, roomName: activeDmPeer.displayName, isDirect: true },
+                  })
+                }
+                className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-sky-500/20 disabled:opacity-40 text-sky-400 flex items-center justify-center shrink-0 border border-slate-700/60 active:scale-95 transition-all"
+                title={pick('Gọi video', 'Video call', '视频通话')}
+              >
+                <Video className="w-3.5 h-3.5" />
+              </button>
+            </>
+          )}
+          {!activeRoom.isDirect && activeRoom.id !== PUBLIC_ANNOUNCEMENT_ROOM_ID && (activeRoom.members || []).some((m) => m.uid && m.uid !== currentUser?.uid) && (
+            <>
+              <button
+                type="button"
+                disabled={callStatus !== 'idle'}
+                onClick={() => {
+                  const others = (activeRoom.members || []).filter((m) => m.uid && m.uid !== currentUser?.uid);
+                  if (others.length === 1) {
+                    const target = others[0];
+                    const meta = memberMetaMap[target.uid];
+                    void startCall({
+                      targetUid: target.uid,
+                      displayName: meta?.displayName || target.displayName || memberNamesMap[target.uid] || 'Member',
+                      avatarUrl: meta?.avatarUrl || target.customAvatarUrl,
+                      avatarColor: meta?.avatarColor || target.avatarColor,
+                      callType: 'audio',
+                      roomContext: { roomId: activeRoom.id, roomName: activeRoom.name, isDirect: false },
+                    });
+                  } else {
+                    setGroupCallPickerMode((prev) => (prev === 'audio' ? null : 'audio'));
+                  }
+                }}
+                className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-emerald-500/20 disabled:opacity-40 text-emerald-400 flex items-center justify-center shrink-0 border border-slate-700/60 active:scale-95 transition-all"
+                title={pick('Gọi thoại thành viên', 'Voice call member', '语音呼叫成员')}
+              >
+                <Phone className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={callStatus !== 'idle'}
+                onClick={() => {
+                  const others = (activeRoom.members || []).filter((m) => m.uid && m.uid !== currentUser?.uid);
+                  if (others.length === 1) {
+                    const target = others[0];
+                    const meta = memberMetaMap[target.uid];
+                    void startCall({
+                      targetUid: target.uid,
+                      displayName: meta?.displayName || target.displayName || memberNamesMap[target.uid] || 'Member',
+                      avatarUrl: meta?.avatarUrl || target.customAvatarUrl,
+                      avatarColor: meta?.avatarColor || target.avatarColor,
+                      callType: 'video',
+                      roomContext: { roomId: activeRoom.id, roomName: activeRoom.name, isDirect: false },
+                    });
+                  } else {
+                    setGroupCallPickerMode((prev) => (prev === 'video' ? null : 'video'));
+                  }
+                }}
+                className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-sky-500/20 disabled:opacity-40 text-sky-400 flex items-center justify-center shrink-0 border border-slate-700/60 active:scale-95 transition-all"
+                title={pick('Gọi video thành viên', 'Video call member', '视频呼叫成员')}
+              >
+                <Video className="w-3.5 h-3.5" />
+              </button>
+            </>
+          )}
+          {groupCallPickerMode && !activeRoom.isDirect && (
+            <div className="clsend-pop-in absolute right-0 top-9 z-50 w-56 rounded-2xl bg-[#0e1627] border border-slate-700/80 shadow-2xl p-2 space-y-1">
+              <div className="flex items-center justify-between px-1 pb-1 border-b border-slate-800">
+                <span className="text-[10.5px] font-bold text-slate-200">
+                  {groupCallPickerMode === 'video'
+                    ? pick('Gọi video tới...', 'Video call...', '视频呼叫...')
+                    : pick('Gọi thoại tới...', 'Voice call...', '语音呼叫...')}
+                </span>
+                <button type="button" onClick={() => setGroupCallPickerMode(null)} className="text-slate-400 hover:text-white p-0.5">
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+              <div className="max-h-48 overflow-y-auto space-y-1">
+                {(activeRoom.members || [])
+                  .filter((m) => m.uid && m.uid !== currentUser?.uid)
+                  .map((m) => {
+                    const meta = memberMetaMap[m.uid];
+                    const name = meta?.displayName || m.displayName || memberNamesMap[m.uid] || 'Member';
+                    const avatar = meta?.avatarUrl || m.customAvatarUrl;
+                    const color = meta?.avatarColor || m.avatarColor || '#10B981';
+                    return (
+                      <button
+                        key={m.uid}
+                        type="button"
+                        onClick={() => {
+                          const mode = groupCallPickerMode;
+                          setGroupCallPickerMode(null);
+                          void startCall({
+                            targetUid: m.uid,
+                            displayName: name,
+                            avatarUrl: avatar,
+                            avatarColor: color,
+                            callType: mode,
+                            roomContext: { roomId: activeRoom.id, roomName: activeRoom.name, isDirect: false },
+                          });
+                        }}
+                        className="w-full px-2 py-1.5 rounded-xl hover:bg-slate-800 flex items-center justify-between gap-2 text-left"
+                      >
+                        <span className="text-xs font-semibold text-white truncate">{name}</span>
+                        {groupCallPickerMode === 'video' ? (
+                          <Video className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                        ) : (
+                          <Phone className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        )}
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
           {isDevUser(currentUser?.email) && (
             <button
               type="button"

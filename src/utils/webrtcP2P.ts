@@ -69,7 +69,7 @@ function getNegotiatedChunkSize(pc: RTCPeerConnection): number {
   return 64 * 1024;
 }
 
-function getIceServers(): RTCIceServer[] {
+export function getIceServersConfig(): RTCIceServer[] {
   const servers: RTCIceServer[] = [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun.cloudflare.com:3478' },
@@ -85,6 +85,10 @@ function getIceServers(): RTCIceServer[] {
     });
   }
   return servers;
+}
+
+function getIceServers(): RTCIceServer[] {
+  return getIceServersConfig();
 }
 
 async function detectConnectionRoute(pc: RTCPeerConnection): Promise<P2PConnectionRoute> {
@@ -158,6 +162,7 @@ class WebRtcP2PClient {
   private receiveListeners = new Set<P2PReceiveListener>();
   private textReceiveListeners = new Set<P2PTextReceiveListener>();
   private statusListeners = new Set<P2PStatusListener>();
+  private callSignalListeners = new Set<(msg: any) => void>();
   private recentReceived: P2PReceivedFile[] = [];
   private recentTexts: P2PReceivedText[] = [];
 
@@ -176,6 +181,35 @@ class WebRtcP2PClient {
   onStatusChange(cb: P2PStatusListener): () => void {
     this.statusListeners.add(cb);
     return () => this.statusListeners.delete(cb);
+  }
+
+  isSignalingSocketOpen(): boolean {
+    return Boolean(this.ws && this.ws.readyState === WebSocket.OPEN);
+  }
+
+  onCallSignal(cb: (msg: any) => void): () => void {
+    this.callSignalListeners.add(cb);
+    return () => this.callSignalListeners.delete(cb);
+  }
+
+  sendCallSignal(payload: Record<string, unknown>, forceFirestoreFallback = false): boolean {
+    if (!forceFirestoreFallback && this.ws && this.ws.readyState === WebSocket.OPEN) {
+      return this.sendRaw(payload, false);
+    }
+    if (forceFirestoreFallback && payload.toUid && this.uid) {
+      this.enableFirestoreSignaling();
+      const serialized = JSON.parse(
+        JSON.stringify({
+          ...payload,
+          fromUid: this.uid,
+          fromDeviceId: this.deviceId,
+          createdAtMs: Date.now(),
+        })
+      );
+      void addDoc(collection(db, 'p2p_signals'), serialized).catch(() => {});
+      return true;
+    }
+    return this.sendRaw(payload, true);
   }
 
   getPeerLinkState(targetUid: string, targetDeviceId?: string): PeerWarmState {
@@ -436,6 +470,15 @@ class WebRtcP2PClient {
           sameNetwork: Boolean(msg.sameNetwork),
         });
       }
+      return;
+    }
+
+    if (type.startsWith('call:')) {
+      this.callSignalListeners.forEach((cb) => {
+        try {
+          cb(msg);
+        } catch {}
+      });
       return;
     }
 

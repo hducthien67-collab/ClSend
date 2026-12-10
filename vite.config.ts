@@ -14,7 +14,7 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'autoUpdate',
         injectRegister: 'script',
-        includeAssets: ['favicon.ico', 'favicon.svg', 'clsend-icon-48.png', 'clsend-icon-96.png', 'clsend-icon-192.png', 'favicon-16x16.png', 'favicon-32x32.png', 'favicon-48x48.png', 'favicon-96x96.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'maskable-icon-512x512.png', 'manifest.json', 'sw-share-target.js'],
+        includeAssets: ['favicon.ico', 'favicon.svg', 'clsend-icon-48.png', 'clsend-icon-96.png', 'clsend-icon-192.png', 'favicon-16x16.png', 'favicon-32x32.png', 'favicon-48x48.png', 'favicon-96x96.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'maskable-icon-512x512.png', 'manifest.json', 'sw-share-target.js', 'sql-wasm.wasm'],
         manifest: {
           id: '/',
           name: 'ClSend - Truyền Tệp Siêu Tốc & Chat Trực Tuyến',
@@ -124,7 +124,7 @@ export default defineConfig(() => {
           clientsClaim: true,
           skipWaiting: true,
           maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,wasm}'],
           globIgnores: ['**/assets/aistudio/**', '**/uploads/**', '**/screenshot-*.png', '**/*.zip', '**/*.txt', '**/*.map'],
           navigateFallbackDenylist: [/^\/api\//, /^\/uploads\//, /^\/download\//, /^\/auth-success/, /^\/robots\.txt$/, /^\/sitemap\.xml$/, /^\/privacy\.html$/, /^\/favicon\.ico$/],
           runtimeCaching: [
@@ -205,6 +205,9 @@ export default defineConfig(() => {
               }
               if (id.includes('motion')) {
                 return 'vendor-motion';
+              }
+              if (id.includes('sql.js')) {
+                return 'vendor-sqljs';
               }
               if (id.includes('qrcode')) {
                 return 'vendor-qrcode';

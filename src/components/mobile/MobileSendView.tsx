@@ -37,8 +37,11 @@ import {
   RefreshCw,
   Share2,
   Zap,
-  Lock
+  Lock,
+  Phone,
+  Video
 } from 'lucide-react';
+import { useCall } from '../../context/CallContext';
 import { MobileBottomSheet } from './MobileBottomSheet';
 import { uploadFileToServer, ensureReadableFileSnapshot, isImageFile, isVideoFile, generateImageThumbnail, generateVideoThumbnail, createClientFallbackFileInfo } from '../../utils/fileUpload';
 import { inspectFileSecurity } from '../../utils/fileSecurity';
@@ -57,6 +60,7 @@ import { getClientNetworkFingerprint, isSameNetworkAsClient } from '../../utils/
 
 export const MobileSendView: React.FC = () => {
   const { currentUser, userProfile, settings } = useAuth();
+  const { startCall, callStatus } = useCall();
   const { t, currentLang } = useLanguage();
   const pick = (vi: string, en: string, zh?: string) => pickLang(currentLang, vi, en, zh);
   const { blockedPeers, blockedSet, blockPeer, unblockPeer } = usePeerSafety();
@@ -596,12 +600,12 @@ export const MobileSendView: React.FC = () => {
 
       {/* Floating Status Toast */}
       {statusToast && (
-        <div className={`fixed top-16 left-3.5 right-3.5 z-50 p-3 rounded-2xl shadow-2xl backdrop-blur-md border flex items-center gap-2.5 animate-in slide-in-from-top-3 duration-200 ${
+        <div className={`fixed top-16 left-3.5 right-3.5 z-50 p-3 rounded-2xl shadow-2xl border flex items-center gap-2.5 animate-in slide-in-from-top-3 duration-200 ${
           statusToast.type === 'success'
-            ? 'bg-emerald-950/90 border-emerald-500/40 text-emerald-200'
+            ? 'bg-emerald-950/96 border-emerald-500/40 text-emerald-200'
             : statusToast.type === 'error'
-            ? 'bg-rose-950/90 border-rose-500/40 text-rose-200'
-            : 'bg-slate-900/90 border-slate-700 text-slate-200'
+            ? 'bg-rose-950/96 border-rose-500/40 text-rose-200'
+            : 'bg-slate-900/96 border-slate-700 text-slate-200'
         }`}>
           {statusToast.type === 'success' ? (
             <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
@@ -637,7 +641,7 @@ export const MobileSendView: React.FC = () => {
       )}
 
       {/* Compact Quick Action Grid */}
-      <div className="clsend-enter grid grid-cols-3 gap-1.5">
+      <div className="grid grid-cols-3 gap-1.5">
         <button
           type="button"
           onClick={() => {
@@ -646,7 +650,8 @@ export const MobileSendView: React.FC = () => {
             }
             cameraInputRef.current?.click();
           }}
-          className="clsend-card-interactive min-h-[58px] p-2 rounded-xl bg-slate-900 border border-slate-800 active:border-emerald-500/50 flex flex-col items-center justify-center gap-1"
+          style={{ '--stagger-index': 0 } as React.CSSProperties}
+          className="clsend-btn-pop clsend-card-interactive min-h-[58px] p-2 rounded-xl bg-slate-900 border border-slate-800 active:border-emerald-500/50 flex flex-col items-center justify-center gap-1"
         >
           <Camera className="w-4 h-4 text-emerald-400" />
           <span className="text-[11px] font-semibold text-slate-200 whitespace-nowrap">{t('send.camera')}</span>
@@ -655,7 +660,8 @@ export const MobileSendView: React.FC = () => {
         <button
           type="button"
           onClick={() => galleryInputRef.current?.click()}
-          className="clsend-card-interactive min-h-[58px] p-2 rounded-xl bg-slate-900 border border-slate-800 active:border-sky-500/50 flex flex-col items-center justify-center gap-1"
+          style={{ '--stagger-index': 1 } as React.CSSProperties}
+          className="clsend-btn-pop clsend-card-interactive min-h-[58px] p-2 rounded-xl bg-slate-900 border border-slate-800 active:border-sky-500/50 flex flex-col items-center justify-center gap-1"
         >
           <ImageIcon className="w-4 h-4 text-sky-400" />
           <span className="text-[11px] font-semibold text-slate-200 whitespace-nowrap">{t('send.gallery')}</span>
@@ -664,7 +670,8 @@ export const MobileSendView: React.FC = () => {
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          className="clsend-card-interactive min-h-[58px] p-2 rounded-xl bg-slate-900 border border-slate-800 active:border-amber-500/50 flex flex-col items-center justify-center gap-1"
+          style={{ '--stagger-index': 2 } as React.CSSProperties}
+          className="clsend-btn-pop clsend-card-interactive min-h-[58px] p-2 rounded-xl bg-slate-900 border border-slate-800 active:border-amber-500/50 flex flex-col items-center justify-center gap-1"
         >
           <FileText className="w-4 h-4 text-amber-400" />
           <span className="text-[11px] font-semibold text-slate-200 whitespace-nowrap">{t('send.file')}</span>
@@ -678,7 +685,8 @@ export const MobileSendView: React.FC = () => {
             }
             setIsTextSheetOpen(true);
           }}
-          className="clsend-card-interactive min-h-[58px] p-2 rounded-xl bg-slate-900 border border-slate-800 active:border-sky-500/50 flex flex-col items-center justify-center gap-1"
+          style={{ '--stagger-index': 3 } as React.CSSProperties}
+          className="clsend-btn-pop clsend-card-interactive min-h-[58px] p-2 rounded-xl bg-slate-900 border border-slate-800 active:border-sky-500/50 flex flex-col items-center justify-center gap-1"
         >
           <AlignLeft className="w-4 h-4 text-sky-400" />
           <span className="text-[11px] font-semibold text-slate-200 whitespace-nowrap">{t('send.text')}</span>
@@ -687,7 +695,8 @@ export const MobileSendView: React.FC = () => {
         <button
           type="button"
           onClick={() => handlePasteAndSend()}
-          className="clsend-card-interactive min-h-[58px] p-2 rounded-xl bg-slate-900 border border-slate-800 active:border-teal-500/50 flex flex-col items-center justify-center gap-1"
+          style={{ '--stagger-index': 4 } as React.CSSProperties}
+          className="clsend-btn-pop clsend-card-interactive min-h-[58px] p-2 rounded-xl bg-slate-900 border border-slate-800 active:border-teal-500/50 flex flex-col items-center justify-center gap-1"
         >
           <Clipboard className="w-4 h-4 text-teal-400" />
           <span className="text-[11px] font-semibold text-slate-200 whitespace-nowrap">{t('send.paste')}</span>
@@ -696,7 +705,8 @@ export const MobileSendView: React.FC = () => {
         <button
           type="button"
           onClick={() => setIsCloudPickerOpen(true)}
-          className="clsend-card-interactive min-h-[58px] p-2 rounded-xl bg-slate-900 border border-slate-800 active:border-indigo-500/50 flex flex-col items-center justify-center gap-1"
+          style={{ '--stagger-index': 5 } as React.CSSProperties}
+          className="clsend-btn-pop clsend-card-interactive min-h-[58px] p-2 rounded-xl bg-slate-900 border border-slate-800 active:border-indigo-500/50 flex flex-col items-center justify-center gap-1"
         >
           <Cloud className="w-4 h-4 text-indigo-400" />
           <span className="text-[11px] font-semibold text-slate-200 whitespace-nowrap">{t('send.cloud_pick')}</span>
@@ -979,6 +989,53 @@ export const MobileSendView: React.FC = () => {
           <Cloud className="w-4 h-4 text-sky-400" />
           <span>{t('mobile_send.cloud_drive_picker')}</span>
         </button>
+
+        {selectedTargetDevice && selectedTargetDevice.uid !== 'u_clsend_official' && selectedTargetDevice.uid !== currentUser?.uid && (
+          <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <button
+              type="button"
+              disabled={callStatus !== 'idle'}
+              onClick={() => {
+                const target = selectedTargetDevice;
+                setIsActionSheetOpen(false);
+                void startCall({
+                  targetUid: target.uid,
+                  targetDeviceId: target.deviceId,
+                  displayName: target.displayName || target.deviceName,
+                  avatarUrl: target.customAvatarUrl || null,
+                  avatarColor: target.avatarColor,
+                  deviceName: target.deviceName,
+                  callType: 'audio',
+                });
+              }}
+              className="py-2.5 px-3 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-bold text-xs flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-40"
+            >
+              <Phone className="w-4 h-4" />
+              <span>{pick('Gọi thoại', 'Voice Call', '语音通话')}</span>
+            </button>
+            <button
+              type="button"
+              disabled={callStatus !== 'idle'}
+              onClick={() => {
+                const target = selectedTargetDevice;
+                setIsActionSheetOpen(false);
+                void startCall({
+                  targetUid: target.uid,
+                  targetDeviceId: target.deviceId,
+                  displayName: target.displayName || target.deviceName,
+                  avatarUrl: target.customAvatarUrl || null,
+                  avatarColor: target.avatarColor,
+                  deviceName: target.deviceName,
+                  callType: 'video',
+                });
+              }}
+              className="py-2.5 px-3 rounded-xl bg-sky-500/15 border border-sky-500/35 text-sky-300 font-bold text-xs flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-40"
+            >
+              <Video className="w-4 h-4" />
+              <span>{pick('Gọi video', 'Video Call', '视频通话')}</span>
+            </button>
+          </div>
+        )}
       </MobileBottomSheet>
 
       {/* Text Message Bottom Sheet */}

@@ -73,6 +73,42 @@ const NavbarComponent: React.FC<NavbarProps> = ({
   const isDev = isDevUser(currentUser?.email);
   const handleLogoTap = useLogoDevUnlock(isDev);
 
+  const navContainerRef = React.useRef<HTMLElement | null>(null);
+  const tabButtonRefs = React.useRef<Record<'send' | 'receive' | 'chat' | 'drive', HTMLButtonElement | null>>({
+    send: null,
+    receive: null,
+    chat: null,
+    drive: null,
+  });
+  const [navPill, setNavPill] = React.useState<{ x: number; width: number; ready: boolean }>({
+    x: 0,
+    width: 0,
+    ready: false,
+  });
+
+  const updateNavPill = React.useCallback(() => {
+    const btn = tabButtonRefs.current[activeTab];
+    const container = navContainerRef.current;
+    if (!btn || !container || btn.offsetWidth <= 0) return;
+    setNavPill({
+      x: btn.offsetLeft,
+      width: btn.offsetWidth,
+      ready: true,
+    });
+  }, [activeTab]);
+
+  React.useLayoutEffect(() => {
+    updateNavPill();
+  }, [updateNavPill, currentLang, incomingCount, unreadMessagesCount]);
+
+  React.useEffect(() => {
+    const container = navContainerRef.current;
+    if (!container || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => updateNavPill());
+    ro.observe(container);
+    return () => ro.disconnect();
+  }, [updateNavPill]);
+
   const clearLangHoverTimer = React.useCallback(() => {
     if (langHoverCloseTimerRef.current !== null) {
       window.clearTimeout(langHoverCloseTimerRef.current);
@@ -160,16 +196,31 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             </div>
           </div>
 
-          {/* Navigation Tabs (Gửi / Nhận / Phòng Chat) - Placed directly on the left side */}
-          <nav className="hidden md:flex items-center p-1 bg-slate-950/70 border border-slate-800 rounded-xl shrink-0">
+          {/* Navigation Tabs (Gửi / Nhận / Phòng Chat / Kho Cloud) with sliding pill indicator */}
+          <nav
+            ref={navContainerRef}
+            className="hidden md:flex relative items-center p-1 bg-slate-950/70 border border-slate-800 rounded-xl shrink-0"
+          >
+            {navPill.ready && (
+              <span
+                aria-hidden="true"
+                className="absolute top-1 bottom-1 left-0 rounded-lg bg-emerald-600 shadow-sm shadow-emerald-600/30 transition-[transform,width] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] pointer-events-none"
+                style={{
+                  width: `${navPill.width}px`,
+                  transform: `translate3d(${navPill.x}px, 0, 0)`,
+                }}
+              />
+            )}
+
             <button
+              ref={(el) => { tabButtonRefs.current.send = el; }}
               id="nav-send-tab"
               type="button"
               onClick={() => setActiveTab('send')}
-              className={`group clsend-nav-item flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer ${
+              className={`group clsend-nav-item relative z-10 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer ${
                 activeTab === 'send'
-                  ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/25'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/60'
+                  ? (navPill.ready ? 'text-white' : 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/25')
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/50'
               }`}
             >
               <Send className={`w-3.5 h-3.5 transition-transform duration-150 ${activeTab === 'send' ? 'scale-105' : 'group-hover:-translate-y-0.5'}`} />
@@ -177,13 +228,14 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             </button>
 
             <button
+              ref={(el) => { tabButtonRefs.current.receive = el; }}
               id="nav-receive-tab"
               type="button"
               onClick={() => setActiveTab('receive')}
-              className={`group clsend-nav-item relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer ${
+              className={`group clsend-nav-item relative z-10 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer ${
                 activeTab === 'receive'
-                  ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/25'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/60'
+                  ? (navPill.ready ? 'text-white' : 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/25')
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/50'
               }`}
             >
               <Download className={`w-3.5 h-3.5 transition-transform duration-150 ${activeTab === 'receive' ? 'scale-105' : 'group-hover:translate-y-0.5'}`} />
@@ -196,16 +248,17 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             </button>
 
             <button
+              ref={(el) => { tabButtonRefs.current.chat = el; }}
               id="nav-chat-tab"
               type="button"
               onClick={() => {
                 setActiveTab('chat');
                 onResetUnreadChat?.();
               }}
-              className={`group clsend-nav-item relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer ${
+              className={`group clsend-nav-item relative z-10 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer ${
                 activeTab === 'chat'
-                  ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/25'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/60'
+                  ? (navPill.ready ? 'text-white' : 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/25')
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/50'
               }`}
             >
               <div className="relative">
@@ -223,13 +276,14 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             </button>
 
             <button
+              ref={(el) => { tabButtonRefs.current.drive = el; }}
               id="nav-drive-tab"
               type="button"
               onClick={() => setActiveTab('drive')}
-              className={`group clsend-nav-item relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer ${
+              className={`group clsend-nav-item relative z-10 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer ${
                 activeTab === 'drive'
-                  ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/25'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/60'
+                  ? (navPill.ready ? 'text-white' : 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/25')
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/50'
               }`}
             >
               <Cloud className={`w-3.5 h-3.5 transition-transform duration-150 ${activeTab === 'drive' ? 'scale-105' : 'group-hover:scale-105'}`} />

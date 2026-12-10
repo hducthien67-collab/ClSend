@@ -13,6 +13,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import os from 'os';
 import { registerStorageEngineRoutes } from './server/storageEngine.ts';
+import { getSqliteStorageEngine } from './server/sqliteRegistry.ts';
 import { attachWebRtcSignalingHub } from './server/signalingHub.ts';
 import { getNetworkFingerprintFromRequest } from './server/networkFingerprint.ts';
 import { generateClSendLanAgentScript } from './server/lanAgentTemplate.ts';
@@ -1262,15 +1263,23 @@ async function startServer() {
 
   const getSafeManifestId = (fileId: string) => fileId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
 
+  const serverSqlite = getSqliteStorageEngine(UPLOADS_DIR);
+
   const loadCachedManifest = (fileId: string): any | null => {
     if (!fileId) return null;
     if (tgManifestCache.has(fileId)) return tgManifestCache.get(fileId);
+    const sqlManifest = serverSqlite.getTelegramManifest(fileId);
+    if (sqlManifest && (sqlManifest.schema === 'clsend_tg_manifest_v2' || (sqlManifest.totalParts && Array.isArray(sqlManifest.parts)))) {
+      tgManifestCache.set(fileId, sqlManifest);
+      return sqlManifest;
+    }
     try {
       const p = path.join(TG_MANIFESTS_DIR, `${getSafeManifestId(fileId)}.json`);
       if (fs.existsSync(p)) {
         const parsed = JSON.parse(fs.readFileSync(p, 'utf-8'));
         if (parsed && (parsed.schema === 'clsend_tg_manifest_v2' || (parsed.totalParts && Array.isArray(parsed.parts)))) {
           tgManifestCache.set(fileId, parsed);
+          serverSqlite.setTelegramManifest(fileId, parsed);
           return parsed;
         }
       }
@@ -1285,6 +1294,7 @@ async function startServer() {
       const firstKey = tgManifestCache.keys().next().value;
       if (firstKey) tgManifestCache.delete(firstKey);
     }
+    serverSqlite.setTelegramManifest(fileId, manifest);
     try {
       const p = path.join(TG_MANIFESTS_DIR, `${getSafeManifestId(fileId)}.json`);
       fs.writeFileSync(p, JSON.stringify(manifest), 'utf-8');
@@ -1302,6 +1312,15 @@ async function startServer() {
       const cached = tgFilePathCache.get(cacheKey);
       if (cached && cached.expiresAt > Date.now()) {
         return { fileUrl: cached.fileUrl, fileSize: cached.fileSize };
+      }
+      const sqlCached = serverSqlite.getTelegramResolvedUrl(cacheKey);
+      if (sqlCached && sqlCached.fileUrl) {
+        tgFilePathCache.set(cacheKey, {
+          fileUrl: sqlCached.fileUrl,
+          fileSize: sqlCached.fileSize,
+          expiresAt: sqlCached.expiresAt,
+        });
+        return { fileUrl: sqlCached.fileUrl, fileSize: sqlCached.fileSize };
       }
       const inFlight = tgFileUrlInFlight.get(cacheKey);
       if (inFlight) {
@@ -1325,11 +1344,13 @@ async function startServer() {
           if (getFileData.ok && getFileData.result?.file_path) {
             const freshUrl = `https://api.telegram.org/file/bot${botToken}/${getFileData.result.file_path}`;
             const fileSize = typeof getFileData.result.file_size === 'number' ? getFileData.result.file_size : undefined;
+            const expiresAt = Date.now() + 40 * 60 * 1000;
             tgFilePathCache.set(cacheKey, {
               fileUrl: freshUrl,
               fileSize,
-              expiresAt: Date.now() + 40 * 60 * 1000
+              expiresAt
             });
+            serverSqlite.setTelegramResolvedUrl(cacheKey, fileId, freshUrl, fileSize, expiresAt);
             if (tgFilePathCache.size > 2000) {
               const firstKey = tgFilePathCache.keys().next().value;
               if (firstKey) tgFilePathCache.delete(firstKey);

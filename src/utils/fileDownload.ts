@@ -14,6 +14,7 @@ import { pickActiveLang } from '../context/LanguageContext';
 import { extractTelegramParamsFromUrl, resolveDirectTelegramFileUrl } from './telegramStorage';
 import { getRuntimeApiOrigin, isPackagedDesktopOrigin, resolveApiUrl } from './apiOrigin';
 import { getDevTransferTweaks } from './localDevMode';
+import { extractObjectIdFromUrl, getCachedResolvedUrlSqlite, setCachedResolvedUrlSqlite } from './sqliteFileEngine';
 
 // Global toast listener registry for download feedback
 type DownloadToastCallback = (msg: { text: string; type: 'info' | 'success' | 'error' }) => void;
@@ -300,6 +301,15 @@ export async function resolveMediaFallbackUrl(
     } catch {}
   }
 
+  // Fast-path check in Web SQLite for Backblaze B2 presigned URL
+  const b2ObjectId = extractObjectIdFromUrl(srcUrl);
+  if (b2ObjectId) {
+    const cachedB2 = await getCachedResolvedUrlSqlite(`b2:${b2ObjectId}`);
+    if (cachedB2?.resolvedUrl) {
+      return { url: cachedB2.resolvedUrl, revoke: false };
+    }
+  }
+
   if (
     (srcUrl.includes('/api/storage/view/') || srcUrl.includes('/api/files/view/')) &&
     !srcUrl.includes('proxy=1')
@@ -313,6 +323,23 @@ export async function resolveMediaFallbackUrl(
 
   const tgParams = extractTelegramParamsFromUrl(srcUrl);
   if (tgParams) {
+    const tgSqliteKey = `tg:${tgParams.botToken}:${tgParams.fileId}`;
+    const sqlTg = await getCachedResolvedUrlSqlite(tgSqliteKey);
+    if (sqlTg?.manifest) {
+      const totalBytes = Number(sqlTg.manifest?.size || 0);
+      const maxAllowed = options?.allowManifestAssembly
+        ? (options.maxManifestBytes ?? 260 * 1024 * 1024)
+        : 60 * 1024 * 1024;
+      if (totalBytes > 0 && totalBytes <= maxAllowed) {
+        try {
+          const assembledBlob = await downloadTelegramManifestBlob(sqlTg.manifest, String(sqlTg.manifest?.name || 'media'));
+          if (assembledBlob.size > 0) {
+            return { url: URL.createObjectURL(assembledBlob), revoke: true };
+          }
+        } catch {}
+      }
+    }
+
     const resolved = await resolveDirectTelegramFileUrl(tgParams.fileId, tgParams.botToken);
     if (resolved && resolved.directUrl) {
       if (!resolved.isLikelyManifest) {
@@ -324,6 +351,16 @@ export async function resolveMediaFallbackUrl(
         const manifestRes = await fetchWithTimeout(resolved.directUrl, { method: 'GET', cache: 'no-cache' }, 15000);
         if (manifestRes.ok) {
           const manifestJson = await manifestRes.json();
+          void setCachedResolvedUrlSqlite({
+            cacheKey: tgSqliteKey,
+            storageType: 'telegram',
+            resolvedUrl: resolved.directUrl,
+            filePath: resolved.filePath,
+            fileSize: Number(manifestJson?.size || resolved.fileSize || 0) || undefined,
+            isManifest: true,
+            manifest: manifestJson,
+            expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+          });
           const totalBytes = Number(manifestJson?.size || 0);
           const maxAllowed = options?.allowManifestAssembly
             ? (options.maxManifestBytes ?? 260 * 1024 * 1024)

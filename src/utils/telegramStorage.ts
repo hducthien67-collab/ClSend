@@ -8,6 +8,7 @@
 import { pickActiveLang } from '../context/LanguageContext';
 import { getDevTransferTweaks } from './localDevMode';
 import { resolveApiUrl } from './apiOrigin';
+import { getCachedResolvedUrlSqlite, setCachedResolvedUrlSqlite } from './sqliteFileEngine';
 
 export interface TelegramStorageConfig {
   enabled: boolean;
@@ -1315,6 +1316,16 @@ export async function uploadToTelegram(
     const fileId = manifestUpload.fileId;
     const manifestToken = manifestUpload.botToken;
 
+    void setCachedResolvedUrlSqlite({
+      cacheKey: `tg:${manifestToken}:${fileId}`,
+      storageType: 'telegram',
+      resolvedUrl: '',
+      fileSize: file.size,
+      isManifest: true,
+      manifest,
+      expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+    });
+
     // Pre-register manifest with backend cache (race with 1.2s timeout so slow cache calls never stall transfer finish)
     try {
       await Promise.race([
@@ -1485,6 +1496,19 @@ export async function resolveDirectTelegramFileUrl(
     return cached;
   }
 
+  const sqlCached = await getCachedResolvedUrlSqlite(`tg:${cacheKey}`);
+  if (sqlCached && sqlCached.resolvedUrl && sqlCached.expiresAt > Date.now()) {
+    const entry = {
+      directUrl: sqlCached.resolvedUrl,
+      filePath: sqlCached.filePath || '',
+      fileSize: sqlCached.fileSize,
+      isLikelyManifest: Boolean(sqlCached.isManifest || /\.(json|manifest)(\?|$)/i.test(sqlCached.filePath || '')),
+      expiresAt: sqlCached.expiresAt,
+    };
+    directTelegramUrlCache.set(cacheKey, entry);
+    return entry;
+  }
+
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), 10000) : null;
   try {
@@ -1506,14 +1530,24 @@ export async function resolveDirectTelegramFileUrl(
       .split('/')
       .map((seg) => encodeURIComponent(seg))
       .join('/');
+    const expiresAt = Date.now() + 25 * 60 * 1000;
     const entry = {
       directUrl: `https://api.telegram.org/file/bot${cleanToken}/${encodedPath}`,
       filePath,
       fileSize,
       isLikelyManifest,
-      expiresAt: Date.now() + 25 * 60 * 1000
+      expiresAt
     };
     directTelegramUrlCache.set(cacheKey, entry);
+    void setCachedResolvedUrlSqlite({
+      cacheKey: `tg:${cacheKey}`,
+      storageType: 'telegram',
+      resolvedUrl: entry.directUrl,
+      filePath: entry.filePath,
+      fileSize: entry.fileSize,
+      isManifest: entry.isLikelyManifest,
+      expiresAt,
+    });
     return entry;
   } catch {
     return null;

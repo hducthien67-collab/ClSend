@@ -60,8 +60,11 @@ import {
   Play,
   Zap,
   Lock,
-  Wifi
+  Wifi,
+  Phone,
+  Video
 } from 'lucide-react';
+import { useCall } from '../context/CallContext';
 import { formatFileSize } from '../utils/device';
 import { playSendSound, playDeleteSound } from '../utils/sound';
 import { censorProfanity } from '../utils/moderation';
@@ -127,6 +130,7 @@ interface SendViewProps {
 
 const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
   const { currentUser, userProfile, settings, updatePresence } = useAuth();
+  const { startCall, callStatus } = useCall();
   const { t, currentLang } = useLanguage();
   const pick = <T,>(vi: T, en: T, zh: T): T => pickLang(currentLang, vi, en, zh);
   const activeAvatarUrl = sanitizeSocialAvatarUrl(
@@ -1812,7 +1816,7 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
               type="button"
               onClick={() => setTransferRouteMode('auto_p2p')}
               title={pick('Ưu tiên LAN/P2P siêu tốc, tự động dự phòng máy chủ khi khác mạng khó NAT', 'Prefer ultra-fast LAN/P2P with automatic relay fallback', '优先 LAN/P2P 直连，必要时自动中继')}
-              className={`px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 transition-colors cursor-pointer ${
+              className={`clsend-chip-interactive px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 cursor-pointer ${
                 transferRouteMode === 'auto_p2p'
                   ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                   : 'text-slate-400 hover:text-slate-200'
@@ -1825,7 +1829,7 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
               type="button"
               onClick={() => setTransferRouteMode('strict_p2p')}
               title={pick('Không bao giờ gửi tệp/văn bản qua máy chủ — 100% ngang hàng', 'Never send files or text via server — 100% peer-to-peer', '绝不经过服务器中继，100% 点对点直传')}
-              className={`px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 transition-colors cursor-pointer ${
+              className={`clsend-chip-interactive px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 cursor-pointer ${
                 transferRouteMode === 'strict_p2p'
                   ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
                   : 'text-slate-400 hover:text-slate-200'
@@ -2211,11 +2215,12 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
                   <button
                     id="pick-file-btn"
                     type="button"
+                    style={{ '--stagger-index': 0 } as React.CSSProperties}
                     onClick={(e) => {
                       e.stopPropagation();
                       fileInputRef.current?.click();
                     }}
-                    className="clsend-card-interactive min-h-[68px] p-3 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-800 hover:border-emerald-500/50 flex items-center justify-center gap-2.5 cursor-pointer select-none group focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:outline-none"
+                    className="clsend-btn-pop clsend-card-interactive min-h-[68px] p-3 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-800 hover:border-emerald-500/50 flex items-center justify-center gap-2.5 cursor-pointer select-none group focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:outline-none"
                   >
                     <FileText className="w-5 h-5 text-emerald-400 shrink-0 transition-transform duration-150 group-hover:scale-110" />
                     <span className="text-xs font-semibold text-slate-100 whitespace-nowrap">
@@ -2226,11 +2231,12 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
                   <button
                     id="pick-folder-btn"
                     type="button"
+                    style={{ '--stagger-index': 1 } as React.CSSProperties}
                     onClick={(e) => {
                       e.stopPropagation();
                       folderInputRef.current?.click();
                     }}
-                    className="clsend-card-interactive min-h-[68px] p-3 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-800 hover:border-amber-500/50 flex items-center justify-center gap-2.5 cursor-pointer select-none group focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none"
+                    className="clsend-btn-pop clsend-card-interactive min-h-[68px] p-3 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-800 hover:border-amber-500/50 flex items-center justify-center gap-2.5 cursor-pointer select-none group focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none"
                   >
                     <Folder className="w-5 h-5 text-amber-400 shrink-0 transition-transform duration-150 group-hover:scale-110" />
                     <span className="text-xs font-semibold text-slate-100 whitespace-nowrap">
@@ -2241,13 +2247,14 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
                   <button
                     id="pick-text-btn"
                     type="button"
+                    style={{ '--stagger-index': 2 } as React.CSSProperties}
                     onClick={(e) => {
                       e.stopPropagation();
                       startTransition(() => {
                         handleOpenTextModal();
                       });
                     }}
-                    className="clsend-card-interactive min-h-[68px] p-3 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-800 hover:border-sky-500/50 flex items-center justify-center gap-2.5 cursor-pointer select-none group focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:outline-none"
+                    className="clsend-btn-pop clsend-card-interactive min-h-[68px] p-3 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-800 hover:border-sky-500/50 flex items-center justify-center gap-2.5 cursor-pointer select-none group focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:outline-none"
                   >
                     <AlignLeft className="w-5 h-5 text-sky-400 shrink-0 transition-transform duration-150 group-hover:scale-110" />
                     <span className="text-xs font-semibold text-slate-100 whitespace-nowrap">
@@ -2258,13 +2265,14 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
                   <button
                     id="pick-paste-btn"
                     type="button"
+                    style={{ '--stagger-index': 3 } as React.CSSProperties}
                     onClick={(e) => {
                       e.stopPropagation();
                       startTransition(() => {
                         handlePasteAction();
                       });
                     }}
-                    className="clsend-card-interactive min-h-[68px] p-3 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-800 hover:border-teal-500/50 flex items-center justify-center gap-2.5 cursor-pointer select-none group focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:outline-none"
+                    className="clsend-btn-pop clsend-card-interactive min-h-[68px] p-3 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-800 hover:border-teal-500/50 flex items-center justify-center gap-2.5 cursor-pointer select-none group focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:outline-none"
                   >
                     <Clipboard className="w-5 h-5 text-teal-400 shrink-0 transition-transform duration-150 group-hover:scale-110" />
                     <span className="text-xs font-semibold text-slate-100 whitespace-nowrap">
@@ -2366,15 +2374,16 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
           <div className="flex items-center gap-2 w-full md:w-auto">
             <button
               type="button"
+              style={{ '--stagger-index': 4 } as React.CSSProperties}
               onClick={handleRescan}
               disabled={isRescanning}
               title={t('send.rescan')}
-              className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 hover:border-emerald-500/40 text-slate-300 hover:text-emerald-400 text-xs font-semibold flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer disabled:opacity-50 min-h-[38px]"
+              className="clsend-btn-pop clsend-chip-interactive px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 hover:border-emerald-500/40 text-slate-300 hover:text-emerald-400 text-xs font-semibold flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer disabled:opacity-50 min-h-[38px]"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isRescanning ? 'animate-spin text-emerald-400' : ''}`} />
               <span className="hidden sm:inline">{t('send.rescan')}</span>
             </button>
-            <div className="relative flex-1 md:w-64 flex items-center gap-1.5">
+            <div style={{ '--stagger-index': 5 } as React.CSSProperties} className="clsend-field-enter relative flex-1 md:w-64 flex items-center gap-1.5">
               <div className="relative flex-1">
                 <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
@@ -2396,7 +2405,7 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
                   type="button"
                   onClick={() => handleDirectCodeConnect()}
                   disabled={isSearchingCode}
-                  className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1 shrink-0 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  className="clsend-btn-pop clsend-chip-interactive px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1 shrink-0 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
                   {isSearchingCode ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Radio className="w-3.5 h-3.5" />}
                   <span>{pick('Kết nối', 'Connect', '连接')}</span>
@@ -2572,37 +2581,84 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
                     )}
                   </div>
 
-                  {/* Primary Send Action */}
-                  <button
-                    id={`send-to-${device.uid}`}
-                    type="button"
-                    disabled={isSendingToThis}
-                    onClick={() => handleDeviceClick(device)}
-                    className={`w-full min-h-[40px] py-2 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 select-none transition-colors cursor-pointer whitespace-nowrap ${
-                      status === 'success'
-                        ? 'bg-emerald-500 text-slate-950 font-bold'
-                        : status === 'error'
-                        ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
-                        : 'bg-emerald-600 hover:bg-emerald-500 text-white active:scale-[0.99]'
-                    }`}
-                  >
-                    {status === 'sending' ? (
+                  {/* Primary Send & Call Actions */}
+                  <div className="flex items-center gap-2">
+                    <button
+                      id={`send-to-${device.uid}`}
+                      type="button"
+                      disabled={isSendingToThis}
+                      onClick={() => handleDeviceClick(device)}
+                      className={`flex-1 min-h-[40px] py-2 px-4 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 select-none transition-colors cursor-pointer whitespace-nowrap ${
+                        status === 'success'
+                          ? 'bg-emerald-500 text-slate-950 font-bold'
+                          : status === 'error'
+                          ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                          : 'bg-emerald-600 hover:bg-emerald-500 text-white active:scale-[0.99]'
+                      }`}
+                    >
+                      {status === 'sending' ? (
+                        <>
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          <span>{pick('Đang gửi...', 'Sending...', '发送中...')}</span>
+                        </>
+                      ) : status === 'success' ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>{pick('Đã gửi', 'Sent', '已发送')}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Send className="w-3.5 h-3.5" />
+                          <span>{pick('Gửi', 'Send', '发送')}</span>
+                        </>
+                      )}
+                    </button>
+
+                    {device.uid !== 'u_clsend_official' && device.uid !== currentUser?.uid && (
                       <>
-                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                        <span>{pick('Đang gửi...', 'Sending...', '发送中...')}</span>
-                      </>
-                    ) : status === 'success' ? (
-                      <>
-                        <Check className="w-3.5 h-3.5" />
-                        <span>{pick('Đã gửi', 'Sent', '已发送')}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Send className="w-3.5 h-3.5" />
-                        <span>{pick('Gửi', 'Send', '发送')}</span>
+                        <button
+                          type="button"
+                          disabled={callStatus !== 'idle'}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void startCall({
+                              targetUid: device.uid,
+                              targetDeviceId: device.deviceId,
+                              displayName: device.displayName || device.deviceName,
+                              avatarUrl: sanitizeSocialAvatarUrl(device.customAvatarUrl) || null,
+                              avatarColor: device.avatarColor,
+                              deviceName: device.deviceName,
+                              callType: 'audio',
+                            });
+                          }}
+                          title={pick('Gọi thoại tới thiết bị này', 'Voice call this device', '语音呼叫此设备')}
+                          className="clsend-chip-interactive w-10 h-[40px] rounded-xl bg-slate-800 hover:bg-emerald-500/20 border border-slate-700 hover:border-emerald-500/50 text-emerald-400 flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-40"
+                        >
+                          <Phone className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={callStatus !== 'idle'}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void startCall({
+                              targetUid: device.uid,
+                              targetDeviceId: device.deviceId,
+                              displayName: device.displayName || device.deviceName,
+                              avatarUrl: sanitizeSocialAvatarUrl(device.customAvatarUrl) || null,
+                              avatarColor: device.avatarColor,
+                              deviceName: device.deviceName,
+                              callType: 'video',
+                            });
+                          }}
+                          title={pick('Gọi video tới thiết bị này', 'Video call this device', '视频呼叫此设备')}
+                          className="clsend-chip-interactive w-10 h-[40px] rounded-xl bg-slate-800 hover:bg-sky-500/20 border border-slate-700 hover:border-sky-500/50 text-sky-400 flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-40"
+                        >
+                          <Video className="w-4 h-4" />
+                        </button>
                       </>
                     )}
-                  </button>
+                  </div>
                 </div>
               );
             })}

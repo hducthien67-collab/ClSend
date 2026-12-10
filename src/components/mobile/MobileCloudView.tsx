@@ -54,6 +54,7 @@ import { saveVideoToIndexedDB } from '../AllInOneVideoPlayer';
 import { storeFileBlobLocally } from '../../utils/idbStorage';
 import { subscribeUserCloudFiles } from '../../utils/cloudSync';
 import { playDeleteSound } from '../../utils/sound';
+import { prewarmSqliteEngine, recordFileOpenedSqlite } from '../../utils/sqliteFileEngine';
 
 export const MobileCloudView: React.FC = () => {
   const { currentUser, userProfile, settings } = useAuth();
@@ -77,6 +78,10 @@ export const MobileCloudView: React.FC = () => {
     setToastText(txt);
     setTimeout(() => setToastText(null), 3000);
   };
+
+  useEffect(() => {
+    prewarmSqliteEngine();
+  }, []);
 
   // Real-time listener for user's Cloud files (supports linked UIDs & email across Chrome profiles)
   useEffect(() => {
@@ -284,6 +289,7 @@ export const MobileCloudView: React.FC = () => {
 
   // Nhấn vào thẻ video hoặc hình ảnh: mở ngay khung xem lớn độc lập (nguồn Kho Cloud)
   const handleMobileCardClick = (file: CloudDriveFile) => {
+    void recordFileOpenedSqlite(file.id);
     const isVideo = file.category === 'video' || (file.type && file.type.startsWith('video/')) || /\.(mp4|webm|mov|mkv|avi|m4v|3gp|flv|wmv|ts|ogv|mts)([?#&]|$)/i.test(file.name);
     const isImage = file.category === 'image' || (file.type && file.type.startsWith('image/')) || /\.(jpg|jpeg|png|webp|gif|svg|bmp|heic|heif|avif)([?#&]|$)/i.test(file.name);
     const mediaSrc = file.viewUrl || file.url;
@@ -449,7 +455,7 @@ export const MobileCloudView: React.FC = () => {
               key={file.id}
               onClick={() => handleMobileCardClick(file)}
               style={{ '--stagger-index': Math.min(fileIdx, 10) } as React.CSSProperties}
-              className="scroll-card-item clsend-enter-stagger clsend-card-interactive p-2 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-slate-700 flex flex-col justify-between space-y-1.5 shadow-sm active:scale-98 transition-colors cursor-pointer relative group"
+              className="scroll-card-item clsend-card-grid-item clsend-enter-stagger clsend-card-interactive p-2 rounded-xl bg-slate-900/95 border border-slate-800 hover:border-emerald-500/40 flex flex-col justify-between space-y-1.5 shadow-sm active:scale-98 transition-[border-color,transform] duration-150 cursor-pointer relative group"
             >
               {/* Thumbnail */}
               <div className="w-full h-20 rounded-lg bg-slate-950 flex items-center justify-center overflow-hidden border border-slate-800 relative">

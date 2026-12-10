@@ -702,7 +702,7 @@ const ReceiveViewComponent: React.FC = () => {
                     key={label}
                     type="button"
                     onClick={() => updateSettings({ tvDpiScale: scale, tvModeEnabled: true })}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+                    className={`clsend-chip-interactive px-2.5 py-1 rounded-lg text-xs font-bold ${
                       isSelected
                         ? 'bg-emerald-500 text-slate-950 shadow'
                         : 'text-slate-400 hover:text-white hover:bg-slate-800'
@@ -1395,7 +1395,7 @@ const ReceiveViewComponent: React.FC = () => {
       {previewMedia && (
         <ViewportModalPortal onClose={() => setPreviewMedia(null)}>
           <div 
-            className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-6 bg-slate-950/90 backdrop-blur-md overscroll-none"
+            className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-6 bg-slate-950/94 overscroll-none"
             onClick={() => setPreviewMedia(null)}
           >
             <div 

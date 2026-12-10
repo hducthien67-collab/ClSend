@@ -62,12 +62,20 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
   const [internalActiveTab, setInternalActiveTab] = useState<'send' | 'receive' | 'chat' | 'drive'>(controlledActiveTab || 'send');
   const activeTab = controlledActiveTab ?? internalActiveTab;
   const [visitedTabs, setVisitedTabs] = useState<Set<'send' | 'receive' | 'chat' | 'drive'>>(() => new Set([activeTab]));
+  const [tabDirection, setTabDirection] = useState<'right' | 'left'>('right');
+  const prevTabRef = React.useRef<'send' | 'receive' | 'chat' | 'drive'>(activeTab);
   const [internalSettingsOpen, setInternalSettingsOpen] = useState(false);
   const isSettingsOpen = controlledSettingsOpen ?? internalSettingsOpen;
   const [incomingCount, setIncomingCount] = useState(0);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
 
   useEffect(() => {
+    const prevTab = prevTabRef.current;
+    if (prevTab !== activeTab) {
+      const order: Record<'send' | 'receive' | 'chat' | 'drive', number> = { send: 0, receive: 1, chat: 2, drive: 3 };
+      setTabDirection(order[activeTab] >= order[prevTab] ? 'right' : 'left');
+      prevTabRef.current = activeTab;
+    }
     setVisitedTabs((prev) => {
       if (prev.has(activeTab)) return prev;
       const next = new Set(prev);
@@ -137,7 +145,7 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
                 }}
                 className={`w-full h-full overflow-y-auto no-scrollbar smooth-scroll-pane ${
                   activeTab === 'send' 
-                    ? 'relative z-10 opacity-100 pointer-events-auto visible clsend-tab-panel-active' 
+                    ? `relative z-10 opacity-100 pointer-events-auto visible ${tabDirection === 'left' ? 'clsend-tab-from-left' : 'clsend-tab-from-right'}` 
                     : 'absolute inset-0 -z-10 opacity-0 pointer-events-none invisible'
                 }`}
               >
@@ -154,7 +162,7 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
                 }}
                 className={`w-full h-full overflow-y-auto no-scrollbar smooth-scroll-pane ${
                   activeTab === 'receive' 
-                    ? 'relative z-10 opacity-100 pointer-events-auto visible clsend-tab-panel-active' 
+                    ? `relative z-10 opacity-100 pointer-events-auto visible ${tabDirection === 'left' ? 'clsend-tab-from-left' : 'clsend-tab-from-right'}` 
                     : 'absolute inset-0 -z-10 opacity-0 pointer-events-none invisible'
                 }`}
               >
@@ -170,7 +178,7 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
                 }}
                 className={`w-full h-full flex flex-col overflow-hidden ${
                   activeTab === 'chat' 
-                    ? 'relative z-10 opacity-100 pointer-events-auto visible clsend-tab-panel-active' 
+                    ? `relative z-10 opacity-100 pointer-events-auto visible ${tabDirection === 'left' ? 'clsend-tab-from-left' : 'clsend-tab-from-right'}` 
                     : 'absolute inset-0 -z-10 opacity-0 pointer-events-none invisible'
                 }`}
               >
@@ -187,7 +195,7 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
                 }}
                 className={`w-full h-full overflow-y-auto no-scrollbar smooth-scroll-pane ${
                   activeTab === 'drive' 
-                    ? 'relative z-10 opacity-100 pointer-events-auto visible clsend-tab-panel-active' 
+                    ? `relative z-10 opacity-100 pointer-events-auto visible ${tabDirection === 'left' ? 'clsend-tab-from-left' : 'clsend-tab-from-right'}` 
                     : 'absolute inset-0 -z-10 opacity-0 pointer-events-none invisible'
                 }`}
               >

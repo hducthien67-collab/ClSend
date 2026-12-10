@@ -16,6 +16,7 @@ import {
   PutBucketCorsCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { getSqliteStorageEngine } from './sqliteRegistry.ts';
 
 export interface BlobRecord {
   sha256: string;
@@ -204,6 +205,7 @@ export function registerStorageEngineRoutes(app: express.Express, opts: StorageE
   }
 
   const REGISTRY_PATH = path.join(uploadsDir, '_storage_registry.json');
+  const sqliteEngine = getSqliteStorageEngine(uploadsDir);
   let registry: StorageRegistryFile = {
     version: 1,
     blobs: {},
@@ -212,17 +214,22 @@ export function registerStorageEngineRoutes(app: express.Express, opts: StorageE
     telegramBlobs: {},
   };
 
+  const loadedFromSqlite = sqliteEngine.loadRegistryIntoMemory(registry);
+
   try {
     if (fs.existsSync(REGISTRY_PATH)) {
       const parsed = JSON.parse(fs.readFileSync(REGISTRY_PATH, 'utf-8'));
       if (parsed && typeof parsed === 'object') {
         registry = {
           version: 1,
-          blobs: parsed.blobs || {},
-          objects: parsed.objects || {},
-          quotas: parsed.quotas || {},
-          telegramBlobs: parsed.telegramBlobs || {},
+          blobs: { ...(parsed.blobs || {}), ...registry.blobs },
+          objects: { ...(parsed.objects || {}), ...registry.objects },
+          quotas: { ...(parsed.quotas || {}), ...registry.quotas },
+          telegramBlobs: { ...(parsed.telegramBlobs || {}), ...registry.telegramBlobs },
         };
+        if (!loadedFromSqlite) {
+          sqliteEngine.syncSnapshot(registry);
+        }
       }
     }
   } catch (err) {
@@ -231,6 +238,7 @@ export function registerStorageEngineRoutes(app: express.Express, opts: StorageE
 
   let savePending = false;
   const persistRegistry = () => {
+    sqliteEngine.syncSnapshot(registry);
     if (savePending) return;
     savePending = true;
     setTimeout(() => {
@@ -413,6 +421,7 @@ export function registerStorageEngineRoutes(app: express.Express, opts: StorageE
         persistRegistry();
       }
     }
+    sqliteEngine.pruneExpiredCaches();
   }, 15 * 60 * 1000);
 
   // 1. Storage status endpoint (never reveals secret keys)
@@ -424,9 +433,122 @@ export function registerStorageEngineRoutes(app: express.Express, opts: StorageE
       b2Configured: isB2Configured(),
       b2Bucket: isB2Configured() ? B2_BUCKET : null,
       b2Region: isB2Configured() ? B2_REGION : null,
+      sqliteAccelerated: true,
       defaultQuotaBytes: DEFAULT_QUOTA_BYTES,
       dailyBandwidthLimitBytes: DEFAULT_DAILY_BANDWIDTH_BYTES,
     });
+  });
+
+  // 1a. Fast SQLite Index & Batch URL Resolver for BOTH Backblaze B2 & Telegram Storage
+  app.get('/api/storage/sqlite-index', (req, res) => {
+    try {
+      const userId = sanitizeSafeId(req.query.userId || '');
+      if (!userId) {
+        return res.json({ success: true, objects: [], telegramBlobs: [] });
+      }
+      const fastIndex = sqliteEngine.queryUserFastIndex(userId);
+      return res.json({
+        success: true,
+        engine: 'sqlite-wal',
+        ...fastIndex,
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'SQLite index query failed' });
+    }
+  });
+
+  app.post('/api/storage/sqlite-resolve-batch', async (req, res) => {
+    try {
+      const items = Array.isArray(req.body?.items) ? req.body.items.slice(0, 60) : [];
+      const client = getS3Client();
+      const now = Date.now();
+      const resolved: Record<string, {
+        storageType: 'b2_s3' | 'telegram' | 'local_disk';
+        viewUrl?: string;
+        downloadUrl?: string;
+        directUrl?: string;
+        manifest?: any;
+        expiresAt?: number;
+      }> = {};
+
+      await Promise.all(
+        items.map(async (item: any) => {
+          const itemId = String(item?.id || '').trim();
+          const objectId = sanitizeSafeId(item?.objectId || '');
+          const tgFileId = String(item?.fileId || '').trim();
+          const tgBotToken = String(item?.botToken || '').trim();
+          if (!itemId) return;
+
+          if (objectId && registry.objects[objectId]) {
+            const obj = registry.objects[objectId];
+            if (obj.expiresAt && new Date(obj.expiresAt).getTime() <= now) return;
+            const displayName = sanitizeFilename(String(item?.fileName || obj.originalName || 'file'));
+            if (obj.storageType === 'b2_s3' && client) {
+              const viewKey = `${obj.objectKey}:inline:${displayName}`;
+              const dlKey = `${obj.objectKey}:attachment:${displayName}`;
+              let viewCached = sqliteEngine.getCachedB2SignedUrl(viewKey);
+              let dlCached = sqliteEngine.getCachedB2SignedUrl(dlKey);
+
+              if (!viewCached) {
+                const signedView = await getSignedUrl(
+                  client,
+                  new GetObjectCommand({
+                    Bucket: B2_BUCKET,
+                    Key: obj.objectKey,
+                    ResponseContentDisposition: encodeContentDisposition('inline', displayName),
+                    ResponseContentType: obj.mimeType || 'application/octet-stream',
+                  }),
+                  { expiresIn: 1800 }
+                );
+                viewCached = { signedUrl: signedView, expiresAt: now + 1500 * 1000 };
+                sqliteEngine.setCachedB2SignedUrl(viewKey, obj.objectKey, 'inline', signedView, viewCached.expiresAt);
+              }
+
+              if (!dlCached) {
+                const signedDl = await getSignedUrl(
+                  client,
+                  new GetObjectCommand({
+                    Bucket: B2_BUCKET,
+                    Key: obj.objectKey,
+                    ResponseContentDisposition: encodeContentDisposition('attachment', displayName),
+                    ResponseContentType: obj.mimeType || 'application/octet-stream',
+                  }),
+                  { expiresIn: 1800 }
+                );
+                dlCached = { signedUrl: signedDl, expiresAt: now + 1500 * 1000 };
+                sqliteEngine.setCachedB2SignedUrl(dlKey, obj.objectKey, 'attachment', signedDl, dlCached.expiresAt);
+              }
+
+              resolved[itemId] = {
+                storageType: 'b2_s3',
+                viewUrl: viewCached.signedUrl,
+                downloadUrl: dlCached.signedUrl,
+                expiresAt: Math.min(viewCached.expiresAt, dlCached.expiresAt),
+              };
+              return;
+            }
+          }
+
+          if (tgFileId && tgBotToken) {
+            const tgCacheKey = `${tgBotToken}:${tgFileId}`;
+            const tgCached = sqliteEngine.getTelegramResolvedUrl(tgCacheKey);
+            const manifest = sqliteEngine.getTelegramManifest(tgFileId);
+            if (tgCached || manifest) {
+              resolved[itemId] = {
+                storageType: 'telegram',
+                directUrl: tgCached?.fileUrl,
+                manifest: manifest || undefined,
+                expiresAt: tgCached?.expiresAt,
+              };
+            }
+          }
+        })
+      );
+
+      return res.json({ success: true, resolved });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Batch resolve failed' });
+    }
   });
 
   // 1b. Check per-user SHA-256 deduplication for Telegram primary uploads (0-second instant save)
@@ -1243,16 +1365,22 @@ export function registerStorageEngineRoutes(app: express.Express, opts: StorageE
 
         // Fast direct Presigned Redirect unless caller explicitly requests ?proxy=1
         if (req.query.proxy !== '1') {
-          const signedUrl = await getSignedUrl(
-            client,
-            new GetObjectCommand({
-              Bucket: B2_BUCKET,
-              Key: obj.objectKey,
-              ResponseContentDisposition: contentDisposition,
-              ResponseContentType: obj.mimeType || 'application/octet-stream',
-            }),
-            { expiresIn: 1800 }
-          );
+          const b2CacheKey = `${obj.objectKey}:${disposition}:${displayName}`;
+          const cached = sqliteEngine.getCachedB2SignedUrl(b2CacheKey);
+          let signedUrl = cached?.signedUrl || '';
+          if (!signedUrl) {
+            signedUrl = await getSignedUrl(
+              client,
+              new GetObjectCommand({
+                Bucket: B2_BUCKET,
+                Key: obj.objectKey,
+                ResponseContentDisposition: contentDisposition,
+                ResponseContentType: obj.mimeType || 'application/octet-stream',
+              }),
+              { expiresIn: 1800 }
+            );
+            sqliteEngine.setCachedB2SignedUrl(b2CacheKey, obj.objectKey, disposition, signedUrl, Date.now() + 1500 * 1000);
+          }
           res.setHeader('Cache-Control', 'private, no-store');
           res.setHeader('Access-Control-Allow-Origin', '*');
           return res.redirect(302, signedUrl);
@@ -1366,10 +1494,12 @@ export function registerStorageEngineRoutes(app: express.Express, opts: StorageE
 
       const blob = registry.blobs[obj.sha256];
       delete registry.objects[objectId];
+      sqliteEngine.deleteObject(objectId);
 
       if (blob) {
         blob.refCount = Math.max(0, blob.refCount - 1);
         if (blob.refCount <= 0) {
+          sqliteEngine.invalidateB2SignedUrlsByObjectKey(blob.objectKey);
           await cleanupPhysicalBlobIfUnreferenced(obj.sha256);
         }
       }

@@ -73,13 +73,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const isDesktopApp = typeof window !== 'undefined' && Boolean((window as any).electronAPI?.isElectron);
 
   const [accountSubMode, setAccountSubMode] = useState<AccountSubMode>(() => detectInitialAuthSubMode());
+  const [authDirection, setAuthDirection] = useState<'right' | 'left'>('right');
   const [isQuickLoginModalOpen, setIsQuickLoginModalOpen] = useState(false);
   const [isEmailOtpModalOpen, setIsEmailOtpModalOpen] = useState(false);
+
+  const switchAuthSubMode = (target: AccountSubMode) => {
+    if (target === accountSubMode) return;
+    setAuthDirection(target === 'register' ? 'right' : 'left');
+    resetFormErrors();
+    setAccountSubMode(target);
+    if (!isDesktopApp) replacePageRoute([target]);
+  };
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const syncSubModeFromUrl = () => {
-      setAccountSubMode(detectInitialAuthSubMode());
+      const next = detectInitialAuthSubMode();
+      setAccountSubMode((prev) => {
+        if (prev !== next) {
+          setAuthDirection(next === 'register' ? 'right' : 'left');
+        }
+        return next;
+      });
     };
     window.addEventListener('popstate', syncSubModeFromUrl);
     return () => window.removeEventListener('popstate', syncSubModeFromUrl);
@@ -381,19 +396,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       {/* Living Silk Wave Ribbons & Floating Luminescent Starlight Background */}
       <SilkFabricBackground className="fixed inset-0 pointer-events-none -z-10" intensity="normal" showParticles={true} showGrid={true} />
 
-      {/* Decorative top soft glow */}
-      <div className="fixed top-0 left-1/2 -translate-x-1/2 w-[720px] h-[300px] bg-gradient-to-b from-emerald-500/10 via-teal-500/5 to-transparent blur-3xl pointer-events-none rounded-full" />
+      {/* Decorative top soft glow (zero-blur radial gradient) */}
+      <div
+        aria-hidden="true"
+        className="fixed top-0 left-1/2 -translate-x-1/2 w-[720px] h-[300px] pointer-events-none"
+        style={{ background: 'radial-gradient(ellipse at top, rgba(16, 185, 129, 0.14) 0%, rgba(20, 184, 166, 0.05) 45%, transparent 72%)' }}
+      />
 
       {/* Main Container */}
-      <div className="w-full max-w-md my-auto relative z-10 py-1 sm:py-4 shrink-0 transition-all duration-300">
+      <div className="w-full max-w-md my-auto relative z-10 py-1 sm:py-4 shrink-0">
         
         {/* Top Bar: Back to Landing + subtle session hint */}
         {onBackToLanding && (
-          <div className="w-full flex items-center justify-between gap-2 mb-4">
+          <div style={{ '--stagger-index': 0 } as React.CSSProperties} className="clsend-pop-in w-full flex items-center justify-between gap-2 mb-4">
             <button
               type="button"
               onClick={onBackToLanding}
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 hover:border-emerald-500/40 text-xs font-semibold transition-all shadow-md active:scale-95 cursor-pointer group"
+              className="clsend-chip-interactive inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-900/95 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 hover:border-emerald-500/40 text-xs font-semibold shadow-md cursor-pointer group"
             >
               <ArrowLeft className="w-3.5 h-3.5 text-emerald-400 group-hover:-translate-x-0.5 transition-transform" />
               <span>{pick('Quay lại trang giới thiệu', 'Back to landing page', '返回介绍页面')}</span>
@@ -403,15 +422,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         )}
 
         {/* Header with App Logo & Title */}
-        <div className="clsend-enter text-center mb-4 sm:mb-5 flex flex-col items-center">
-          <div className="relative group mb-2.5">
-            <div className="absolute -inset-2 bg-gradient-to-br from-emerald-500/25 via-teal-500/15 to-emerald-600/25 rounded-3xl blur-lg opacity-70 group-hover:opacity-100 transition duration-500" />
-            <div className="relative inline-flex items-center justify-center shadow-2xl rounded-2xl bg-slate-900 border border-emerald-500/35 p-1.5 transform group-hover:scale-105 transition-transform duration-300">
+        <div className="text-center mb-4 sm:mb-5 flex flex-col items-center">
+          <div style={{ '--stagger-index': 1 } as React.CSSProperties} className="clsend-btn-pop relative group mb-2.5">
+            <div
+              aria-hidden="true"
+              className="absolute -inset-3 rounded-3xl opacity-75 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
+              style={{ background: 'radial-gradient(circle, rgba(16, 185, 129, 0.28) 0%, rgba(20, 184, 166, 0.08) 55%, transparent 75%)' }}
+            />
+            <div className="relative inline-flex items-center justify-center shadow-2xl rounded-2xl bg-slate-900 border border-emerald-500/35 p-1.5 transform group-hover:scale-105 group-hover:-rotate-2 transition-transform duration-200">
               <CloudSendLogo className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl" size={64} />
             </div>
           </div>
 
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+          <h1 style={{ '--stagger-index': 2 } as React.CSSProperties} className="clsend-pop-in text-2xl sm:text-3xl font-black tracking-tight text-white">
             ClSend
           </h1>
           
@@ -445,7 +468,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         {/* ============================================================ */}
         {/* MAIN ACCOUNT SIGN-IN / REGISTER CARD                         */}
         {/* ============================================================ */}
-        <div className="clsend-modal-enter w-full bg-slate-900/95 border border-slate-800/90 backdrop-blur-2xl rounded-3xl p-5 sm:p-7 shadow-2xl space-y-4">
+        <div className="clsend-modal-enter w-full bg-[#0d1424]/98 border border-slate-800/90 rounded-3xl p-5 sm:p-7 shadow-2xl space-y-4 overflow-hidden">
 
           {/* Error Message Alert */}
           {errorMsg && (
@@ -511,25 +534,33 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
           )}
 
-          <div className="space-y-4 animate-tab-switch">
+          <div className="space-y-4">
               
-              {/* Switcher: Đăng Nhập vs Đăng Ký */}
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
-                <div className="text-xs font-bold text-white flex items-center gap-1.5 min-w-0 truncate">
+              {/* Switcher: Đăng Nhập vs Đăng Ký (Animated Sliding Pill) */}
+              <div style={{ '--stagger-index': 1 } as React.CSSProperties} className="clsend-field-enter flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
+                <div
+                  key={`auth-header-${accountSubMode}`}
+                  className={`text-xs font-bold text-white flex items-center gap-1.5 min-w-0 truncate ${
+                    authDirection === 'right' ? 'clsend-auth-slide-right' : 'clsend-auth-slide-left'
+                  }`}
+                >
                   <KeyRound className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                   <span className="truncate">{accountSubMode === 'login' ? pick('Đăng Nhập Tài Khoản', 'Sign In to Account', '登录账号') : pick('Tạo Tài Khoản Mới', 'Create New Account', '创建新账号')}</span>
                 </div>
-                <div className="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+                <div className="relative grid grid-cols-2 bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0 min-w-[172px]">
+                  <div
+                    aria-hidden="true"
+                    className="absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-lg bg-emerald-500 shadow-sm shadow-emerald-500/30 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] pointer-events-none"
+                    style={{
+                      transform: accountSubMode === 'register' ? 'translate3d(100%, 0, 0)' : 'translate3d(0, 0, 0)'
+                    }}
+                  />
                   <button
                     type="button"
-                    onClick={() => {
-                      resetFormErrors();
-                      setAccountSubMode('login');
-                      if (!isDesktopApp) replacePageRoute(['login']);
-                    }}
-                    className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                    onClick={() => switchAuthSubMode('login')}
+                    className={`relative z-10 min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold transition-colors duration-150 cursor-pointer whitespace-nowrap text-center ${
                       accountSubMode === 'login'
-                        ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                        ? 'text-slate-950'
                         : 'text-slate-400 hover:text-white'
                     }`}
                   >
@@ -537,14 +568,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      resetFormErrors();
-                      setAccountSubMode('register');
-                      if (!isDesktopApp) replacePageRoute(['register']);
-                    }}
-                    className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                    onClick={() => switchAuthSubMode('register')}
+                    className={`relative z-10 min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold transition-colors duration-150 cursor-pointer whitespace-nowrap text-center ${
                       accountSubMode === 'register'
-                        ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                        ? 'text-slate-950'
                         : 'text-slate-400 hover:text-white'
                     }`}
                   >
@@ -555,8 +582,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
               {/* Form Đăng Nhập */}
               {accountSubMode === 'login' && (
-                <form key="auth-login-form" onSubmit={handleLoginSubmit} className="space-y-3.5 animate-tab-switch">
-                  <div>
+                <form
+                  key="auth-login-form"
+                  onSubmit={handleLoginSubmit}
+                  className={`space-y-3.5 ${authDirection === 'left' ? 'clsend-auth-slide-left' : 'clsend-auth-slide-right'}`}
+                >
+                  <div style={{ '--stagger-index': 2 } as React.CSSProperties} className="clsend-field-enter">
                     <label className="block text-xs font-semibold text-slate-200 mb-1.5">
                       {pick('Tên tài khoản, Email hoặc SĐT', 'Username, Email or Phone', '用户名、邮箱或手机号')}
                     </label>
@@ -583,7 +614,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     </div>
                   </div>
 
-                  <div>
+                  <div style={{ '--stagger-index': 3 } as React.CSSProperties} className="clsend-field-enter">
                     <label className="block text-xs font-semibold text-slate-200 mb-1.5">
                       {pick('Mật khẩu', 'Password', '密码')}
                     </label>
@@ -614,7 +645,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     id="submit-login-btn"
                     type="submit"
                     disabled={isLoading}
-                    className="w-full min-h-[46px] mt-2 py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-sm transition-all shadow-lg shadow-emerald-950/50 active:scale-[0.99] flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                    style={{ '--stagger-index': 4 } as React.CSSProperties}
+                    className="clsend-btn-pop clsend-chip-interactive w-full min-h-[46px] mt-2 py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-sm shadow-lg shadow-emerald-950/50 flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                   >
                     {isLoading ? (
                       <>
@@ -639,7 +671,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         resetFormErrors();
                         setIsQuickLoginModalOpen(true);
                       }}
-                      className="min-h-[44px] py-2.5 px-3 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-slate-700/80 hover:border-emerald-500/45 text-emerald-300 hover:text-emerald-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-all active:scale-[0.99] cursor-pointer disabled:opacity-50"
+                      style={{ '--stagger-index': 5 } as React.CSSProperties}
+                      className="clsend-btn-pop clsend-chip-interactive min-h-[44px] py-2.5 px-3 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-slate-700/80 hover:border-emerald-500/45 text-emerald-300 hover:text-emerald-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                       <QrCode className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                       <span>{pick('Đăng nhập nhanh', 'Quick Sign-In', '快速登录')}</span>
@@ -665,7 +698,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         }
                         setIsEmailOtpModalOpen(true);
                       }}
-                      className="min-h-[44px] py-2.5 px-3 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-slate-700/80 hover:border-sky-500/45 text-sky-300 hover:text-sky-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-all active:scale-[0.99] cursor-pointer disabled:opacity-50"
+                      style={{ '--stagger-index': 6 } as React.CSSProperties}
+                      className="clsend-btn-pop clsend-chip-interactive min-h-[44px] py-2.5 px-3 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-slate-700/80 hover:border-sky-500/45 text-sky-300 hover:text-sky-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                       <Mail className="w-3.5 h-3.5 text-sky-400 shrink-0" />
                       <span>{pick('Đăng nhập bằng Email', 'Sign in with Email', '邮箱验证码登录')}</span>
@@ -674,7 +708,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
                   {/* Quick multi-provider strip */}
                   <div className="pt-2 space-y-2.5">
-                    <div className="flex items-center gap-2.5">
+                    <div style={{ '--stagger-index': 6 } as React.CSSProperties} className="clsend-field-enter flex items-center gap-2.5">
                       <div className="flex-1 border-t border-slate-800" />
                       <span className="text-[10px] text-slate-400 uppercase tracking-wider font-mono whitespace-nowrap">
                         {pick('Hoặc đăng nhập bằng', 'Or continue with', '或通过以下方式登录')}
@@ -687,7 +721,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         onClick={() => handleSocialLogin('google')}
                         disabled={isLoading}
                         title="Google"
-                        className="py-2.5 px-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-emerald-500/40 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-50"
+                        style={{ '--stagger-index': 7 } as React.CSSProperties}
+                        className="clsend-btn-pop clsend-chip-interactive py-2.5 px-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-emerald-500/40 flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
                       >
                         {activeSocialLoading === 'google' ? (
                           <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />
@@ -707,7 +742,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         onClick={() => handleSocialLogin('facebook')}
                         disabled={isLoading}
                         title="Facebook"
-                        className="py-2.5 px-2 rounded-xl bg-slate-950 hover:bg-[#1877F2]/15 border border-slate-800 hover:border-[#1877F2]/60 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-50"
+                        style={{ '--stagger-index': 8 } as React.CSSProperties}
+                        className="clsend-btn-pop clsend-chip-interactive py-2.5 px-2 rounded-xl bg-slate-950 hover:bg-[#1877F2]/15 border border-slate-800 hover:border-[#1877F2]/60 flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
                       >
                         {activeSocialLoading === 'facebook' ? (
                           <Loader2 className="w-4 h-4 animate-spin text-[#1877F2]" />
@@ -724,7 +760,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         onClick={() => handleSocialLogin('github')}
                         disabled={isLoading}
                         title="GitHub"
-                        className="py-2.5 px-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-slate-500 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-50"
+                        style={{ '--stagger-index': 9 } as React.CSSProperties}
+                        className="clsend-btn-pop clsend-chip-interactive py-2.5 px-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-slate-500 flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
                       >
                         {activeSocialLoading === 'github' ? (
                           <Loader2 className="w-4 h-4 animate-spin text-white" />
@@ -743,9 +780,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       type="button"
                       onClick={handleGuestLogin}
                       disabled={isLoading}
-                      className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-slate-950/90 hover:bg-slate-800 text-slate-200 hover:text-emerald-300 font-semibold text-xs transition-all duration-200 border border-slate-800 hover:border-emerald-500/40 active:scale-[0.99] disabled:opacity-50 shadow-sm group cursor-pointer"
+                      style={{ '--stagger-index': 10 } as React.CSSProperties}
+                      className="clsend-btn-pop clsend-chip-interactive w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-slate-950/90 hover:bg-slate-800 text-slate-200 hover:text-emerald-300 font-semibold text-xs border border-slate-800 hover:border-emerald-500/40 disabled:opacity-50 shadow-sm group cursor-pointer"
                     >
-                      <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <Sparkles className="w-4 h-4 text-emerald-400 shrink-0 group-hover:rotate-12 transition-transform" />
                       <span>{pick('Đăng nhập bằng tài khoản khách', 'Sign in with Guest account', '使用访客账号登录')}</span>
                     </button>
 
@@ -780,8 +818,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
               {/* Form Đăng Ký */}
               {accountSubMode === 'register' && (
-                <form key="auth-register-form" onSubmit={handleRegisterSubmit} className="space-y-3 animate-tab-switch">
-                  <div>
+                <form
+                  key="auth-register-form"
+                  onSubmit={handleRegisterSubmit}
+                  className={`space-y-3 ${authDirection === 'right' ? 'clsend-auth-slide-right' : 'clsend-auth-slide-left'}`}
+                >
+                  <div style={{ '--stagger-index': 1 } as React.CSSProperties} className="clsend-field-enter">
                     <label className="block text-xs font-semibold text-slate-200 mb-1">
                       {pick('Tên tài khoản mới', 'New username', '新用户名')}
                     </label>
@@ -800,7 +842,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div>
+                    <div style={{ '--stagger-index': 2 } as React.CSSProperties} className="clsend-field-enter">
                       <label className="block text-xs font-semibold text-slate-200 mb-1">
                         {pick('Mật khẩu', 'Password', '密码')}
                       </label>
@@ -813,7 +855,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         className="smooth-input min-h-[44px] w-full px-3 py-2 bg-slate-950/80 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                       />
                     </div>
-                    <div>
+                    <div style={{ '--stagger-index': 3 } as React.CSSProperties} className="clsend-field-enter">
                       <label className="block text-xs font-semibold text-slate-200 mb-1">
                         {pick('Xác nhận mật khẩu', 'Confirm password', '确认密码')}
                       </label>
@@ -830,7 +872,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
                   {/* Email & Số điện thoại liên kết (Tùy chọn) */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div>
+                    <div style={{ '--stagger-index': 4 } as React.CSSProperties} className="clsend-field-enter">
                       <label className="block text-xs font-semibold text-slate-200 mb-1">
                         {pick('Email (Tùy chọn)', 'Email (Optional)', '邮箱（可选）')}
                       </label>
@@ -843,7 +885,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         className="smooth-input min-h-[44px] w-full px-3 py-2 bg-slate-950/80 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                       />
                     </div>
-                    <div>
+                    <div style={{ '--stagger-index': 5 } as React.CSSProperties} className="clsend-field-enter">
                       <label className="block text-xs font-semibold text-slate-200 mb-1">
                         {pick('Số điện thoại (Tùy chọn)', 'Phone Number (Optional)', '手机号（可选）')}
                       </label>
@@ -860,21 +902,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
                   {/* Ngày sinh & Giới tính */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div>
+                    <div style={{ '--stagger-index': 6 } as React.CSSProperties} className="clsend-field-enter">
                       <label className="block text-xs font-semibold text-slate-200 mb-1">
                         {pick('Ngày sinh (Tùy chọn)', 'Date of Birth (Optional)', '出生日期（可选）')}
                       </label>
                       <button
                         type="button"
                         onClick={() => setShowWheelDatePicker(true)}
-                        className="min-h-[44px] w-full px-3 py-2 rounded-xl bg-slate-950/80 border border-slate-700 text-xs sm:text-sm text-left text-slate-300 hover:text-white flex items-center justify-between cursor-pointer"
+                        className="clsend-chip-interactive min-h-[44px] w-full px-3 py-2 rounded-xl bg-slate-950/80 border border-slate-700 text-xs sm:text-sm text-left text-slate-300 hover:text-white flex items-center justify-between cursor-pointer"
                       >
                         <span>{dob || pick('Chọn ngày sinh', 'Select date of birth', '选择出生日期')}</span>
                         <Calendar className="w-3.5 h-3.5 text-slate-400" />
                       </button>
                     </div>
 
-                    <div>
+                    <div style={{ '--stagger-index': 7 } as React.CSSProperties} className="clsend-field-enter">
                       <label className="block text-xs font-semibold text-slate-200 mb-1">
                         {pick('Giới tính (Tùy chọn)', 'Gender (Optional)', '性别（可选）')}
                       </label>
@@ -884,7 +926,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                             key={opt}
                             type="button"
                             onClick={() => setGender(opt)}
-                            className={`min-h-[44px] py-1.5 px-1 rounded-lg text-[11px] font-semibold border transition-all cursor-pointer ${
+                            className={`clsend-chip-interactive min-h-[44px] py-1.5 px-1 rounded-lg text-[11px] font-semibold border cursor-pointer ${
                               gender === opt
                                 ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300'
                                 : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
@@ -905,7 +947,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     id="submit-register-btn"
                     type="submit"
                     disabled={isLoading}
-                    className="w-full min-h-[46px] mt-2 py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-sm transition-all shadow-lg shadow-emerald-950/50 active:scale-[0.99] flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                    style={{ '--stagger-index': 8 } as React.CSSProperties}
+                    className="clsend-btn-pop clsend-chip-interactive w-full min-h-[46px] mt-2 py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-sm shadow-lg shadow-emerald-950/50 flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                   >
                     {isLoading ? (
                       <>
@@ -925,7 +968,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         </div>
 
         {/* Footer info & quick links */}
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[11px] text-slate-500 text-center">
+        <div style={{ '--stagger-index': 9 } as React.CSSProperties} className="clsend-pop-in mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[11px] text-slate-500 text-center">
           <span>{pick('ClSend Relay · E2EE · Đa nền tảng', 'ClSend Relay · E2EE · Cross-Platform', 'ClSend Relay · E2EE · 多平台')}</span>
           {onOpenRules && (
             <>

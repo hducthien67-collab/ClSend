@@ -5,6 +5,7 @@ import { ExternalLink } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { openMediaInLargeViewer } from '../utils/mediaViewerSession';
 import { resolveApiUrl } from '../utils/apiOrigin';
+import { resolveFastPreviewUrlForFile } from '../utils/sqliteFileEngine';
 
 export interface VideoPreviewPlayerProps {
   src?: string;
@@ -35,28 +36,44 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
   const [resolvedSrc, setResolvedSrc] = useState<string>(() => resolveApiUrl(src || fallbackUrl || ''));
 
   useEffect(() => {
+    let cancelled = false;
+    let revokeUrl = '';
+
     if (file) {
       setResolvedFile(file);
       return;
     }
 
-    if (src) {
-      setResolvedSrc(resolveApiUrl(src));
-      return;
+    const baseUrl = src || fallbackUrl || '';
+    if (baseUrl) {
+      setResolvedSrc(resolveApiUrl(baseUrl));
     }
 
-    if (fallbackUrl) {
-      setResolvedSrc(resolveApiUrl(fallbackUrl));
-      return;
-    }
+    void resolveFastPreviewUrlForFile({
+      id: fileId,
+      name: fileName,
+      url: fallbackUrl || src || '',
+      viewUrl: src || fallbackUrl || '',
+    }).then((fast) => {
+      if (cancelled) {
+        if (fast.revoke && fast.url) {
+          try { URL.revokeObjectURL(fast.url); } catch {}
+        }
+        return;
+      }
+      if (fast.url && (fast.source === 'idb' || fast.source === 'sqlite_b2' || fast.source === 'sqlite_tg')) {
+        if (fast.revoke) revokeUrl = fast.url;
+        setResolvedSrc(fast.url);
+      }
+    }).catch(() => {});
 
-    if (fileId || fileName) {
+    if (!baseUrl && (fileId || fileName)) {
       const candidates = [fileId, fileName].filter(Boolean) as string[];
       (async () => {
         for (const key of candidates) {
           try {
             const blob = await getFileBlobLocally(key);
-            if (blob) {
+            if (blob && !cancelled) {
               setResolvedFile(blob);
               return;
             }
@@ -66,6 +83,13 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
         }
       })();
     }
+
+    return () => {
+      cancelled = true;
+      if (revokeUrl) {
+        try { URL.revokeObjectURL(revokeUrl); } catch {}
+      }
+    };
   }, [file, src, fallbackUrl, fileId, fileName]);
 
   const handleOpenDedicatedPage = () => {
