@@ -129,6 +129,50 @@ export function attachWebRtcSignalingHub(server: http.Server) {
         return;
       }
 
+      if (type === 'peer:list_lan') {
+        if (!boundUid || !boundDeviceId) {
+          sendSafe(ws, {
+            type: 'peer:lan_list_result',
+            requestId: msg.requestId,
+            peers: [],
+            network: clientNet,
+          });
+          return;
+        }
+        const matchedPeers: Array<{
+          uid: string;
+          deviceId: string;
+          displayName: string;
+          deviceName: string;
+          sameIp: boolean;
+          sameSubnet: boolean;
+          sameNetwork: boolean;
+        }> = [];
+        for (const p of peersByDevice.values()) {
+          if (p.deviceId === boundDeviceId || p.ws.readyState !== WebSocket.OPEN) continue;
+          const sameIp = Boolean(clientNet.ipHash && p.ipHash && p.ipHash === clientNet.ipHash);
+          const sameSubnet = Boolean(clientNet.subnetHash && p.subnetHash && p.subnetHash === clientNet.subnetHash);
+          if (sameIp || sameSubnet) {
+            matchedPeers.push({
+              uid: p.uid,
+              deviceId: p.deviceId,
+              displayName: p.displayName,
+              deviceName: p.deviceName,
+              sameIp,
+              sameSubnet,
+              sameNetwork: true,
+            });
+          }
+        }
+        sendSafe(ws, {
+          type: 'peer:lan_list_result',
+          requestId: msg.requestId,
+          peers: matchedPeers,
+          network: clientNet,
+        });
+        return;
+      }
+
       // Authenticated signaling forwarding between peers
       if (!boundUid || !boundDeviceId) return;
 

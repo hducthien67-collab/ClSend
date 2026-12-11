@@ -139,15 +139,18 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
   const [onlineDevices, setOnlineDevices] = useState<PresenceDevice[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [peerFilter, setPeerFilter] = useState<'all' | 'verified' | 'blocked'>('all');
-  const [transferRouteMode, setTransferRouteMode] = useState<'auto_p2p' | 'strict_p2p'>(() => {
+  const [transferRouteMode, setTransferRouteMode] = useState<'auto_p2p' | 'strict_p2p' | 'cloud_only'>(() => {
     try {
-      return localStorage.getItem('clsend_transfer_route_mode') === 'strict_p2p' ? 'strict_p2p' : 'auto_p2p';
+      const saved = localStorage.getItem('clsend_transfer_route_mode');
+      if (saved === 'strict_p2p' || saved === 'cloud_only') return saved;
+      return 'auto_p2p';
     } catch {
       return 'auto_p2p';
     }
   });
   const [lanAgentHealth, setLanAgentHealth] = useState<LanAgentHealth | null>(null);
   const [lanPeers, setLanPeers] = useState<LanDiscoveredPeer[]>([]);
+  const [lanSignaledCount, setLanSignaledCount] = useState(0);
   const [isPullingAgentFiles, setIsPullingAgentFiles] = useState(false);
   const [p2pWarmTick, setP2pWarmTick] = useState(0);
   const [networkReady, setNetworkReady] = useState(false);
@@ -268,20 +271,29 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
   useEffect(() => {
     if (!isActive) return;
     let cancelled = false;
+    const refreshLanPresence = () => {
+      probeLocalLanAgent().then((health) => {
+        if (cancelled) return;
+        setLanAgentHealth(health);
+        if (health) {
+          fetchDiscoveredLanAgentPeers().then((peers) => {
+            if (!cancelled) setLanPeers(peers);
+          });
+        }
+      });
+      clsendWebRtcClient.discoverSameNetworkPeers().then((wsLanPeers) => {
+        if (!cancelled) setLanSignaledCount(wsLanPeers.length);
+      });
+    };
+
     getClientNetworkFingerprint().then(() => {
       if (!cancelled) setNetworkReady(true);
     });
-    probeLocalLanAgent().then((health) => {
-      if (cancelled) return;
-      setLanAgentHealth(health);
-      if (health) {
-        fetchDiscoveredLanAgentPeers().then((peers) => {
-          if (!cancelled) setLanPeers(peers);
-        });
-      }
-    });
+    refreshLanPresence();
+    const timer = window.setInterval(refreshLanPresence, 8000);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
     };
   }, [isActive]);
 
@@ -1037,46 +1049,48 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
       const senderDisplay = userProfile?.displayName || currentUser.displayName || pick('Người dùng', 'User', '用户');
 
       // Strategy 1: Direct WebRTC P2P / LAN DataChannel (0% qua máy chủ)
-      const p2pTextRes = await clsendWebRtcClient.sendTextToPeer({
-        text: cleanText,
-        targetUid: target.uid,
-        targetDeviceId: target.deviceId,
-        senderUid: currentUser.uid,
-        senderName: senderDisplay,
-        senderDevice: settings.deviceName,
-      });
+      if (transferRouteMode !== 'cloud_only') {
+        const p2pTextRes = await clsendWebRtcClient.sendTextToPeer({
+          text: cleanText,
+          targetUid: target.uid,
+          targetDeviceId: target.deviceId,
+          senderUid: currentUser.uid,
+          senderName: senderDisplay,
+          senderDevice: settings.deviceName,
+        });
 
-      if (p2pTextRes.ok) {
-        trackAchievementActivity(currentUser.uid, 'p2p_transfer').catch(() => {});
-        if (settings.soundEnabled) {
-          playSendSound();
+        if (p2pTextRes.ok) {
+          trackAchievementActivity(currentUser.uid, 'p2p_transfer').catch(() => {});
+          if (settings.soundEnabled) {
+            playSendSound();
+          }
+          const routeLabel = p2pTextRes.connectionType === 'lan' ? 'LAN P2P ⚡' : 'P2P Trực tiếp ⚡';
+          setTransferStatus(prev => ({ ...prev, [target.uid]: 'success' }));
+          setStatusMessage(
+            pick(
+              `${routeLabel} Đã bắn văn bản tới {device} trong {ms}ms (0% qua máy chủ)!`,
+              `${routeLabel} Sent text directly to {device} in {ms}ms (0% server)!`,
+              `${routeLabel} 已在 {ms}ms 内直传文本至 {device}！`
+            )
+              .replace('{device}', target.deviceName)
+              .replace('{ms}', String(p2pTextRes.latencyMs ?? 1))
+          );
+          setTimeout(() => setStatusMessage(null), 3500);
+          return;
         }
-        const routeLabel = p2pTextRes.connectionType === 'lan' ? 'LAN P2P ⚡' : 'P2P Trực tiếp ⚡';
-        setTransferStatus(prev => ({ ...prev, [target.uid]: 'success' }));
-        setStatusMessage(
-          pick(
-            `${routeLabel} Đã bắn văn bản tới {device} trong {ms}ms (0% qua máy chủ)!`,
-            `${routeLabel} Sent text directly to {device} in {ms}ms (0% server)!`,
-            `${routeLabel} 已在 {ms}ms 内直传文本至 {device}！`
-          )
-            .replace('{device}', target.deviceName)
-            .replace('{ms}', String(p2pTextRes.latencyMs ?? 1))
-        );
-        setTimeout(() => setStatusMessage(null), 3500);
-        return;
-      }
 
-      if (transferRouteMode === 'strict_p2p') {
-        setTransferStatus(prev => ({ ...prev, [target.uid]: 'error' }));
-        setStatusMessage(
-          pick(
-            '🔒 Chế độ Chỉ trực tiếp (0% máy chủ): Thiết bị nhận chưa mở kênh P2P. Hãy bấm Dò lại hoặc chuyển sang Tự động LAN/P2P.',
-            '🔒 Direct-Only Mode: Peer P2P channel unavailable. Rescan or switch to Auto LAN/P2P.',
-            '🔒 仅直连模式：无法直连对方 P2P 通道，请刷新或切换为自动 LAN/P2P。'
-          )
-        );
-        setTimeout(() => setStatusMessage(null), 4500);
-        return;
+        if (transferRouteMode === 'strict_p2p') {
+          setTransferStatus(prev => ({ ...prev, [target.uid]: 'error' }));
+          setStatusMessage(
+            pick(
+              '🔒 Chế độ Chỉ Cục bộ (0% máy chủ): Thiết bị nhận chưa mở kênh P2P. Hãy bấm Dò lại hoặc chuyển sang Tự động LAN/P2P.',
+              '🔒 Local/Direct-Only Mode: Peer P2P channel unavailable. Rescan or switch to Auto LAN/P2P.',
+              '🔒 仅本地直连模式：无法直连对方 P2P 通道，请刷新或切换为自动 LAN/P2P。'
+            )
+          );
+          setTimeout(() => setStatusMessage(null), 4500);
+          return;
+        }
       }
 
       const payload: any = {
@@ -1207,9 +1221,15 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
 
         const p2pSucceededIndices = new Set<number>();
         const p2pAuditPromises: Promise<unknown>[] = [];
+        const formatSpeed = (bps?: number) => {
+          if (!bps || bps <= 0) return '';
+          if (bps >= 1024 * 1024) return ` · ${(bps / (1024 * 1024)).toFixed(1)} MB/s`;
+          if (bps >= 1024) return ` · ${Math.round(bps / 1024)} KB/s`;
+          return ` · ${Math.round(bps)} B/s`;
+        };
 
         // Strategy 1: Single-connection Batch WebRTC P2P DataChannels (LocalSend-speed direct LAN/Direct transfer!)
-        if (localEntries.length > 0) {
+        if (localEntries.length > 0 && transferRouteMode !== 'cloud_only') {
           const batchOutcome = await clsendWebRtcClient
             .sendFilesBatchToPeer({
               files: localEntries.map((e) => e.file),
@@ -1218,15 +1238,15 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
               senderUid: currentUser.uid,
               senderName: senderDisplay,
               senderDevice: settings.deviceName,
-              onFileProgress: (localIdx, pct) => {
+              onFileProgress: (localIdx, pct, speedBps) => {
                 const entry = localEntries[localIdx];
                 if (!entry) return;
                 filePercents[entry.origIdx] = pct;
                 refreshBatchProgress(
-                  `⚡ P2P ${entry.origIdx + 1}/${totalFiles}: "${entry.item.name}" (${pct}%)...`
+                  `⚡ LAN/P2P ${entry.origIdx + 1}/${totalFiles}: "${entry.item.name}" (${pct}%)${formatSpeed(speedBps)}...`
                 );
               },
-              onFileComplete: (localIdx, ok) => {
+              onFileComplete: (localIdx, ok, _reason, connType) => {
                 if (!ok) return;
                 const entry = localEntries[localIdx];
                 if (!entry) return;
@@ -1251,6 +1271,7 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
                     receiverName: target.displayName || target.deviceName,
                     status: 'completed',
                     transferMode: 'p2p_webrtc',
+                    connectionType: connType || 'unknown',
                     createdAt: new Date().toISOString(),
                     fileName: entry.item.name,
                     fileSize: entry.item.size,
@@ -1276,9 +1297,12 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
         }
 
         // Strategy 1.5: Direct LAN Agent HTTP push when same device name is discovered on LAN
-        const matchingLanAgentPeer = lanPeers.find(
-          (lp) => lp.deviceName && target.deviceName && lp.deviceName.toLowerCase() === target.deviceName.toLowerCase()
-        );
+        const matchingLanAgentPeer =
+          transferRouteMode !== 'cloud_only'
+            ? lanPeers.find(
+                (lp) => lp.deviceName && target.deviceName && lp.deviceName.toLowerCase() === target.deviceName.toLowerCase()
+              )
+            : undefined;
         if (matchingLanAgentPeer) {
           for (const entry of localEntries) {
             if (p2pSucceededIndices.has(entry.origIdx)) continue;
@@ -1455,23 +1479,26 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
       if (hasText) {
         const cleanText = censorProfanity(textContent.trim()).cleanText;
         const senderDisplay = userProfile?.displayName || currentUser.displayName || pick('Người dùng', 'User', '用户');
-        const p2pTextRes = await clsendWebRtcClient.sendTextToPeer({
-          text: cleanText,
-          targetUid: target.uid,
-          targetDeviceId: target.deviceId,
-          senderUid: currentUser.uid,
-          senderName: senderDisplay,
-          senderDevice: settings.deviceName,
-        });
+        const p2pTextRes =
+          transferRouteMode !== 'cloud_only'
+            ? await clsendWebRtcClient.sendTextToPeer({
+                text: cleanText,
+                targetUid: target.uid,
+                targetDeviceId: target.deviceId,
+                senderUid: currentUser.uid,
+                senderName: senderDisplay,
+                senderDevice: settings.deviceName,
+              })
+            : { ok: false, connectionType: 'unknown' as const };
 
         if (p2pTextRes.ok) {
           trackAchievementActivity(currentUser.uid, 'p2p_transfer').catch(() => {});
         } else if (transferRouteMode === 'strict_p2p') {
           throw new Error(
             pick(
-              '🔒 Chế độ Chỉ trực tiếp (0% máy chủ): Không thể gửi văn bản qua P2P tới thiết bị này.',
-              '🔒 Direct-Only Mode: Could not deliver text via P2P.',
-              '🔒 仅直连模式：无法通过 P2P 发送文本。'
+              '🔒 Chế độ Chỉ Cục bộ (0% máy chủ): Không thể gửi văn bản qua P2P tới thiết bị này.',
+              '🔒 Local/Direct-Only Mode: Could not deliver text via P2P.',
+              '🔒 仅本地直连模式：无法通过 P2P 发送文本。'
             )
           );
         } else {
@@ -1804,9 +1831,20 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
         </div>
 
         {/* Route Mode & LAN Turbo Controls */}
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          {Math.max(lanSignaledCount, lanPeers.length) > 0 && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400 tabular-nums">
+              <Zap className="w-3.5 h-3.5" />
+              <span>
+                {pick('{n} cùng mạng LAN', '{n} on LAN', '{n} 同局域网').replace(
+                  '{n}',
+                  String(Math.max(lanSignaledCount, lanPeers.length))
+                )}
+              </span>
+            </span>
+          )}
           {lanAgentHealth && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[11px] font-semibold">
+            <span className="inline-flex items-center gap-1.5 text-cyan-300 text-[11px] font-semibold">
               <Wifi className="w-3.5 h-3.5 text-cyan-400" />
               <span>LAN Agent</span>
             </span>
@@ -1815,7 +1853,7 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
             <button
               type="button"
               onClick={() => setTransferRouteMode('auto_p2p')}
-              title={pick('Ưu tiên LAN/P2P siêu tốc, tự động dự phòng máy chủ khi khác mạng khó NAT', 'Prefer ultra-fast LAN/P2P with automatic relay fallback', '优先 LAN/P2P 直连，必要时自动中继')}
+              title={pick('Ưu tiên cục bộ LAN/P2P siêu tốc, tự động dự phòng Online Cloud khi khác mạng', 'Prefer fast LAN/P2P with automatic Online Cloud fallback', '优先局域网 LAN/P2P 直连，跨网自动云端中继')}
               className={`clsend-chip-interactive px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 cursor-pointer ${
                 transferRouteMode === 'auto_p2p'
                   ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
@@ -1828,7 +1866,7 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
             <button
               type="button"
               onClick={() => setTransferRouteMode('strict_p2p')}
-              title={pick('Không bao giờ gửi tệp/văn bản qua máy chủ — 100% ngang hàng', 'Never send files or text via server — 100% peer-to-peer', '绝不经过服务器中继，100% 点对点直传')}
+              title={pick('Chỉ truyền cục bộ LAN/P2P (0% qua máy chủ Online)', 'Local LAN/P2P only — never use Online Cloud server', '仅局域网/P2P直连 — 不走线上服务器')}
               className={`clsend-chip-interactive px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 cursor-pointer ${
                 transferRouteMode === 'strict_p2p'
                   ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
@@ -1836,7 +1874,20 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
               }`}
             >
               <Lock className="w-3 h-3 text-amber-400" />
-              <span>{pick('Chỉ trực tiếp', 'Direct Only', '仅直连')}</span>
+              <span>{pick('Chỉ Cục bộ', 'LAN Only', '仅本地')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTransferRouteMode('cloud_only')}
+              title={pick('Truyền Online qua máy chủ Cloud (ổn định mọi mạng & lưu tạm 72h)', 'Send via Online Cloud Relay (works across any network & firewalls)', '通过线上云中继传输（跨网稳定可靠）')}
+              className={`clsend-chip-interactive px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 cursor-pointer ${
+                transferRouteMode === 'cloud_only'
+                  ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Cloud className="w-3 h-3 text-sky-400" />
+              <span>{pick('Online Cloud', 'Online Cloud', '云端 Online')}</span>
             </button>
           </div>
         </div>

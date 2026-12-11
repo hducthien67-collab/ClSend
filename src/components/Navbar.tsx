@@ -299,6 +299,8 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             <button
               id="navbar-tv-mode-badge"
               type="button"
+              onMouseEnter={() => void import('./SettingsModal')}
+              onFocus={() => void import('./SettingsModal')}
               onClick={onOpenSettings}
               title={pickLang(
                 currentLang,
@@ -306,7 +308,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                 "Smart TV mode is enabled. Click to open Settings & adjust DPI",
                 "智能电视模式已开启。点击打开设置并调整 DPI"
               )}
-              className="flex items-center gap-1 px-2 py-1 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-semibold transition-colors shadow-sm"
+              className="clsend-chip-interactive flex items-center gap-1 px-2 py-1 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-semibold transition-colors shadow-sm cursor-pointer"
             >
               <Tv className="w-3.5 h-3.5 text-amber-400" />
               <span className="hidden md:inline">Smart TV</span>
@@ -371,7 +373,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                 "Design Studio - Customize avatar, frames, stickers & theme",
                 "设计工作室 - 自定义头像、边框、贴纸与主题"
               )}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600/30 to-purple-600/30 hover:from-indigo-600/50 hover:to-purple-600/50 text-indigo-200 hover:text-white border border-indigo-500/40 hover:border-indigo-400 text-xs font-semibold transition-colors shadow-sm group cursor-pointer"
+              className="clsend-chip-interactive flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600/30 to-purple-600/30 hover:from-indigo-600/50 hover:to-purple-600/50 text-indigo-200 hover:text-white border border-indigo-500/40 hover:border-indigo-400 text-xs font-semibold transition-colors shadow-sm group cursor-pointer"
             >
               <Palette className="w-3.5 h-3.5 text-indigo-400 group-hover:rotate-12 transition-transform" />
               <span className="hidden sm:inline">{pickLang(currentLang, "Khung Thiết Kế", "Design Studio", "设计工作室")}</span>
@@ -391,7 +393,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                 "Bug Tracker & DEV Feedback Center",
                 "缺陷反馈与开发者回应中心"
               )}
-              className="flex items-center gap-1 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-750 text-slate-300 hover:text-emerald-300 border border-slate-700/80 hover:border-emerald-500/40 text-xs font-semibold transition-colors shadow-sm group cursor-pointer whitespace-nowrap"
+              className="clsend-chip-interactive flex items-center gap-1 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-750 text-slate-300 hover:text-emerald-300 border border-slate-700/80 hover:border-emerald-500/40 text-xs font-semibold transition-colors shadow-sm group cursor-pointer whitespace-nowrap"
             >
               <Bug className="w-3.5 h-3.5 text-emerald-400 group-hover:scale-105 transition-transform" />
               <span className="hidden lg:inline">{pickLang(currentLang, "Báo lỗi", "Bugs", "反馈")}</span>
@@ -410,7 +412,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                 "Terms of Use & Community Guidelines (Basis for violation handling)",
                 "使用条款与社区规范（违规处理依据）"
               )}
-              className="flex items-center gap-1 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-750 text-slate-300 hover:text-amber-400 border border-slate-700/80 hover:border-amber-500/40 text-xs font-semibold transition-colors shadow-sm group cursor-pointer whitespace-nowrap"
+              className="clsend-chip-interactive flex items-center gap-1 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-750 text-slate-300 hover:text-amber-400 border border-slate-700/80 hover:border-amber-500/40 text-xs font-semibold transition-colors shadow-sm group cursor-pointer whitespace-nowrap"
             >
               <Scale className="w-3.5 h-3.5 text-amber-400 group-hover:scale-105 transition-transform" />
               <span className="hidden md:inline">{t('nav.rules')}</span>
@@ -422,13 +424,14 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             <div
               role="button"
               tabIndex={0}
+              onMouseEnter={() => void import('./SettingsModal')}
               onClick={() => setIsAvatarMenuOpen(!isAvatarMenuOpen)}
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setIsAvatarMenuOpen(!isAvatarMenuOpen); } }}
               title={pickLang(currentLang, "{name} - Nhấn để mở menu", "{name} - Click to open menu", "{name} - 点击打开菜单").replace(
                 '{name}',
                 userProfile?.displayName || currentUser?.displayName || pickLang(currentLang, 'Tài khoản', 'Account', '账号')
               )}
-              className="w-8 h-8 rounded-xl flex items-center justify-center text-white text-xs font-bold cursor-pointer ring-2 ring-emerald-500/40 hover:ring-emerald-400 hover:scale-105 transition-all shadow-md overflow-hidden relative"
+              className="clsend-chip-interactive w-8 h-8 rounded-xl flex items-center justify-center text-white text-xs font-bold cursor-pointer ring-2 ring-emerald-500/40 hover:ring-emerald-400 shadow-md overflow-hidden relative"
               style={{ backgroundColor: settings.avatarColor }}
             >
               <span>
@@ -458,7 +461,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                   }} 
                 />
                 
-                <div className="absolute ltr:right-0 rtl:left-0 top-full mt-2 w-60 rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl z-50 p-2 space-y-1 animate-in fade-in zoom-in-95 duration-150">
+                <div className="clsend-dropdown-enter absolute ltr:right-0 rtl:left-0 top-full mt-2 w-60 rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl z-50 p-2 space-y-1">
                   <div className="px-3 py-2 border-b border-slate-800 mb-1">
                     <p className="text-xs font-bold text-white truncate">
                       {userProfile?.displayName || currentUser?.displayName || currentUser?.email?.split('@')[0] || pickLang(currentLang, 'Tài khoản', 'Account', '账号')}
@@ -470,12 +473,14 @@ const NavbarComponent: React.FC<NavbarProps> = ({
 
                   <button
                     type="button"
+                    onMouseEnter={() => void import('./SettingsModal')}
+                    onFocus={() => void import('./SettingsModal')}
                     onClick={() => {
                       setIsAvatarMenuOpen(false);
                       setIsLangSubMenuOpen(false);
                       onOpenSettings();
                     }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                    className="clsend-chip-interactive w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
                   >
                     <Settings className="w-4 h-4 text-emerald-400" />
                     <span>{t('nav.settings')}</span>
@@ -559,7 +564,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                         onClick={(e) => e.stopPropagation()}
                         className="notranslate absolute ltr:right-full ltr:pr-2 rtl:left-full rtl:pl-2 top-0 z-50"
                       >
-                        <div className="w-56 rounded-2xl bg-slate-900/98 backdrop-blur-xl border border-slate-700 shadow-2xl p-2 space-y-1 animate-in fade-in ltr:slide-in-from-right-3 rtl:slide-in-from-left-3 duration-150">
+                        <div className="clsend-dropdown-enter w-56 rounded-2xl bg-slate-900/98 backdrop-blur-xl border border-slate-700 shadow-2xl p-2 space-y-1">
                           <div className="px-2.5 py-1 text-[10.5px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-800 flex items-center justify-between mb-1">
                             <span className="flex items-center gap-1">
                               <Globe className="w-3 h-3 text-sky-400" />

@@ -74,6 +74,7 @@ interface CallContextValue {
   remoteMicMuted: boolean;
   remoteCamOff: boolean;
   isScreenSharing: boolean;
+  remoteScreenSharing: boolean;
   facingMode: 'user' | 'environment';
   isMinimized: boolean;
   connectionRoute: P2PConnectionRoute;
@@ -127,6 +128,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [remoteMicMuted, setRemoteMicMuted] = useState(false);
   const [remoteCamOff, setRemoteCamOff] = useState(false);
   const [isScreenSharing, setIsScreenSharing] = useState(false);
+  const [remoteScreenSharing, setRemoteScreenSharing] = useState(false);
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
   const [isMinimized, setIsMinimized] = useState(false);
   const [connectionRoute, setConnectionRoute] = useState<P2PConnectionRoute>('unknown');
@@ -139,7 +141,9 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const localStreamRef = useRef<MediaStream | null>(null);
   const remoteStreamRef = useRef<MediaStream | null>(null);
   const screenTrackRef = useRef<MediaStreamTrack | null>(null);
+  const displayAudioTrackRef = useRef<MediaStreamTrack | null>(null);
   const cameraTrackBeforeScreenRef = useRef<MediaStreamTrack | null>(null);
+  const wasCamOffBeforeScreenRef = useRef<boolean>(false);
   const callIdRef = useRef<string | null>(null);
   const callStatusRef = useRef<CallStatus>('idle');
   const callTypeRef = useRef<CallType>('audio');
@@ -181,6 +185,18 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return clsendWebRtcClient.sendCallSignal(payload, useFs);
   }, []);
 
+  const applyVideoSenderEncoding = useCallback(async (sender: RTCRtpSender, isScreen: boolean) => {
+    try {
+      const params = sender.getParameters();
+      if (!params.encodings || params.encodings.length === 0) {
+        params.encodings = [{}];
+      }
+      params.encodings[0].maxBitrate = isScreen ? 3_500_000 : 1_500_000;
+      (params as any).degradationPreference = isScreen ? 'maintain-resolution' : 'balanced';
+      await sender.setParameters(params);
+    } catch {}
+  }, []);
+
   const stopAllMediaTracks = useCallback(() => {
     if (screenTrackRef.current) {
       try {
@@ -189,12 +205,20 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } catch {}
       screenTrackRef.current = null;
     }
+    if (displayAudioTrackRef.current) {
+      try {
+        displayAudioTrackRef.current.onended = null;
+        displayAudioTrackRef.current.stop();
+      } catch {}
+      displayAudioTrackRef.current = null;
+    }
     if (cameraTrackBeforeScreenRef.current) {
       try {
         cameraTrackBeforeScreenRef.current.stop();
       } catch {}
       cameraTrackBeforeScreenRef.current = null;
     }
+    wasCamOffBeforeScreenRef.current = false;
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach((t) => {
         try {
@@ -336,6 +360,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setCallStatus('ended');
       setIsMinimized(false);
       setIsScreenSharing(false);
+      setRemoteScreenSharing(false);
       setAudioPlaybackBlocked(false);
 
       if (endResetTimeoutRef.current) {
@@ -353,6 +378,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setIsCamOff(false);
         setRemoteMicMuted(false);
         setRemoteCamOff(false);
+        setRemoteScreenSharing(false);
         setConnectionRoute('unknown');
         setDurationSec(0);
         setMediaWarning(null);
@@ -530,7 +556,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (localStreamRef.current) {
         localStreamRef.current.getTracks().forEach((track) => {
-          pc.addTrack(track, localStreamRef.current!);
+          const sender = pc.addTrack(track, localStreamRef.current!);
+          if (track.kind === 'video') {
+            void applyVideoSenderEncoding(sender, isScreenSharingRef.current);
+          }
         });
       }
 
@@ -546,6 +575,9 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
           t.onended = () => {
             target.removeTrack(t);
+            setRemoteStreamRevision((n) => n + 1);
+          };
+          t.onmute = () => {
             setRemoteStreamRevision((n) => n + 1);
           };
           t.onunmute = () => {
@@ -620,7 +652,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       return pc;
     },
-    [finalizeCall, inspectRoute, sendSignal]
+    [applyVideoSenderEncoding, finalizeCall, inspectRoute, sendSignal]
   );
 
   const sendOfferOnPc = useCallback(
@@ -722,6 +754,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setRemoteMicMuted(false);
       setRemoteCamOff(!wantVideo);
       setIsScreenSharing(false);
+      setRemoteScreenSharing(false);
       setIsMinimized(false);
       setConnectionRoute('unknown');
       setDurationSec(0);
@@ -1053,26 +1086,52 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       screenTrackRef.current = null;
     }
 
+    const dAudioTrack = displayAudioTrackRef.current;
+    if (dAudioTrack) {
+      dAudioTrack.onended = null;
+      if (pc) {
+        const audioSender = pc.getSenders().find((s) => s.track === dAudioTrack);
+        if (audioSender) {
+          await audioSender.replaceTrack(null).catch(() => {});
+        }
+      }
+      try {
+        dAudioTrack.stop();
+      } catch {}
+      displayAudioTrackRef.current = null;
+    }
+
     const restoredTrack = cameraTrackBeforeScreenRef.current;
     cameraTrackBeforeScreenRef.current = null;
+    const prevCamOff = wasCamOffBeforeScreenRef.current;
+    wasCamOffBeforeScreenRef.current = false;
 
-    if (restoredTrack && restoredTrack.readyState === 'live' && stream) {
-      restoredTrack.enabled = !isCamOffRef.current;
+    const hasRestoredCamera = Boolean(restoredTrack && restoredTrack.readyState === 'live' && stream);
+
+    if (hasRestoredCamera && restoredTrack && stream) {
+      restoredTrack.enabled = !prevCamOff;
       stream.addTrack(restoredTrack);
+      setIsCamOff(prevCamOff);
       if (pc) {
         const sender = pc.getSenders().find((s) => s.track?.kind === 'video' || s.track === sTrack);
         if (sender) {
           await sender.replaceTrack(restoredTrack).catch(() => {});
+          void applyVideoSenderEncoding(sender, false);
         }
       }
-    } else if (pc && sTrack) {
-      const sender = pc.getSenders().find((s) => s.track === sTrack);
-      if (sender) {
-        await sender.replaceTrack(null).catch(() => {});
+    } else {
+      setIsCamOff(true);
+      if (pc && sTrack) {
+        const sender = pc.getSenders().find((s) => s.track === sTrack);
+        if (sender) {
+          await sender.replaceTrack(null).catch(() => {});
+          void applyVideoSenderEncoding(sender, false);
+        }
       }
     }
 
     setIsScreenSharing(false);
+    isScreenSharingRef.current = false;
     setLocalStreamRevision((n) => n + 1);
 
     if (cid && targetPeer) {
@@ -1082,11 +1141,11 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         toUid: targetPeer.uid,
         toDeviceId: targetPeer.deviceId,
         micMuted: isMicMutedRef.current,
-        camOff: !restoredTrack || isCamOffRef.current,
+        camOff: !hasRestoredCamera || prevCamOff,
         screenSharing: false,
       });
     }
-  }, [sendSignal]);
+  }, [applyVideoSenderEncoding, sendSignal]);
 
   const toggleScreenShare = useCallback(async () => {
     if (isScreenSharingRef.current) {
@@ -1109,13 +1168,36 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!stream || !pc || !cid || !targetPeer) return;
 
     try {
-      const displayStream: MediaStream = await (navigator.mediaDevices as any).getDisplayMedia({
-        video: true,
-        audio: false,
-      });
+      const videoConstraints: MediaTrackConstraints & { cursor?: string } = {
+        width: { ideal: 1920, max: 3840 },
+        height: { ideal: 1080, max: 2160 },
+        frameRate: { ideal: 30, max: 60 },
+        cursor: 'always',
+      };
+
+      let displayStream: MediaStream;
+      try {
+        displayStream = await (navigator.mediaDevices as any).getDisplayMedia({
+          video: videoConstraints,
+          audio: true,
+        });
+      } catch {
+        displayStream = await (navigator.mediaDevices as any).getDisplayMedia({
+          video: videoConstraints,
+          audio: false,
+        });
+      }
+
       const screenTrack = displayStream.getVideoTracks()[0];
       if (!screenTrack) return;
 
+      if ('contentHint' in screenTrack) {
+        try {
+          screenTrack.contentHint = 'detail';
+        } catch {}
+      }
+
+      wasCamOffBeforeScreenRef.current = isCamOffRef.current;
       const prevCamTrack = stream.getVideoTracks()[0] || null;
       cameraTrackBeforeScreenRef.current = prevCamTrack;
       if (prevCamTrack) {
@@ -1127,18 +1209,38 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         void stopScreenShareInternal();
       };
 
+      const displayAudioTrack = displayStream.getAudioTracks()[0] || null;
+      let addedNewTrack = false;
+      if (displayAudioTrack) {
+        displayAudioTrackRef.current = displayAudioTrack;
+        displayAudioTrack.onended = () => {
+          if (displayAudioTrackRef.current === displayAudioTrack) {
+            displayAudioTrackRef.current = null;
+          }
+        };
+        pc.addTrack(displayAudioTrack, displayStream);
+        addedNewTrack = true;
+      }
+
       stream.addTrack(screenTrack);
       setIsScreenSharing(true);
+      isScreenSharingRef.current = true;
       setIsCamOff(false);
+      isCamOffRef.current = false;
       setCallType('video');
       callTypeRef.current = 'video';
       setLocalStreamRevision((n) => n + 1);
 
-      const sender = pc.getSenders().find((s) => s.track?.kind === 'video' || s.track === prevCamTrack);
+      const sender = pc.getSenders().find((s) => s.track?.kind === 'video' || s.track === prevCamTrack || (!s.track && s.dtmf === null));
       if (sender) {
         await sender.replaceTrack(screenTrack);
+        await applyVideoSenderEncoding(sender, true);
+        if (addedNewTrack) {
+          await sendOfferOnPc(pc, cid, targetPeer);
+        }
       } else {
-        pc.addTrack(screenTrack, stream);
+        const newSender = pc.addTrack(screenTrack, stream);
+        await applyVideoSenderEncoding(newSender, true);
         await sendOfferOnPc(pc, cid, targetPeer);
       }
 
@@ -1155,7 +1257,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {
       // User dismissed screen picker
     }
-  }, [pick, sendOfferOnPc, sendSignal, stopScreenShareInternal]);
+  }, [applyVideoSenderEncoding, pick, sendOfferOnPc, sendSignal, stopScreenShareInternal]);
 
   // Listen to WebSocket + Firestore call:* signals
   useEffect(() => {
@@ -1231,6 +1333,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setRemoteMicMuted(false);
         setRemoteCamOff(incomingType !== 'video');
         setIsScreenSharing(false);
+        setRemoteScreenSharing(false);
         setIsMinimized(false);
         setConnectionRoute('unknown');
         setDurationSec(0);
@@ -1374,6 +1477,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (type === 'call:media_state') {
         if (typeof msg.micMuted === 'boolean') setRemoteMicMuted(msg.micMuted);
         if (typeof msg.camOff === 'boolean') setRemoteCamOff(msg.camOff);
+        if (typeof msg.screenSharing === 'boolean') setRemoteScreenSharing(msg.screenSharing);
         if (msg.callType === 'video' && callTypeRef.current === 'audio') {
           setCallType('video');
         }
@@ -1507,6 +1611,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     remoteMicMuted,
     remoteCamOff,
     isScreenSharing,
+    remoteScreenSharing,
     facingMode,
     isMinimized,
     connectionRoute,

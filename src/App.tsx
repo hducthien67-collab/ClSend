@@ -81,14 +81,8 @@ function MainApp() {
   const { currentUser, loading, settings, verifyEmailCodeAndLink, userProfile } = useAuth();
   const { currentLang, messageLang } = useLanguage();
   const pick = (vi: string, en: string, zh?: string) => pickLang(currentLang, vi, en, zh);
-  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(() => {
-    const segs = getPageSegments();
-    return segs[1] === 'settings';
-  });
-  const [settingsInitialTab, setSettingsInitialTab] = useState<string | undefined>(() => {
-    const segs = getPageSegments();
-    return segs[1] === 'settings' ? segs[2] || undefined : undefined;
-  });
+  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<string | undefined>(undefined);
   const [isDevConsoleOpen, setIsDevConsoleOpen] = useState<boolean>(() => {
     const segs = getPageSegments();
     return segs[1] === 'dev-console';
@@ -1315,11 +1309,6 @@ function MainApp() {
       setSettingsInitialTab(target.settingsTab);
       activeSettingsTabRef.current = target.settingsTab;
       setIsSettingsOpen(true);
-      pushPageRoute(
-        target.settingsTab
-          ? [target.baseTab, 'settings', target.settingsTab]
-          : [target.baseTab, 'settings']
-      );
       return;
     }
 
@@ -1395,12 +1384,10 @@ function MainApp() {
     activeSettingsTabRef.current = initialTab;
     setSettingsInitialTab(initialTab);
     setIsSettingsOpen(true);
-    pushPageRoute([activeTabRef.current, 'settings', isMobileMode ? '' : 'account'].filter(Boolean));
   }, [isMobileMode]);
 
   const handleCloseSettings = React.useCallback(() => {
     setIsSettingsOpen(false);
-    pushPageRoute([activeTabRef.current]);
   }, []);
 
   const handleOpenDevConsole = React.useCallback(() => {
@@ -1582,10 +1569,7 @@ function MainApp() {
       }
 
       if (seg1 === 'settings') {
-        setIsSettingsOpen(true);
-        setSettingsInitialTab(seg2 || undefined);
-      } else {
-        setIsSettingsOpen(false);
+        replacePageRoute([seg0 || activeTabRef.current || 'send']);
       }
 
       if (seg1 === 'dev-console') {
@@ -1787,6 +1771,29 @@ function MainApp() {
       unsubscribeP2PText();
     };
   }, [currentUser?.uid, userProfile?.displayName, settings?.deviceName, settings?.soundEnabled, settings?.autoAccept, settings?.notifyFileTransfer]);
+
+  // Idle-preload SettingsModal chunk once signed in so clicking Settings opens instantaneously
+  useEffect(() => {
+    if (!currentUser?.uid) return;
+    let cancelled = false;
+    const preload = () => {
+      if (!cancelled) {
+        void import('./components/SettingsModal');
+      }
+    };
+    if (typeof (window as any).requestIdleCallback === 'function') {
+      const idleId = (window as any).requestIdleCallback(preload, { timeout: 1400 });
+      return () => {
+        cancelled = true;
+        (window as any).cancelIdleCallback?.(idleId);
+      };
+    }
+    const timer = window.setTimeout(preload, 700);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [currentUser?.uid]);
 
   const returnBackLabels = React.useMemo(() => {
     if (!currentReturnOrigin) return null;
@@ -2343,25 +2350,27 @@ function MainApp() {
         </React.Suspense>
       </main>
 
-      {/* Settings Modal (opened via gear icon) */}
+      {/* Settings Modal (opened via gear icon, instant open without URL churn) */}
       {isSettingsOpen && (
-        <SettingsModal
-          isOpen={isSettingsOpen}
-          onClose={handleCloseSettings}
-          onOpenRules={handleOpenRulesManually}
-          onOpenDevConsole={handleOpenDevConsole}
-          onOpenDevPage={handleOpenDevPage}
-          onOpenAchievementsPage={handleOpenAchievementsPage}
-          onOpenBugsPage={() => handleOpenBugsPage()}
-          onOpenQuickLogin={handleOpenQuickLogin}
-          onActiveTabChange={(tabSeg) => {
-            activeSettingsTabRef.current = tabSeg;
-            setSettingsInitialTab(tabSeg);
-          }}
-          basePage={activeTab}
-          initialTab={settingsInitialTab}
-          showDataChannelAvatars={showDataChannelAvatars}
-        />
+        <React.Suspense fallback={null}>
+          <SettingsModal
+            isOpen={isSettingsOpen}
+            onClose={handleCloseSettings}
+            onOpenRules={handleOpenRulesManually}
+            onOpenDevConsole={handleOpenDevConsole}
+            onOpenDevPage={handleOpenDevPage}
+            onOpenAchievementsPage={handleOpenAchievementsPage}
+            onOpenBugsPage={() => handleOpenBugsPage()}
+            onOpenQuickLogin={handleOpenQuickLogin}
+            onActiveTabChange={(tabSeg) => {
+              activeSettingsTabRef.current = tabSeg;
+              setSettingsInitialTab(tabSeg);
+            }}
+            basePage={activeTab}
+            initialTab={settingsInitialTab}
+            showDataChannelAvatars={showDataChannelAvatars}
+          />
+        </React.Suspense>
       )}
 
       {/* Modal Kho 4 Avatar Kênh Lưu Trữ DataStorage */}

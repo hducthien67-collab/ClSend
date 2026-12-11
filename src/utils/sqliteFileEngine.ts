@@ -591,30 +591,71 @@ export async function warmBatchResolvedUrlsSqlite(files: CloudDriveFile[]): Prom
 }
 
 /**
+ * Looks up stored file metadata from Web SQLite index by id when caller only has id/url.
+ */
+export async function getCloudFileMetaFromSqlite(fileId: string): Promise<Partial<CloudDriveFile> | null> {
+  if (!fileId) return null;
+  const db = await getSqliteDb();
+  if (!db) return null;
+  try {
+    const stmt = db.prepare(`SELECT * FROM cloud_files_index WHERE id = ? LIMIT 1`);
+    stmt.bind([fileId]);
+    let found: Partial<CloudDriveFile> | null = null;
+    if (stmt.step()) {
+      found = mapSqliteRowToCloudFile(stmt.getAsObject());
+    }
+    stmt.free();
+    return found;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Resolves the fastest possible playable/viewable URL for any CloudDriveFile (Telegram OR Backblaze B2):
  * 1. Local IndexedDB offline blob (instant zero-network)
  * 2. Web SQLite cached B2 presigned GET URL or Telegram CDN direct URL
  * 3. Server Express fallback/origin URL
  */
-export async function resolveFastPreviewUrlForFile(file: Partial<CloudDriveFile>): Promise<{
+export async function resolveFastPreviewUrlForFile(
+  file: Partial<CloudDriveFile>,
+  options?: { mediaKind?: 'video' | 'audio' | 'image' | 'other' }
+): Promise<{
   url: string;
   revoke?: boolean;
   source: 'idb' | 'sqlite_b2' | 'sqlite_tg' | 'origin';
+  isManifest?: boolean;
+  manifest?: any;
 }> {
-  const storageType = inferStorageTypeFromFile(file);
-  const objectId = file.objectId || extractObjectIdFromUrl(file.viewUrl || file.url);
-  const tgParams = file.telegramFileId && file.telegramBotToken
-    ? { fileId: file.telegramFileId, botToken: file.telegramBotToken }
-    : extractTelegramParamsQuick(file.viewUrl || file.url);
+  let enrichedFile = file;
+  if (file.id && (!file.objectId && !file.telegramFileId)) {
+    const meta = await getCloudFileMetaFromSqlite(file.id);
+    if (meta) {
+      enrichedFile = { ...meta, ...file };
+    }
+  }
 
-  const localKeys = [file.id, objectId, tgParams?.fileId, file.name].filter(Boolean) as string[];
-  for (const k of localKeys) {
-    try {
-      const blob = await getFileBlobLocally(k);
-      if (blob && blob.size > 0) {
-        return { url: URL.createObjectURL(blob), revoke: true, source: 'idb' };
-      }
-    } catch {}
+  const storageType = inferStorageTypeFromFile(enrichedFile);
+  const objectId = enrichedFile.objectId || extractObjectIdFromUrl(enrichedFile.viewUrl || enrichedFile.url);
+  const tgParams = enrichedFile.telegramFileId && enrichedFile.telegramBotToken
+    ? { fileId: enrichedFile.telegramFileId, botToken: enrichedFile.telegramBotToken }
+    : extractTelegramParamsQuick(enrichedFile.viewUrl || enrichedFile.url);
+
+  const localKeys = Array.from(new Set([
+    enrichedFile.id,
+    objectId,
+    tgParams?.fileId,
+    enrichedFile.name,
+  ].filter(Boolean) as string[]));
+
+  if (localKeys.length > 0) {
+    const idbResults = await Promise.all(
+      localKeys.map((k) => getFileBlobLocally(k).catch(() => null))
+    );
+    const hitBlob = idbResults.find((b): b is Blob => Boolean(b && b.size > 0));
+    if (hitBlob) {
+      return { url: URL.createObjectURL(hitBlob), revoke: true, source: 'idb' };
+    }
   }
 
   if (storageType === 'b2_s3' && objectId) {
@@ -626,16 +667,66 @@ export async function resolveFastPreviewUrlForFile(file: Partial<CloudDriveFile>
 
   if (storageType === 'telegram' && tgParams?.fileId && tgParams?.botToken) {
     const cachedTg = await getCachedResolvedUrlSqlite(`tg:${tgParams.botToken}:${tgParams.fileId}`);
-    if (cachedTg?.resolvedUrl && !cachedTg.isManifest) {
+    if (cachedTg?.isManifest && cachedTg.manifest) {
+      return {
+        url: resolveApiUrl(enrichedFile.viewUrl || enrichedFile.url || ''),
+        revoke: false,
+        source: 'origin',
+        isManifest: true,
+        manifest: cachedTg.manifest,
+      };
+    }
+    // Note: raw api.telegram.org/file/bot... URLs serve application/octet-stream + attachment,
+    // which causes HTML5 <video>/<audio> MEDIA_ERR_SRC_NOT_SUPPORTED on desktop browsers.
+    // Keep video/audio streaming through /api/telegram/download so MIME & HTTP 206 Range work reliably.
+    const allowDirectTg = options?.mediaKind !== 'video' && options?.mediaKind !== 'audio';
+    if (allowDirectTg && cachedTg?.resolvedUrl && !cachedTg.isManifest) {
       return { url: cachedTg.resolvedUrl, revoke: false, source: 'sqlite_tg' };
     }
   }
 
   return {
-    url: resolveApiUrl(file.viewUrl || file.url || ''),
+    url: resolveApiUrl(enrichedFile.viewUrl || enrichedFile.url || ''),
     revoke: false,
     source: 'origin',
   };
+}
+
+const prewarmedTelegramMedia = new Map<string, number>();
+
+/**
+ * Quietly asks the server to pre-resolve Telegram getFile URLs, manifest, and Shard 0 cache
+ * so clicking play on desktop starts almost instantaneously.
+ */
+export function prewarmTelegramMediaOnServer(file: Partial<CloudDriveFile>): void {
+  if (typeof window === 'undefined') return;
+  const tgParams = file.telegramFileId && file.telegramBotToken
+    ? { fileId: file.telegramFileId, botToken: file.telegramBotToken }
+    : extractTelegramParamsQuick(file.viewUrl || file.url);
+  if (!tgParams?.fileId || !tgParams?.botToken) return;
+
+  const key = `${tgParams.botToken}:${tgParams.fileId}`;
+  const now = Date.now();
+  const prev = prewarmedTelegramMedia.get(key) || 0;
+  if (now - prev < 8 * 60 * 1000) return;
+
+  prewarmedTelegramMedia.set(key, now);
+  if (prewarmedTelegramMedia.size > 60) {
+    const first = prewarmedTelegramMedia.keys().next().value;
+    if (first) prewarmedTelegramMedia.delete(first);
+  }
+
+  void fetch(resolveApiUrl('/api/telegram/prewarm'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      fileId: tgParams.fileId,
+      botToken: tgParams.botToken,
+      name: file.name || '',
+      type: file.type || '',
+      size: typeof file.size === 'number' ? file.size : undefined,
+    }),
+  }).catch(() => {});
 }
 
 /**

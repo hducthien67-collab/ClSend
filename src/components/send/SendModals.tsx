@@ -102,7 +102,7 @@ export const SendModals: React.FC<SendModalsProps> = ({
             onClick={onCloseViewingImage}
           >
             <div
-              className="relative max-w-2xl max-h-[85dvh] bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden p-2"
+              className="clsend-modal-enter relative max-w-2xl max-h-[85dvh] bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden p-2"
               onClick={(e) => e.stopPropagation()}
             >
               <button
@@ -129,7 +129,7 @@ export const SendModals: React.FC<SendModalsProps> = ({
             onClick={onCloseViewingVideo}
           >
             <div
-              className="relative max-w-3xl w-full bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl flex flex-col animate-in zoom-in-95 duration-150"
+              className="clsend-modal-enter relative max-w-3xl w-full bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl flex flex-col"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Header */}
@@ -182,7 +182,7 @@ export const SendModals: React.FC<SendModalsProps> = ({
             onClick={onCloseQuickChoice}
           >
             <div
-              className="bg-slate-900 border border-slate-700/80 rounded-2xl p-4 sm:p-5 w-full max-w-sm shadow-2xl space-y-4 text-left animate-in zoom-in-95 duration-150"
+              className="clsend-modal-enter bg-slate-900 border border-slate-700/80 rounded-2xl p-4 sm:p-5 w-full max-w-sm shadow-2xl space-y-4 text-left"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
@@ -217,7 +217,7 @@ export const SendModals: React.FC<SendModalsProps> = ({
                     onCloseQuickChoice();
                     fileInputRef.current?.click();
                   }}
-                  className="p-3 rounded-xl bg-slate-800/90 hover:bg-slate-750 border border-slate-700/80 hover:border-emerald-500/50 flex flex-col items-center justify-center gap-1.5 text-center transition-all active:scale-95 group shadow-sm focus-visible:ring-2 focus-visible:ring-emerald-400 focus:outline-none"
+                  className="clsend-card-interactive p-3 rounded-xl bg-slate-800/90 hover:bg-slate-750 border border-slate-700/80 hover:border-emerald-500/50 flex flex-col items-center justify-center gap-1.5 text-center group shadow-sm focus-visible:ring-2 focus-visible:ring-emerald-400 focus:outline-none cursor-pointer"
                 >
                   <div className="w-7 h-7 rounded-lg bg-slate-700/50 group-hover:bg-emerald-500/20 flex items-center justify-center text-slate-200 group-hover:text-emerald-400 transition-colors">
                     <FileText className="w-4 h-4" />
@@ -234,7 +234,7 @@ export const SendModals: React.FC<SendModalsProps> = ({
                     onCloseQuickChoice();
                     folderInputRef.current?.click();
                   }}
-                  className="p-3 rounded-xl bg-slate-800/90 hover:bg-slate-750 border border-slate-700/80 hover:border-amber-500/50 flex flex-col items-center justify-center gap-1.5 text-center transition-all active:scale-95 group shadow-sm focus-visible:ring-2 focus-visible:ring-amber-400 focus:outline-none"
+                  className="clsend-card-interactive p-3 rounded-xl bg-slate-800/90 hover:bg-slate-750 border border-slate-700/80 hover:border-amber-500/50 flex flex-col items-center justify-center gap-1.5 text-center group shadow-sm focus-visible:ring-2 focus-visible:ring-amber-400 focus:outline-none cursor-pointer"
                 >
                   <div className="w-7 h-7 rounded-lg bg-slate-700/50 group-hover:bg-amber-500/20 flex items-center justify-center text-slate-200 group-hover:text-amber-400 transition-colors">
                     <Folder className="w-4 h-4" />
@@ -252,7 +252,7 @@ export const SendModals: React.FC<SendModalsProps> = ({
                     onCloseQuickChoice();
                     onOpenTextModal('', target || undefined);
                   }}
-                  className="p-3 rounded-xl bg-slate-800/90 hover:bg-slate-750 border border-slate-700/80 hover:border-sky-500/50 flex flex-col items-center justify-center gap-1.5 text-center transition-all active:scale-95 group shadow-sm focus-visible:ring-2 focus-visible:ring-sky-400 focus:outline-none"
+                  className="clsend-card-interactive p-3 rounded-xl bg-slate-800/90 hover:bg-slate-750 border border-slate-700/80 hover:border-sky-500/50 flex flex-col items-center justify-center gap-1.5 text-center group shadow-sm focus-visible:ring-2 focus-visible:ring-sky-400 focus:outline-none cursor-pointer"
                 >
                   <div className="w-7 h-7 rounded-lg bg-slate-700/50 group-hover:bg-sky-500/20 flex items-center justify-center text-slate-200 group-hover:text-sky-400 transition-colors">
                     <AlignLeft className="w-4 h-4" />
@@ -269,7 +269,7 @@ export const SendModals: React.FC<SendModalsProps> = ({
                     onCloseQuickChoice();
                     onPasteAction();
                   }}
-                  className="p-3 rounded-xl bg-slate-800/90 hover:bg-slate-750 border border-slate-700/80 hover:border-teal-500/50 flex flex-col items-center justify-center gap-1.5 text-center transition-all active:scale-95 group shadow-sm focus-visible:ring-2 focus-visible:ring-teal-400 focus:outline-none"
+                  className="clsend-card-interactive p-3 rounded-xl bg-slate-800/90 hover:bg-slate-750 border border-slate-700/80 hover:border-teal-500/50 flex flex-col items-center justify-center gap-1.5 text-center group shadow-sm focus-visible:ring-2 focus-visible:ring-teal-400 focus:outline-none cursor-pointer"
                 >
                   <div className="w-7 h-7 rounded-lg bg-slate-700/50 group-hover:bg-teal-500/20 flex items-center justify-center text-slate-200 group-hover:text-teal-400 transition-colors">
                     <Clipboard className="w-4 h-4" />
@@ -305,7 +305,7 @@ export const SendModals: React.FC<SendModalsProps> = ({
             onClick={onCloseUrlModal}
           >
             <div
-              className="bg-[#181e29] border border-slate-700/80 rounded-2xl sm:rounded-3xl p-4 sm:p-6 w-full max-w-sm sm:max-w-md shadow-2xl space-y-3.5 text-left animate-in zoom-in-95 duration-150 my-auto"
+              className="clsend-modal-enter bg-[#181e29] border border-slate-700/80 rounded-2xl sm:rounded-3xl p-4 sm:p-6 w-full max-w-sm sm:max-w-md shadow-2xl space-y-3.5 text-left my-auto"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between">
@@ -443,7 +443,7 @@ export const SendModals: React.FC<SendModalsProps> = ({
             onClick={onCloseTextModal}
           >
             <div
-              className="bg-[#181e29] border border-slate-700/80 rounded-2xl sm:rounded-3xl p-4 sm:p-6 w-full max-w-sm sm:max-w-md shadow-2xl space-y-3.5 text-left animate-in zoom-in-95 duration-150 my-auto"
+              className="clsend-modal-enter bg-[#181e29] border border-slate-700/80 rounded-2xl sm:rounded-3xl p-4 sm:p-6 w-full max-w-sm sm:max-w-md shadow-2xl space-y-3.5 text-left my-auto"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between">

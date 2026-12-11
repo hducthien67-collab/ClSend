@@ -970,7 +970,7 @@ const ReceiveViewComponent: React.FC = () => {
                   type="button"
                   onClick={handleSaveAllToCloudDrive}
                   disabled={isSavingAllToCloud}
-                  className="px-3 py-2 rounded-xl bg-sky-600/90 hover:bg-sky-500 disabled:bg-sky-700/60 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                  className="clsend-chip-interactive px-3 py-2 rounded-xl bg-sky-600/90 hover:bg-sky-500 disabled:bg-sky-700/60 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0"
                   title={t('receive.save_all')}
                 >
                   {isSavingAllToCloud ? (
@@ -984,7 +984,7 @@ const ReceiveViewComponent: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleExportHistory}
-                  className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 transition-colors cursor-pointer"
+                  className="clsend-chip-interactive p-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 cursor-pointer"
                   title={pick('Sao lưu dữ liệu lịch sử (.json)', 'Backup history (.json)', '备份接收记录 (.json)')}
                 >
                   <Database className="w-4 h-4 text-teal-400" />
@@ -993,7 +993,7 @@ const ReceiveViewComponent: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowClearConfirm(true)}
-                  className="p-2 rounded-xl bg-slate-900 hover:bg-rose-950 text-slate-400 hover:text-rose-300 border border-slate-800 hover:border-rose-500/40 transition-colors cursor-pointer"
+                  className="clsend-chip-interactive p-2 rounded-xl bg-slate-900 hover:bg-rose-950 text-slate-400 hover:text-rose-300 border border-slate-800 hover:border-rose-500/40 cursor-pointer"
                   title={pick('Xóa tất cả lịch sử nhận', 'Clear all received history', '清空全部接收记录')}
                 >
                   <Trash2 className="w-4 h-4 text-rose-400" />
@@ -1142,11 +1142,15 @@ const ReceiveViewComponent: React.FC = () => {
                             {isGuestSender && <span className="text-amber-400 font-medium">· {pick('Khách', 'Guest', '访客')}</span>}
                             <span>·</span>
                             <span className="tabular-nums">{timeStr}</span>
-                            {item.transferMode === 'p2p_webrtc' && (
+                            {item.transferMode === 'p2p_webrtc' ? (
                               <span className="text-emerald-400 inline-flex items-center gap-1 font-semibold">
                                 · <Zap className="w-3 h-3" /> {item.connectionType === 'lan' ? pick('Trực tiếp LAN', 'LAN Direct', '局域网直传') : pick('Trực tiếp P2P', 'P2P Direct', 'P2P 直传')}
                               </span>
-                            )}
+                            ) : item.transferMode === 'cloud_relay' && !isSavedInCloud ? (
+                              <span className="text-sky-400 inline-flex items-center gap-1 font-medium">
+                                · <Cloud className="w-3 h-3" /> {pick('Online Cloud', 'Online Cloud', '云端中继')}
+                              </span>
+                            ) : null}
                             {isSavedInCloud && (
                               <span className="text-sky-400 inline-flex items-center gap-1 font-medium">
                                 · <Cloud className="w-3 h-3" /> {pick('Đã lưu Cloud', 'Cloud', '已存云盘')}
@@ -1198,11 +1202,15 @@ const ReceiveViewComponent: React.FC = () => {
                             <span className="truncate max-w-[180px]">{senderLabel}</span>
                             <span>·</span>
                             <span className="tabular-nums">{timeStr}</span>
-                            {item.transferMode === 'p2p_webrtc' && (
+                            {item.transferMode === 'p2p_webrtc' ? (
                               <span className="text-emerald-400 inline-flex items-center gap-1 font-semibold">
                                 · <Zap className="w-3 h-3" /> {item.connectionType === 'lan' ? pick('Trực tiếp LAN', 'LAN Direct', '局域网直传') : pick('Trực tiếp P2P', 'P2P Direct', 'P2P 直传')}
                               </span>
-                            )}
+                            ) : item.transferMode === 'cloud_relay' ? (
+                              <span className="text-sky-400 inline-flex items-center gap-1 font-medium">
+                                · <Cloud className="w-3 h-3" /> {pick('Online Cloud', 'Online Cloud', '云端中继')}
+                              </span>
+                            ) : null}
                             {isGuestSender && <span className="text-amber-400">· {pick('Khách', 'Guest', '访客')}</span>}
                             {isTeraBox && <span className="text-sky-400 font-medium">· TeraBox</span>}
                             {isSavedInCloud && (
@@ -1233,7 +1241,7 @@ const ReceiveViewComponent: React.FC = () => {
                           id={`accept-transfer-${item.id}`}
                           type="button"
                           onClick={() => handleAccept(item.id)}
-                          className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                          className="clsend-chip-interactive px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                         >
                           <Check className="w-3.5 h-3.5" />
                           <span>{t('receive.accept')}</span>
@@ -1242,7 +1250,7 @@ const ReceiveViewComponent: React.FC = () => {
                           id={`decline-transfer-${item.id}`}
                           type="button"
                           onClick={() => handleDecline(item.id)}
-                          className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium flex items-center gap-1 cursor-pointer"
+                          className="clsend-chip-interactive px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium flex items-center gap-1 cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
                           <span>{t('receive.reject')}</span>
@@ -1258,7 +1266,7 @@ const ReceiveViewComponent: React.FC = () => {
                                 href={firstUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                                className="clsend-chip-interactive px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 text-xs font-semibold flex items-center gap-1.5"
                                 title={firstUrl}
                               >
                                 <ExternalLink className="w-3.5 h-3.5" />
@@ -1269,7 +1277,7 @@ const ReceiveViewComponent: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => handleCopyText(item.id, item.textContent)}
-                              className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                              className={`clsend-chip-interactive px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
                                 copiedId === item.id
                                   ? 'bg-emerald-600 text-white'
                                   : 'bg-slate-800 hover:bg-slate-700 text-slate-100'

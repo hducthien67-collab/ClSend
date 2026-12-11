@@ -75,8 +75,6 @@ import {
   DesktopNotificationPermissionState,
 } from '../../utils/desktopNotification';
 
-import { pushPageRoute } from '../../utils/urlRoute';
-
 export interface MobileSettingsViewProps {
   isOpen: boolean;
   onClose: () => void;
@@ -195,12 +193,9 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
       : nextScreen;
 
   const syncMobileSettingsRoute = (nextScreen: MobileSettingsScreen) => {
-    const base = basePage || 'send';
     const segName = getMobileTabSegment(nextScreen);
     selfReportedTabRef.current = segName;
     onActiveTabChange?.(segName);
-    const segs = !segName ? [base, 'settings'] : [base, 'settings', segName];
-    pushPageRoute(segs);
   };
 
   const navigateScreen = (nextScreen: MobileSettingsScreen) => {
@@ -408,9 +403,24 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
       setPasswordError(null);
       setPasswordSuccess(null);
       setShowLogoutAllConfirm(false);
-      getPwaStorageEstimate().then(setStorageInfo).catch(() => {});
     }
   }, [isOpen, initialScreen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      getPwaStorageEstimate()
+        .then((info) => {
+          if (!cancelled) setStorageInfo(info);
+        })
+        .catch(() => {});
+    }, 220);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [isOpen]);
 
   // Keep local form fields synced with live settings/profile without kicking user off their active screen
   useEffect(() => {

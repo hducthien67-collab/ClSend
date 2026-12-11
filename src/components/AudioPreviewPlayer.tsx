@@ -181,7 +181,8 @@ export const AudioPreviewPlayer: React.FC<AudioPreviewPlayerProps> = ({
             try {
               const fb = await resolveMediaFallbackUrl(activeSrc, undefined, {
                 allowManifestAssembly: true,
-                maxManifestBytes: 120 * 1024 * 1024
+                maxManifestBytes: 120 * 1024 * 1024,
+                mediaKind: 'audio'
               });
               if (fb?.url && fb.url !== activeSrc) {
                 if (fb.revoke) {

@@ -261,6 +261,7 @@ export async function resolveMediaFallbackUrl(
   options?: {
     allowManifestAssembly?: boolean;
     maxManifestBytes?: number;
+    mediaKind?: 'video' | 'audio' | 'image';
   }
 ): Promise<{ url: string; revoke?: boolean } | null> {
   if (!srcUrl || srcUrl.startsWith('data:') || srcUrl.startsWith('blob:')) return null;
@@ -305,7 +306,7 @@ export async function resolveMediaFallbackUrl(
   const b2ObjectId = extractObjectIdFromUrl(srcUrl);
   if (b2ObjectId) {
     const cachedB2 = await getCachedResolvedUrlSqlite(`b2:${b2ObjectId}`);
-    if (cachedB2?.resolvedUrl) {
+    if (cachedB2?.resolvedUrl && cachedB2.resolvedUrl !== srcUrl) {
       return { url: cachedB2.resolvedUrl, revoke: false };
     }
   }
@@ -330,7 +331,7 @@ export async function resolveMediaFallbackUrl(
       const maxAllowed = options?.allowManifestAssembly
         ? (options.maxManifestBytes ?? 260 * 1024 * 1024)
         : 60 * 1024 * 1024;
-      if (totalBytes > 0 && totalBytes <= maxAllowed) {
+      if (options?.allowManifestAssembly && totalBytes > 0 && totalBytes <= maxAllowed) {
         try {
           const assembledBlob = await downloadTelegramManifestBlob(sqlTg.manifest, String(sqlTg.manifest?.name || 'media'));
           if (assembledBlob.size > 0) {
@@ -343,10 +344,36 @@ export async function resolveMediaFallbackUrl(
     const resolved = await resolveDirectTelegramFileUrl(tgParams.fileId, tgParams.botToken);
     if (resolved && resolved.directUrl) {
       if (!resolved.isLikelyManifest) {
-        return { url: resolved.directUrl, revoke: false };
+        const isPlayableStream = options?.mediaKind === 'video' || options?.mediaKind === 'audio';
+        if (!isPlayableStream) {
+          return { url: resolved.directUrl, revoke: false };
+        }
+        // For video/audio, raw api.telegram.org returns application/octet-stream which browsers reject.
+        // Only download as a properly MIME-typed Blob if explicitly allowed and compact (<= 60MB).
+        if (options?.allowManifestAssembly && (!resolved.fileSize || resolved.fileSize <= 60 * 1024 * 1024)) {
+          try {
+            const directRes = await fetchWithTimeout(resolved.directUrl, { method: 'GET', cache: 'no-cache' }, 45000);
+            if (directRes.ok) {
+              const rawBlob = await directRes.blob();
+              if (rawBlob.size > 0) {
+                const defaultMime = options.mediaKind === 'audio' ? 'audio/mpeg' : 'video/mp4';
+                let guessedMime = defaultMime;
+                try {
+                  const u = new URL(srcUrl, typeof window !== 'undefined' ? window.location.origin : 'https://localhost');
+                  const nameHint = u.searchParams.get('name') || resolved.filePath || '';
+                  guessedMime = resolveDownloadMime(nameHint, rawBlob.type || defaultMime);
+                  if (guessedMime === 'application/octet-stream') guessedMime = defaultMime;
+                } catch {}
+                const typedBlob = rawBlob.type === guessedMime ? rawBlob : new Blob([rawBlob], { type: guessedMime });
+                return { url: URL.createObjectURL(typedBlob), revoke: true };
+              }
+            }
+          } catch {}
+        }
+        return null;
       }
 
-      // Manifest file (.clsend_manifest.json): assemble shards client-side directly from Telegram CDN / proxy when requested or compact
+      // Manifest file (.clsend_manifest.json): assemble shards client-side directly from Telegram CDN / proxy when requested
       try {
         const manifestRes = await fetchWithTimeout(resolved.directUrl, { method: 'GET', cache: 'no-cache' }, 15000);
         if (manifestRes.ok) {
@@ -365,7 +392,7 @@ export async function resolveMediaFallbackUrl(
           const maxAllowed = options?.allowManifestAssembly
             ? (options.maxManifestBytes ?? 260 * 1024 * 1024)
             : 60 * 1024 * 1024;
-          if (totalBytes > 0 && totalBytes <= maxAllowed) {
+          if (options?.allowManifestAssembly && totalBytes > 0 && totalBytes <= maxAllowed) {
             const targetName = String(manifestJson?.name || 'media');
             const assembledBlob = await downloadTelegramManifestBlob(manifestJson, targetName);
             if (assembledBlob.size > 0) {

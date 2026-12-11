@@ -2002,8 +2002,8 @@ async function startServer() {
         let isPartial = false;
 
         if (rangeHeader && totalSize > 0) {
-          // 8MB window when cached on local disk (zero extra round-trips), 4MB live-piped window when cold
-          const adaptiveOpenCap = firstOverlapCached ? 8 * 1024 * 1024 : 4 * 1024 * 1024;
+          // 8MB window when cached on local disk (zero extra round-trips), 2MB live-piped window when cold for fast TTFB
+          const adaptiveOpenCap = firstOverlapCached ? 8 * 1024 * 1024 : 2 * 1024 * 1024;
           const parsedRange = parseByteRange(rangeHeader, totalSize, adaptiveOpenCap);
           if (!parsedRange.valid) {
             res.status(416).setHeader('Content-Range', `bytes */${totalSize}`);
@@ -2030,9 +2030,9 @@ async function startServer() {
           (shard) => totalSize <= 0 || (shard.end > reqStart && shard.start <= reqEnd)
         );
 
-        // Background-warm only 1 NEXT shard when no background shard fetch is active so active playback/seek Range keeps priority
+        // Background-warm up to 2 shards ahead so active playback/seek Range keeps smooth NVMe disk cache
         const scheduleNextShardPrefetch = (baseIdx: number) => {
-          if (tgShardFetchInFlight.size >= 1) return;
+          if (tgShardFetchInFlight.size >= 2) return;
           const targetShard = shardList[baseIdx + 1];
           if (!targetShard) return;
           void ensureCachedTelegramFile(
@@ -2106,20 +2106,46 @@ async function startServer() {
                     const tailPromises = subRanges.slice(1).map(async (sr): Promise<Buffer | null> => {
                       for (let retry = 0; retry < 3; retry++) {
                         try {
+                          if (retry >= 2) {
+                            await resolveTelegramFileUrl(shard.fileId, shard.botToken, '', true).catch(() => {});
+                          }
                           const r = await fetchTelegramWithRetry(
                             shard.fileId,
                             shard.botToken,
                             '',
                             { Range: `bytes=${sr.start}-${sr.end}` },
-                            30000
+                            18000
                           );
                           if (r.status === 206) {
                             const b = Buffer.from(await r.arrayBuffer());
                             if (b.length === sr.len) return b;
+                          } else if (r.status === 200) {
+                            const fullB = Buffer.from(await r.arrayBuffer());
+                            if (fullB.length >= sr.end + 1) {
+                              return fullB.subarray(sr.start, sr.end + 1);
+                            }
                           }
                         } catch {}
-                        await new Promise((r) => setTimeout(r, 250 * (retry + 1)));
+                        await new Promise((r) => setTimeout(r, 200 * (retry + 1)));
                       }
+                      // Guaranteed disk fallback so we never destroy an active HTTP 206 stream mid-transfer
+                      try {
+                        const diskPath = await ensureCachedTelegramFile(
+                          `shard_${shard.fileId}`,
+                          shard.fileId,
+                          shard.botToken
+                        );
+                        if (diskPath && fs.existsSync(diskPath) && fs.statSync(diskPath).size >= sr.end + 1) {
+                          const fd = fs.openSync(diskPath, 'r');
+                          try {
+                            const out = Buffer.alloc(sr.len);
+                            const readBytes = fs.readSync(fd, out, 0, sr.len, sr.start);
+                            if (readBytes === sr.len) return out;
+                          } finally {
+                            fs.closeSync(fd);
+                          }
+                        }
+                      } catch {}
                       return null;
                     });
                     const firstRes = await firstPromise;
@@ -2337,8 +2363,20 @@ async function startServer() {
             });
           }
 
-          if (!clientAborted && !isSmallMetadataProbe && overlappingShards.length > 0 && reqStart > 0) {
-            scheduleNextShardPrefetch(overlappingShards[overlappingShards.length - 1].idx);
+          if (!clientAborted && overlappingShards.length > 0) {
+            const currentShard = overlappingShards[0];
+            const safeCurrentKey = `shard_${currentShard.fileId}`.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 140);
+            const currentCachedPath = path.join(TG_CACHE_DIR, safeCurrentKey);
+            if (!fs.existsSync(currentCachedPath) && tgShardFetchInFlight.size < 2) {
+              void ensureCachedTelegramFile(
+                `shard_${currentShard.fileId}`,
+                currentShard.fileId,
+                currentShard.botToken
+              ).catch(() => {});
+            }
+            if (!isSmallMetadataProbe || reqStart === 0) {
+              scheduleNextShardPrefetch(overlappingShards[overlappingShards.length - 1].idx);
+            }
           }
 
           return res.end();
@@ -2577,6 +2615,26 @@ async function startServer() {
         fileUrl = resolvedDirect.fileUrl;
       }
 
+      // Non-blocking background faststart disk cache for cold single video files (<= 20MB) so repeat probes/seeks hit disk in <2ms
+      if (
+        fileId &&
+        effectiveBotToken &&
+        isMediaPreview &&
+        !hasCachedSingleOnDisk &&
+        !hasPreCachedSingle &&
+        ['.mp4', '.m4v', '.mov', '.webm', '.mkv'].includes(ext) &&
+        tgShardFetchInFlight.size < 2
+      ) {
+        const fastExt = ['.mp4', '.m4v', '.mov'].includes(ext) ? ext : '';
+        void ensureCachedTelegramFile(
+          `single_${fileId}${ext || '.bin'}`,
+          fileId,
+          effectiveBotToken,
+          fileUrl,
+          fastExt
+        ).catch(() => {});
+      }
+
       // Direct live proxy pipe (zero-buffering HTTP Range 206 pass-through!)
       const headers: Record<string, string> = {};
       if (req.headers.range) {
@@ -2664,6 +2722,112 @@ async function startServer() {
   app.head('/api/telegram/download', handleTelegramDownload);
   app.get('/api/telegram/download-dynamic', handleTelegramDownload);
   app.head('/api/telegram/download-dynamic', handleTelegramDownload);
+
+  // Quietly pre-warm manifest, getFile URLs, and Shard 0 / faststart single video cache before user hits Play
+  app.post('/api/telegram/prewarm', (req, res) => {
+    try {
+      const fileId = typeof req.body?.fileId === 'string' ? req.body.fileId.trim() : '';
+      const botToken = typeof req.body?.botToken === 'string' ? req.body.botToken.trim() : '';
+      const rawName = typeof req.body?.name === 'string' ? req.body.name : '';
+      const rawType = typeof req.body?.type === 'string' ? req.body.type : '';
+      const name = sanitizeServerFilename(rawName || 'media.mp4');
+
+      if (!fileId || !botToken) {
+        return res.json({ ok: true, skipped: true });
+      }
+
+      res.json({ ok: true, warming: true });
+
+      void (async () => {
+        try {
+          let manifest = loadCachedManifest(fileId);
+          let resolvedUrl = '';
+          let resolvedSize: number | undefined;
+
+          if (!manifest) {
+            const resolved = await resolveTelegramFileUrl(fileId, botToken, '', false);
+            resolvedUrl = resolved.fileUrl;
+            resolvedSize = resolved.fileSize;
+
+            if (
+              resolvedUrl &&
+              resolvedUrl.startsWith('https://api.telegram.org/file/bot') &&
+              (resolvedSize === undefined || resolvedSize <= 256 * 1024 || name.includes('.clsend_manifest'))
+            ) {
+              const probeRes = await fetchWithAbortTimeout(resolvedUrl, { headers: { Range: 'bytes=0-65535' } }, 15000);
+              if (probeRes.ok || probeRes.status === 206) {
+                let probeBuf = Buffer.from(await probeRes.arrayBuffer());
+                const contentRangeHdr = probeRes.headers.get('content-range') || '';
+                const totalFromRange = contentRangeHdr.match(/\/(\d+)/)?.[1];
+                const totalKnown = totalFromRange ? Number(totalFromRange) : Number(probeRes.headers.get('content-length') || resolvedSize || 0);
+                if (probeRes.status === 206 && totalKnown > probeBuf.length && totalKnown <= 256 * 1024) {
+                  const fullProbe = await fetchWithAbortTimeout(resolvedUrl, {}, 15000);
+                  if (fullProbe.ok) probeBuf = Buffer.from(await fullProbe.arrayBuffer());
+                }
+                if (probeBuf.length > 0 && probeBuf.length <= 256 * 1024) {
+                  const head = probeBuf.toString('utf-8', 0, Math.min(32, probeBuf.length)).trimStart();
+                  if (head.startsWith('{')) {
+                    try {
+                      const parsed = JSON.parse(probeBuf.toString('utf-8'));
+                      if (
+                        parsed &&
+                        (parsed.schema === 'clsend_tg_manifest_v2' ||
+                          (Array.isArray(parsed.shards) && parsed.shards.length > 0) ||
+                          (parsed.totalParts && Array.isArray(parsed.parts)))
+                      ) {
+                        saveCachedManifest(fileId, parsed);
+                        manifest = parsed;
+                      }
+                    } catch {}
+                  }
+                }
+              }
+            }
+          }
+
+          const isVideoOrAudio =
+            rawType.startsWith('video/') ||
+            rawType.startsWith('audio/') ||
+            /\.(mp4|m4v|mov|webm|mkv|avi|3gp|mp3|m4a|ogg|wav)$/i.test(String(manifest?.name || name));
+
+          if (manifest) {
+            let shards: Array<{ fileId: string; botToken: string }> = [];
+            if (manifest.schema === 'clsend_tg_manifest_v2' && Array.isArray(manifest.shards)) {
+              shards = manifest.shards.map((s: any) => ({
+                fileId: String(s.fileId),
+                botToken: String(s.botToken || botToken),
+              }));
+            } else if (Array.isArray(manifest.parts)) {
+              shards = manifest.parts.map((partId: string) => ({
+                fileId: String(partId),
+                botToken,
+              }));
+            }
+            for (const s of shards.slice(0, 4)) {
+              void resolveTelegramFileUrl(s.fileId, s.botToken, '', false).catch(() => {});
+            }
+            if (isVideoOrAudio && shards[0] && tgShardFetchInFlight.size < 2) {
+              void ensureCachedTelegramFile(`shard_${shards[0].fileId}`, shards[0].fileId, shards[0].botToken).catch(() => {});
+            }
+          } else if (isVideoOrAudio) {
+            const ext = path.extname(name).toLowerCase();
+            if (['.mp4', '.m4v', '.mov', '.webm', '.mkv'].includes(ext) && tgShardFetchInFlight.size < 2) {
+              const fastExt = ['.mp4', '.m4v', '.mov'].includes(ext) ? ext : '';
+              void ensureCachedTelegramFile(
+                `single_${fileId}${ext || '.bin'}`,
+                fileId,
+                botToken,
+                resolvedUrl,
+                fastExt
+              ).catch(() => {});
+            }
+          }
+        } catch {}
+      })();
+    } catch {
+      if (!res.headersSent) res.json({ ok: true });
+    }
+  });
 
   // SSRF-Safe External File Proxy Download (for CORS-restricted hosts like Catbox/Litterbox/Pomf/Custom URLs)
   app.get('/api/proxy-download', async (req, res) => {

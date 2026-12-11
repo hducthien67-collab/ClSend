@@ -5,6 +5,7 @@ import { downloadFileSafely, resolveMediaFallbackUrl } from '../utils/fileDownlo
 import { resolveApiUrl } from '../utils/apiOrigin';
 import { formatFileSize } from '../utils/fileUpload';
 import { useLanguage } from '../context/LanguageContext';
+import { resolveFastPreviewUrlForFile } from '../utils/sqliteFileEngine';
 
 interface ChatInlineVideoPlayerProps {
   src: string;
@@ -58,6 +59,8 @@ const ChatInlineVideoPlayerComponent: React.FC<ChatInlineVideoPlayerProps> = ({
   const triedFallbackRef = useRef(false);
 
   const [isReady, setIsReady] = useState(false);
+  const canonicalOriginSrcRef = useRef<string>(resolveApiUrl(src));
+  const triedOriginFallbackRef = useRef(false);
 
   useEffect(() => {
     setHasError(false);
@@ -65,9 +68,11 @@ const ChatInlineVideoPlayerComponent: React.FC<ChatInlineVideoPlayerProps> = ({
     setIsBuffering(false);
     setIsReady(false);
     triedFallbackRef.current = false;
+    triedOriginFallbackRef.current = false;
 
     let cancelled = false;
     const apiResolved = resolveApiUrl(src);
+    canonicalOriginSrcRef.current = apiResolved;
     if (!apiResolved || apiResolved.startsWith('blob:') || apiResolved.startsWith('data:')) {
       setResolvedSrc(apiResolved);
       return;
@@ -79,24 +84,39 @@ const ChatInlineVideoPlayerComponent: React.FC<ChatInlineVideoPlayerProps> = ({
       return;
     }
 
-    const tryQuickIdb = async (): Promise<Blob | null> => {
-      const results = await Promise.all(
-        keys.map((k) => getFileBlobLocally(k).catch(() => null))
-      );
-      return results.find((b): b is Blob => Boolean(b && b.size > 0)) || null;
+    const tryQuickIdbOrSqlite = async (): Promise<{ blob?: Blob | null; fastUrl?: string }> => {
+      const [idbResults, sqliteFast] = await Promise.all([
+        Promise.all(keys.map((k) => getFileBlobLocally(k).catch(() => null))),
+        resolveFastPreviewUrlForFile(
+          {
+            name: fileName,
+            url: src,
+            viewUrl: src,
+          },
+          { mediaKind: 'video' }
+        ).catch(() => null),
+      ]);
+      const hitBlob = idbResults.find((b): b is Blob => Boolean(b && b.size > 0));
+      if (hitBlob) return { blob: hitBlob };
+      if (sqliteFast?.url && sqliteFast.source === 'sqlite_b2') {
+        return { fastUrl: sqliteFast.url };
+      }
+      return {};
     };
 
     (async () => {
-      const foundBlob = await Promise.race([
-        tryQuickIdb(),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 150)),
+      const hit = await Promise.race([
+        tryQuickIdbOrSqlite(),
+        new Promise<{}>((resolve) => setTimeout(() => resolve({}), 180)),
       ]);
       if (cancelled) return;
-      if (foundBlob) {
+      if ('blob' in hit && hit.blob) {
         if (localBlobUrlRef.current) URL.revokeObjectURL(localBlobUrlRef.current);
-        const blobUrl = URL.createObjectURL(foundBlob);
+        const blobUrl = URL.createObjectURL(hit.blob);
         localBlobUrlRef.current = blobUrl;
         setResolvedSrc(blobUrl);
+      } else if ('fastUrl' in hit && hit.fastUrl) {
+        setResolvedSrc(hit.fastUrl);
       } else {
         setResolvedSrc(apiResolved);
       }
@@ -247,13 +267,25 @@ const ChatInlineVideoPlayerComponent: React.FC<ChatInlineVideoPlayerProps> = ({
                       }
                     } catch {}
                   }
+                  if (
+                    canonicalOriginSrcRef.current &&
+                    resolvedSrc !== canonicalOriginSrcRef.current &&
+                    !triedOriginFallbackRef.current
+                  ) {
+                    triedOriginFallbackRef.current = true;
+                    setResolvedSrc(canonicalOriginSrcRef.current);
+                    setHasError(false);
+                    return;
+                  }
                   if (!triedFallbackRef.current) {
                     triedFallbackRef.current = true;
                     try {
                       const isMobileUa = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
-                      const fb = await resolveMediaFallbackUrl(resolvedSrc, undefined, {
+                      const fallbackSource = canonicalOriginSrcRef.current || resolvedSrc;
+                      const fb = await resolveMediaFallbackUrl(fallbackSource, undefined, {
                         allowManifestAssembly: true,
-                        maxManifestBytes: isMobileUa ? 80 * 1024 * 1024 : 180 * 1024 * 1024
+                        maxManifestBytes: isMobileUa ? 80 * 1024 * 1024 : 180 * 1024 * 1024,
+                        mediaKind: 'video'
                       });
                       if (fb?.url && fb.url !== resolvedSrc) {
                         if (fb.revoke) {

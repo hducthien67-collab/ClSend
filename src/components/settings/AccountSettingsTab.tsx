@@ -132,13 +132,13 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
       </div>
 
       {/* Tên Thiết Bị */}
-      <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-3">
+      <div style={{ '--stagger-index': 0 } as React.CSSProperties} className="clsend-enter-stagger bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-3">
         <div className="flex items-center justify-between">
           <label className="text-xs font-bold text-white">{t('settings.device_name_label')}</label>
           <button
             type="button"
             onClick={onRandomizeDeviceName}
-            className="text-[11px] text-slate-400 hover:text-emerald-400 flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800"
+            className="clsend-chip-interactive text-[11px] text-slate-400 hover:text-emerald-400 flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 cursor-pointer"
           >
             <Shuffle className="w-3 h-3" />
             <span>{pick('Tên ngẫu nhiên', 'Random name', '随机名称')}</span>
@@ -153,7 +153,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
       </div>
 
       {/* Phần cứng & Ghép nối */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div style={{ '--stagger-index': 1 } as React.CSSProperties} className="clsend-enter-stagger grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
             {renderCurrentDeviceIcon('w-4 h-4')}
@@ -172,7 +172,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
           <button
             type="button"
             onClick={onCopyPairingCode}
-            className="px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 text-xs font-semibold flex items-center gap-1.5"
+            className="clsend-chip-interactive px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
           >
             {copiedPairingCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
             <span>{copiedPairingCode ? pick('Đã chép', 'Copied', '已复制') : pick('Chép', 'Copy', '复制')}</span>
@@ -181,7 +181,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
       </div>
 
       {/* Tùy chọn hoạt động */}
-      <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-3.5">
+      <div style={{ '--stagger-index': 2 } as React.CSSProperties} className="clsend-enter-stagger bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-3.5">
         <label className="flex items-center justify-between cursor-pointer">
           <div>
             <div className="text-xs font-semibold text-white">{t('settings.auto_accept_title')}</div>
@@ -323,7 +323,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
           type="button"
           onClick={onCleanStorage}
           disabled={isCleaningStorage}
-          className="px-3 py-1.5 rounded-lg bg-teal-600/20 hover:bg-teal-600/30 text-teal-300 text-xs font-semibold flex items-center gap-1.5 shrink-0"
+          className="clsend-chip-interactive px-3 py-1.5 rounded-lg bg-teal-600/20 hover:bg-teal-600/30 text-teal-300 text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer"
         >
           <Trash2 className="w-3.5 h-3.5" />
           <span>{pick('Dọn dẹp', 'Clean', '清理')}</span>
@@ -331,7 +331,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
       </div>
 
       {/* Ngôn ngữ giao diện / Language */}
-      <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-2.5">
+      <div style={{ '--stagger-index': 3 } as React.CSSProperties} className="clsend-enter-stagger bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-2.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Globe className="w-4 h-4 text-emerald-400" />
@@ -345,7 +345,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
               key={lang.code}
               type="button"
               onClick={() => setLanguage(lang.code)}
-              className={`px-2.5 py-2 rounded-xl text-xs font-bold border transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+              className={`clsend-chip-interactive px-2.5 py-2 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer ${
                 currentLang === lang.code
                   ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300 shadow-sm'
                   : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'

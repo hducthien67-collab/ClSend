@@ -28,6 +28,7 @@ import {
   FileText,
   Link as LinkIcon,
   Zap,
+  Cloud,
 } from 'lucide-react';
 import { downloadFileSafely, resolveMediaFallbackUrl } from '../../utils/fileDownload';
 import { resolveApiUrl } from '../../utils/apiOrigin';
@@ -462,11 +463,15 @@ export const MobileReceiveView: React.FC = () => {
                           {firstUrl ? <LinkIcon className="w-3.5 h-3.5" /> : <FileText className="w-3.5 h-3.5" />}
                         </span>
                         <span className="font-semibold text-white truncate">{senderLabel}</span>
-                        {item.transferMode === 'p2p_webrtc' && (
+                        {item.transferMode === 'p2p_webrtc' ? (
                           <span className="text-emerald-400 inline-flex items-center gap-0.5 font-semibold shrink-0">
                             <Zap className="w-3 h-3" /> {item.connectionType === 'lan' ? 'LAN' : 'P2P'}
                           </span>
-                        )}
+                        ) : item.transferMode === 'cloud_relay' ? (
+                          <span className="text-sky-400 inline-flex items-center gap-0.5 font-medium shrink-0">
+                            <Cloud className="w-3 h-3" /> Cloud
+                          </span>
+                        ) : null}
                         {isGuestSender && <span className="text-amber-400 shrink-0">· {pick('Khách', 'Guest')}</span>}
                         <span className="tabular-nums shrink-0">· {timeStr}</span>
                       </div>
@@ -577,11 +582,15 @@ export const MobileReceiveView: React.FC = () => {
                             {item.fileSize ? `${formatFileSize(item.fileSize)} · ` : ''}
                             {senderLabel} · {timeStr}
                           </span>
-                          {item.transferMode === 'p2p_webrtc' && (
+                          {item.transferMode === 'p2p_webrtc' ? (
                             <span className="text-emerald-400 font-semibold inline-flex items-center gap-0.5 shrink-0">
                               · <Zap className="w-3 h-3" /> {item.connectionType === 'lan' ? 'LAN' : 'P2P'}
                             </span>
-                          )}
+                          ) : item.transferMode === 'cloud_relay' ? (
+                            <span className="text-sky-400 font-medium inline-flex items-center gap-0.5 shrink-0">
+                              · <Cloud className="w-3 h-3" /> Cloud
+                            </span>
+                          ) : null}
                         </p>
                       </div>
 

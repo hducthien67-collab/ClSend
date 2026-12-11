@@ -27,6 +27,7 @@ import { useOptionalAuth } from '../context/AuthContext';
 import { useLanguage, pickLang, pickActiveLang } from '../context/LanguageContext';
 import { subscribeUserCloudFiles, syncVideoFileToCloud } from '../utils/cloudSync';
 import { ViewportModalPortal } from './ViewportModalPortal';
+import { prewarmTelegramMediaOnServer, resolveFastPreviewUrlForFile } from '../utils/sqliteFileEngine';
 
 /* 1. TYPES NỘI BỘ (Không cần file types riêng) */
 export interface VideoItem {
@@ -119,6 +120,29 @@ async function deleteVideoFromIndexedDB(id: string): Promise<void> {
   });
 }
 
+async function getSavedVideoBlobFromAllInOneDB(keys: string[]): Promise<Blob | null> {
+  if (keys.length === 0) return null;
+  try {
+    const db = await openVideoDatabase();
+    return await new Promise((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.getAll();
+      req.onsuccess = () => {
+        const items: Array<{ id?: string; title?: string; blob?: Blob }> = req.result || [];
+        const keySet = new Set(keys);
+        const hit = items.find(
+          (item) => item?.blob instanceof Blob && item.blob.size > 0 && ((item.id && keySet.has(item.id)) || (item.title && keySet.has(item.title)))
+        );
+        resolve(hit?.blob || null);
+      };
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
 function formatBytes(bytes?: number): string {
   if (!bytes || isNaN(bytes)) return '';
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
@@ -190,6 +214,8 @@ export default function AllInOneVideoPlayer({
   const autoRetriedMetadataRef = useRef<boolean>(false);
   const lastNetworkProgressAtRef = useRef<number>(Date.now());
   const triedMediaFallbackRef = useRef<boolean>(false);
+  const canonicalOriginSrcRef = useRef<string>('');
+  const triedOriginFallbackRef = useRef<boolean>(false);
 
   // Đọc danh sách video đã lưu trong IndexedDB khi khởi tạo (chỉ dùng cho chế độ standalone playlist)
   useEffect(() => {
@@ -327,6 +353,20 @@ export default function AllInOneVideoPlayer({
         console.error('Error loading initialFile:', err);
       }
     } else if (initialSrc) {
+      const normalizedInitialSrc = resolveApiUrl(initialSrc);
+      canonicalOriginSrcRef.current = normalizedInitialSrc;
+      triedOriginFallbackRef.current = false;
+
+      if (!normalizedInitialSrc.startsWith('blob:') && !normalizedInitialSrc.startsWith('data:')) {
+        prewarmTelegramMediaOnServer({
+          id: initialId,
+          name: initialTitle,
+          url: initialSrc,
+          viewUrl: initialSrc,
+          size: typeof initialSize === 'number' ? initialSize : undefined,
+        });
+      }
+
       const sizeStr = typeof initialSize === 'number' ? formatBytes(initialSize) : (initialSize || tRef.current('player.online_badge', 'Trực tuyến'));
       const titleStr = initialTitle || initialSrc.split('/').pop()?.split('?')[0] || tRef.current('player.video_label', 'Video');
       const stableId = initialSrc;
@@ -341,48 +381,99 @@ export default function AllInOneVideoPlayer({
         urlFileId,
         initialSrc.split('/api/files/view/')[1]?.split('?')[0],
         initialSrc.split('/api/files/download/')[1]?.split('?')[0],
+        initialSrc.split('/api/storage/view/')[1]?.split('?')[0],
+        initialSrc.split('/api/storage/download/')[1]?.split('?')[0],
         titleStr,
       ].filter(Boolean) as string[]));
 
-      const tryQuickIdbLookup = async (): Promise<Blob | null> => {
-        if (initialSrc.startsWith('blob:') || initialSrc.startsWith('data:')) return null;
-        const results = await Promise.all(
-          lookupKeys.map((k) => getFileBlobLocally(k).catch(() => null))
-        );
-        return results.find((b): b is Blob => Boolean(b && b.size > 0)) || null;
+      const tryFastLocalOrSqliteLookup = async (): Promise<{
+        blob?: Blob | null;
+        fastUrl?: string;
+        fastSource?: string;
+        revoke?: boolean;
+      }> => {
+        if (initialSrc.startsWith('blob:') || initialSrc.startsWith('data:')) return {};
+        const [idbResults, legacyVideoBlob, sqliteFast] = await Promise.all([
+          Promise.all(lookupKeys.map((k) => getFileBlobLocally(k).catch(() => null))),
+          getSavedVideoBlobFromAllInOneDB(lookupKeys).catch(() => null),
+          resolveFastPreviewUrlForFile(
+            {
+              id: initialId,
+              name: titleStr,
+              url: initialSrc,
+              viewUrl: initialSrc,
+            },
+            { mediaKind: 'video' }
+          ).catch(() => null),
+        ]);
+        const hitBlob =
+          idbResults.find((b): b is Blob => Boolean(b && b.size > 0)) ||
+          (legacyVideoBlob && legacyVideoBlob.size > 0 ? legacyVideoBlob : null);
+        if (hitBlob) {
+          return { blob: hitBlob };
+        }
+        if (
+          sqliteFast?.url &&
+          (sqliteFast.source === 'idb' || sqliteFast.source === 'sqlite_b2')
+        ) {
+          return {
+            fastUrl: sqliteFast.url,
+            fastSource: sqliteFast.source,
+            revoke: sqliteFast.revoke,
+          };
+        }
+        return {};
       };
 
       (async () => {
-        // Check IndexedDB keys in parallel (max 150ms) before starting live network stream
-        const foundBlob = await Promise.race([
-          tryQuickIdbLookup(),
-          new Promise<null>((resolve) => setTimeout(() => resolve(null), 150)),
+        // Check IndexedDB + Web SQLite direct URLs in parallel (200ms budget) before hitting origin proxy
+        const fastHit = await Promise.race([
+          tryFastLocalOrSqliteLookup(),
+          new Promise<{}>((resolve) => setTimeout(() => resolve({}), 200)),
         ]);
 
         if (isCancelled) return;
 
-        if (foundBlob) {
+        if ('blob' in fastHit && fastHit.blob) {
           if (activeBlobUrlRef.current) URL.revokeObjectURL(activeBlobUrlRef.current);
-          const resolvedSrc = URL.createObjectURL(foundBlob);
+          const resolvedSrc = URL.createObjectURL(fastHit.blob);
           activeBlobUrlRef.current = resolvedSrc;
 
           const cachedItem: VideoItem = {
             id: stableId,
             title: titleStr,
             src: resolvedSrc,
-            type: foundBlob?.type || 'video/mp4',
+            type: fastHit.blob?.type || 'video/mp4',
             size: sizeStr,
             isLocal: true,
-            blob: foundBlob
+            blob: fastHit.blob
           };
-          setPendingSaveFile(foundBlob);
+          setPendingSaveFile(fastHit.blob);
           setCurrentVideo(cachedItem);
           setPlaylist((prev) => [cachedItem, ...prev.filter((v) => v.id !== stableId)]);
           setPlaybackError(null);
           return;
         }
 
-        const normalizedInitialSrc = resolveApiUrl(initialSrc);
+        if ('fastUrl' in fastHit && fastHit.fastUrl) {
+          if (fastHit.revoke) {
+            if (activeBlobUrlRef.current) URL.revokeObjectURL(activeBlobUrlRef.current);
+            activeBlobUrlRef.current = fastHit.fastUrl;
+          }
+          const fastItem: VideoItem = {
+            id: stableId,
+            title: titleStr,
+            src: fastHit.fastUrl,
+            type: 'video/mp4',
+            size: sizeStr,
+            isLocal: Boolean(fastHit.revoke),
+          };
+          setCurrentVideo(fastItem);
+          setPlaylist((prev) => [fastItem, ...prev.filter((v) => v.id !== stableId)]);
+          setPlaybackError(null);
+          return;
+        }
+
         const networkItem: VideoItem = {
           id: stableId,
           title: titleStr,
@@ -394,6 +485,32 @@ export default function AllInOneVideoPlayer({
         setCurrentVideo(networkItem);
         setPlaylist((prev) => [networkItem, ...prev.filter((v) => v.id !== stableId)]);
         setPlaybackError(null);
+
+        // If cold SQLite/IDB finished right after 200ms and <video> still has readyState === 0, upgrade only for local IDB Blob or cached B2 URL
+        if (!normalizedInitialSrc.startsWith('blob:') && !normalizedInitialSrc.startsWith('data:')) {
+          const lateHit = await tryFastLocalOrSqliteLookup();
+          if (isCancelled) return;
+          if (videoRef.current && videoRef.current.readyState > 0) {
+            if ('fastUrl' in lateHit && lateHit.fastUrl && lateHit.revoke) {
+              try { URL.revokeObjectURL(lateHit.fastUrl); } catch {}
+            }
+            return;
+          }
+          if ('blob' in lateHit && lateHit.blob) {
+            if (activeBlobUrlRef.current) URL.revokeObjectURL(activeBlobUrlRef.current);
+            const resolvedSrc = URL.createObjectURL(lateHit.blob);
+            activeBlobUrlRef.current = resolvedSrc;
+            setPendingSaveFile(lateHit.blob);
+            setCurrentVideo((prev) => (prev ? { ...prev, src: resolvedSrc, isLocal: true, blob: lateHit.blob! } : prev));
+          } else if (
+            'fastUrl' in lateHit &&
+            lateHit.fastUrl &&
+            lateHit.fastSource === 'sqlite_b2' &&
+            lateHit.fastUrl !== normalizedInitialSrc
+          ) {
+            setCurrentVideo((prev) => (prev ? { ...prev, src: lateHit.fastUrl!, isLocal: false } : prev));
+          }
+        }
       })();
     }
 
@@ -404,7 +521,7 @@ export default function AllInOneVideoPlayer({
         activeBlobUrlRef.current = null;
       }
     };
-  }, [initialFile, initialSrc, initialTitle, initialSize]);
+  }, [initialFile, initialId, initialSrc, initialTitle, initialSize]);
 
   const wakeControls = () => {
     setShowControls(true);
@@ -433,7 +550,7 @@ export default function AllInOneVideoPlayer({
     setIsMetadataLoading(Boolean(nextSrc && !nextSrc.startsWith('blob:') && !nextSrc.startsWith('data:')));
   }, [currentVideo?.src]);
 
-  // Phát hiện & tự phục hồi khi luồng mạng thực sự bị treo (không ngắt ngang khi trình duyệt vẫn đang tải file lớn)
+  // Phát hiện stream treo thực sự (không ngắt ngang khi trình duyệt đang tải hợp lệ hoặc ép tải 260MB vào RAM)
   useEffect(() => {
     if (metadataWatchdogRef.current) {
       clearTimeout(metadataWatchdogRef.current);
@@ -451,62 +568,83 @@ export default function AllInOneVideoPlayer({
     const checkStall = async () => {
       if (cancelled) return;
       const v = videoRef.current;
-      if (!v || v.readyState > 0 || playbackError) return;
+      if (!v || playbackError) return;
+      if (v.readyState > 0 || v.buffered.length > 0) {
+        setIsMetadataLoading(false);
+        return;
+      }
+
       const now = Date.now();
       const elapsed = now - startedAt;
       const sinceProgress = now - lastNetworkProgressAtRef.current;
       const isActivelyDownloading =
-        v.networkState === HTMLMediaElement.NETWORK_LOADING ||
-        sinceProgress < 25000 ||
-        v.buffered.length > 0;
+        v.networkState === HTMLMediaElement.NETWORK_LOADING && sinceProgress < 20000;
 
-      // Cho phép file dung lượng lớn (>100MB) tải metadata/moov tối đa 3 phút miễn là luồng vẫn đang chạy
-      if (isActivelyDownloading && elapsed < 180000) {
+      // Nếu trình duyệt vẫn đang nhận dữ liệu hoặc mới mở, giữ nguyên kết nối để phát progressive từ giây đầu
+      if (isActivelyDownloading && elapsed < 75000) {
         metadataWatchdogRef.current = setTimeout(() => {
           void checkStall();
-        }, 15000);
+        }, 8000);
         return;
       }
 
-      // Thử chuyển sang đường dẫn dự phòng (?proxy=1 cho Storage/B2 hoặc direct Telegram CDN / ghép mảnh) trước khi reset
-      if (!triedMediaFallbackRef.current) {
-        triedMediaFallbackRef.current = true;
-        try {
-          const isMobileUa = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
-          const fb = await resolveMediaFallbackUrl(src, initialId, {
-            allowManifestAssembly: true,
-            maxManifestBytes: isMobileUa ? 120 * 1024 * 1024 : 260 * 1024 * 1024
-          });
-          if (!cancelled && fb?.url && fb.url !== src) {
-            if (fb.revoke) {
-              if (activeBlobUrlRef.current) URL.revokeObjectURL(activeBlobUrlRef.current);
-              activeBlobUrlRef.current = fb.url;
+      // Chỉ thử đường dẫn dự phòng nhẹ (IDB / B2 / proxy) khi stream đứng im không có tiến trình mạng >= 15s
+      if (sinceProgress >= 15000) {
+        if (
+          canonicalOriginSrcRef.current &&
+          src !== canonicalOriginSrcRef.current &&
+          !triedOriginFallbackRef.current
+        ) {
+          triedOriginFallbackRef.current = true;
+          setCurrentVideo((prev) =>
+            prev ? { ...prev, src: canonicalOriginSrcRef.current, isLocal: false } : prev
+          );
+          setIsMetadataLoading(true);
+          return;
+        }
+
+        if (!triedMediaFallbackRef.current) {
+          triedMediaFallbackRef.current = true;
+          try {
+            const fb = await resolveMediaFallbackUrl(src, initialId, {
+              allowManifestAssembly: false,
+              mediaKind: 'video'
+            });
+            if (!cancelled && fb?.url && fb.url !== src) {
+              if (fb.revoke) {
+                if (activeBlobUrlRef.current) URL.revokeObjectURL(activeBlobUrlRef.current);
+                activeBlobUrlRef.current = fb.url;
+              }
+              setCurrentVideo((prev) =>
+                prev ? { ...prev, src: fb.url, isLocal: Boolean(fb.revoke) } : prev
+              );
+              setIsMetadataLoading(true);
+              return;
             }
-            setCurrentVideo((prev) =>
-              prev ? { ...prev, src: fb.url, isLocal: Boolean(fb.revoke) } : prev
-            );
-            setIsMetadataLoading(true);
-            return;
-          }
-        } catch {}
+          } catch {}
+        }
       }
 
-      if (!autoRetriedMetadataRef.current) {
+      if (!autoRetriedMetadataRef.current && sinceProgress >= 22000 && elapsed < 75000) {
         autoRetriedMetadataRef.current = true;
         setIsMetadataLoading(true);
         setRetrySeed((s) => s + 1);
-      } else {
+      } else if (elapsed >= 90000 && sinceProgress >= 25000) {
         wantsPlayRef.current = false;
         setIsMetadataLoading(false);
         setIsPlayPending(false);
         setIsBuffering(false);
         setPlaybackError(tRef.current('player.stream_failed', 'Không thể tải luồng video trực tiếp. Vui lòng thử lại hoặc tải tệp về máy.'));
+      } else {
+        metadataWatchdogRef.current = setTimeout(() => {
+          void checkStall();
+        }, 8000);
       }
     };
 
     metadataWatchdogRef.current = setTimeout(() => {
       void checkStall();
-    }, 45000);
+    }, 15000);
 
     return () => {
       cancelled = true;
@@ -1077,12 +1215,16 @@ export default function AllInOneVideoPlayer({
           </div>
         )}
 
-        {currentVideo?.src && (
+        {currentVideo?.src && (() => {
+          const isMobileUa = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+          const saveData = typeof navigator !== 'undefined' && Boolean((navigator as any).connection?.saveData);
+          const preloadMode: 'auto' | 'metadata' = (!isMobileUa && !saveData) ? 'auto' : 'metadata';
+          return (
           <video
             key={`${currentVideo.src}::${retrySeed}`}
             ref={videoRef}
             src={currentVideo.src}
-            preload="auto"
+            preload={preloadMode}
             playsInline
             {...({ 'webkit-playsinline': 'true', 'x-webkit-playsinline': 'true', 'x-webkit-airplay': 'allow' } as any)}
             onClick={togglePlay}
@@ -1244,18 +1386,45 @@ export default function AllInOneVideoPlayer({
                       return;
                     }
                   }
+                  const savedLegacyBlob = await getSavedVideoBlobFromAllInOneDB(candidates);
+                  if (savedLegacyBlob && savedLegacyBlob.size > 0) {
+                    if (activeBlobUrlRef.current) URL.revokeObjectURL(activeBlobUrlRef.current);
+                    const blobUrl = URL.createObjectURL(savedLegacyBlob);
+                    activeBlobUrlRef.current = blobUrl;
+                    setCurrentVideo((prev) => prev ? { ...prev, src: blobUrl, isLocal: true, blob: savedLegacyBlob } : prev);
+                    setPlaybackError(null);
+                    setIsBuffering(false);
+                    return;
+                  }
                 } catch {}
 
-                // 2. Fallback URL recovery (?proxy=1 for B2/storage endpoints, direct Telegram CDN URL, or client-side manifest assembly)
+                // 2. If fast/cached URL failed, immediately restore canonical server proxy URL first
+                if (
+                  canonicalOriginSrcRef.current &&
+                  currentVideo.src !== canonicalOriginSrcRef.current &&
+                  !triedOriginFallbackRef.current
+                ) {
+                  triedOriginFallbackRef.current = true;
+                  setCurrentVideo((prev) =>
+                    prev ? { ...prev, src: canonicalOriginSrcRef.current, isLocal: false } : prev
+                  );
+                  setPlaybackError(null);
+                  setIsMetadataLoading(true);
+                  return;
+                }
+
+                // 3. Fallback URL recovery (?proxy=1 for B2/storage endpoints, typed Blob assembly for Telegram)
                 const numericHint = parseFormattedByteHint(initialSize);
                 const isMobileUa = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
                 const maxBlobFallbackBytes = isMobileUa ? 120 * 1024 * 1024 : 260 * 1024 * 1024;
+                const fallbackTargetUrl = canonicalOriginSrcRef.current || currentVideo.src;
                 if (!triedMediaFallbackRef.current) {
                   triedMediaFallbackRef.current = true;
                   try {
-                    const fb = await resolveMediaFallbackUrl(currentVideo.src, initialId, {
+                    const fb = await resolveMediaFallbackUrl(fallbackTargetUrl, initialId, {
                       allowManifestAssembly: true,
-                      maxManifestBytes: maxBlobFallbackBytes
+                      maxManifestBytes: maxBlobFallbackBytes,
+                      mediaKind: 'video'
                     });
                     if (fb?.url && fb.url !== currentVideo.src) {
                       if (fb.revoke) {
@@ -1272,16 +1441,16 @@ export default function AllInOneVideoPlayer({
                   } catch {}
                 }
 
-                // 3. If streaming failed on a moderate network file (<= 260MB desktop / 120MB mobile), attempt clean multi-range Blob assembly once
+                // 4. If streaming failed on a moderate network file (<= 260MB desktop / 120MB mobile), attempt clean multi-range Blob assembly once
                 if (
                   numericHint <= maxBlobFallbackBytes &&
-                  (currentVideo.src.includes('/api/telegram/download') ||
-                    currentVideo.src.includes('/api/files/view/') ||
-                    currentVideo.src.includes('/api/storage/view/'))
+                  (fallbackTargetUrl.includes('/api/telegram/download') ||
+                    fallbackTargetUrl.includes('/api/files/view/') ||
+                    fallbackTargetUrl.includes('/api/storage/view/'))
                 ) {
                   try {
                     const assembledBlob = await fetchVerifiedBlobFromUrl(
-                      resolveApiUrl(currentVideo.src),
+                      resolveApiUrl(fallbackTargetUrl),
                       currentVideo.title || 'video.mp4',
                       numericHint || undefined,
                       { forceRangeProbe: true }
@@ -1310,7 +1479,8 @@ export default function AllInOneVideoPlayer({
             }}
             className="w-full h-full object-contain cursor-pointer"
           />
-        )}
+          );
+        })()}
 
         {currentVideo?.src && !isPlaying && !isPlayPending && !playbackError && (
           <button

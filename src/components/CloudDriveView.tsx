@@ -58,10 +58,11 @@ import { AudioPreviewPlayer } from './AudioPreviewPlayer';
 import { getVideoWebWatchUrl, openVideoInWebTab } from '../utils/videoWatch';
 import { PersistentVideoPlayerModal } from './PersistentVideoPlayerModal';
 import { saveVideoToIndexedDB } from './AllInOneVideoPlayer';
+import { storeFileBlobLocally } from '../utils/idbStorage';
 import { subscribeUserCloudFiles } from '../utils/cloudSync';
 import { ViewportModalPortal } from './ViewportModalPortal';
 import { playDeleteSound } from '../utils/sound';
-import { prewarmSqliteEngine, recordFileOpenedSqlite, warmBatchResolvedUrlsSqlite } from '../utils/sqliteFileEngine';
+import { prewarmSqliteEngine, prewarmTelegramMediaOnServer, recordFileOpenedSqlite, warmBatchResolvedUrlsSqlite } from '../utils/sqliteFileEngine';
 
 const CloudDriveViewComponent: React.FC = () => {
   const { currentUser, userProfile, settings } = useAuth();
@@ -419,14 +420,18 @@ const CloudDriveViewComponent: React.FC = () => {
         await setDoc(doc(db, 'cloud_files', docId), docData);
         trackAchievementActivity(currentUser.uid, 'cloud_upload').catch(() => {});
 
-        // Store small videos (<= 15MB) once in IndexedDB for instant preview without bloating PWA storage
-        if ((category === 'video' || file.type.startsWith('video/')) && file.size <= 15 * 1024 * 1024) {
+        // Cache uploaded videos (<= 250MB on Desktop) in both IndexedDB stores for instant 0ms playback matching mobile
+        if ((category === 'video' || file.type.startsWith('video/')) && file.size <= 250 * 1024 * 1024) {
           saveVideoToIndexedDB({
             id: docId,
             title: file.name,
             blob: file,
             size: formatFileSize(file.size)
           }).catch(() => {});
+          storeFileBlobLocally(docId, file).catch(() => {});
+          storeFileBlobLocally(file.name, file).catch(() => {});
+          if (fileObjectId) storeFileBlobLocally(fileObjectId, file).catch(() => {});
+          if (fileTelegramFileId) storeFileBlobLocally(fileTelegramFileId, file).catch(() => {});
         }
 
         // Cache file in local P2P Community Swarm for instant peer acceleration
@@ -660,6 +665,9 @@ const CloudDriveViewComponent: React.FC = () => {
   const handleFileCardClick = (file: CloudDriveFile) => {
     void recordFileOpenedSqlite(file.id);
     const isVideo = file.category === 'video' || (file.type && file.type.startsWith('video/')) || file.name.match(/\.(mp4|webm|mov|mkv|avi|m4v|3gp)$/i);
+    if (isVideo) {
+      prewarmTelegramMediaOnServer(file);
+    }
     const isImage = file.category === 'image' || (file.type && file.type.startsWith('image/')) || file.name.match(/\.(jpg|jpeg|png|webp|gif|svg|bmp)$/i);
     const mediaSrc = file.viewUrl || file.url;
 
@@ -859,7 +867,7 @@ const CloudDriveViewComponent: React.FC = () => {
               type="button"
               disabled={uploading}
               onClick={() => fileInputRef.current?.click()}
-              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/20 flex items-center gap-2 transition-all disabled:opacity-50"
+              className="clsend-chip-interactive px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/20 flex items-center gap-2 disabled:opacity-50 cursor-pointer"
             >
               {uploading ? (
                 <>
@@ -1125,7 +1133,12 @@ const CloudDriveViewComponent: React.FC = () => {
             <div
               key={file.id}
               onClick={() => handleFileCardClick(file)}
-              onMouseEnter={() => { void warmBatchResolvedUrlsSqlite([file]); }}
+              onMouseEnter={() => {
+                void warmBatchResolvedUrlsSqlite([file]);
+                if (file.category === 'video' || (file.type && file.type.startsWith('video/'))) {
+                  prewarmTelegramMediaOnServer(file);
+                }
+              }}
               style={{ '--stagger-index': Math.min(fileIdx, 10) } as React.CSSProperties}
               className="scroll-card-item clsend-card-grid-item clsend-enter-stagger clsend-card-interactive group bg-slate-900/95 border border-slate-800 hover:border-emerald-500/40 hover:bg-slate-900 rounded-2xl p-4 transition-[border-color,background-color,transform] duration-150 shadow-sm cursor-pointer flex flex-col justify-between"
             >
@@ -1630,7 +1643,7 @@ const CloudDriveViewComponent: React.FC = () => {
             onClick={() => setBulkPendingDelete(null)}
           >
             <div
-              className="w-full max-w-sm sm:max-w-md bg-slate-900/98 border border-rose-500/40 rounded-3xl p-5 sm:p-6 shadow-2xl shadow-rose-950/40 space-y-4 animate-in zoom-in-95 text-slate-100 relative overflow-hidden"
+              className="clsend-modal-enter w-full max-w-sm sm:max-w-md bg-slate-900/98 border border-rose-500/40 rounded-3xl p-5 sm:p-6 shadow-2xl shadow-rose-950/40 space-y-4 text-slate-100 relative overflow-hidden"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="text-center space-y-3">
@@ -1681,7 +1694,7 @@ const CloudDriveViewComponent: React.FC = () => {
             onClick={() => setIsCloudUrlModalOpen(false)}
           >
             <div 
-              className="bg-[#181e29] border border-slate-700/80 rounded-2xl sm:rounded-3xl p-4 sm:p-6 w-full max-w-sm sm:max-w-md shadow-2xl space-y-3.5 text-left animate-in zoom-in-95 duration-150 my-auto"
+              className="clsend-modal-enter bg-[#181e29] border border-slate-700/80 rounded-2xl sm:rounded-3xl p-4 sm:p-6 w-full max-w-sm sm:max-w-md shadow-2xl space-y-3.5 text-left my-auto"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between">

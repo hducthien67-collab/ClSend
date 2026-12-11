@@ -34,13 +34,25 @@ export interface P2PReceivedText {
   connectionType?: P2PConnectionRoute;
 }
 
+export interface LanSignaledPeer {
+  uid: string;
+  deviceId: string;
+  displayName: string;
+  deviceName: string;
+  sameIp: boolean;
+  sameSubnet: boolean;
+  sameNetwork: boolean;
+}
+
 type P2PReceiveListener = (item: P2PReceivedFile) => void;
 type P2PTextReceiveListener = (item: P2PReceivedText) => void;
 type P2PStatusListener = () => void;
 
 const READ_BLOCK_SIZE = 4 * 1024 * 1024; // 4 MB read-ahead blocks eliminate per-64KB File.slice IPC overhead
-const HIGH_WATER_MARK = 8 * 1024 * 1024; // 8 MB SCTP pipeline buffer keeps LAN wire saturated
+const HIGH_WATER_MARK = 8 * 1024 * 1024; // 8 MB SCTP pipeline buffer keeps WAN/P2P wire saturated
 const LOW_WATER_MARK = 2 * 1024 * 1024;
+const LAN_HIGH_WATER_MARK = 12 * 1024 * 1024; // 12 MB deeper SCTP buffer maximizes local Wi-Fi/Ethernet throughput
+const LAN_LOW_WATER_MARK = 3 * 1024 * 1024;
 const PROGRESS_THROTTLE_MS = 90;
 const WARM_IDLE_TIMEOUT_MS = 90000;
 
@@ -157,6 +169,8 @@ class WebRtcP2PClient {
   private processedSignalIds = new Set<string>();
 
   private checkResolvers = new Map<string, (res: { online: boolean; sameNetwork: boolean }) => void>();
+  private lanListResolvers = new Map<string, (peers: LanSignaledPeer[]) => void>();
+  private lastLanPeers: LanSignaledPeer[] = [];
   private incomingSessions = new Map<string, IncomingPeerSession>();
   private warmSessions = new Map<string, WarmPeerSession>();
   private outgoingHandlers = new Map<string, (msg: any) => void>();
@@ -482,6 +496,16 @@ class WebRtcP2PClient {
           online: Boolean(msg.online),
           sameNetwork: Boolean(msg.sameNetwork),
         });
+      }
+      return;
+    }
+    if (type === 'peer:lan_list_result' && msg.requestId) {
+      const resolver = this.lanListResolvers.get(String(msg.requestId));
+      const peers: LanSignaledPeer[] = Array.isArray(msg.peers) ? msg.peers : [];
+      this.lastLanPeers = peers;
+      if (resolver) {
+        this.lanListResolvers.delete(String(msg.requestId));
+        resolver(peers);
       }
       return;
     }
@@ -921,6 +945,36 @@ class WebRtcP2PClient {
     return info.online;
   }
 
+  getSameLanPeerCount(): number {
+    return this.lastLanPeers.length;
+  }
+
+  async discoverSameNetworkPeers(timeoutMs = 700): Promise<LanSignaledPeer[]> {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      return [];
+    }
+    const reqId = `lan_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    return await new Promise<LanSignaledPeer[]>((resolve) => {
+      const timer = setTimeout(() => {
+        this.lanListResolvers.delete(reqId);
+        resolve(this.lastLanPeers);
+      }, timeoutMs);
+      this.lanListResolvers.set(reqId, (peers) => {
+        clearTimeout(timer);
+        resolve(peers);
+      });
+      const ok = this.sendRaw({
+        type: 'peer:list_lan',
+        requestId: reqId,
+      });
+      if (!ok) {
+        clearTimeout(timer);
+        this.lanListResolvers.delete(reqId);
+        resolve([]);
+      }
+    });
+  }
+
   private bumpWarmIdleTimer(sess: WarmPeerSession) {
     if (sess.idleTimer) clearTimeout(sess.idleTimer);
     sess.idleTimer = setTimeout(() => {
@@ -1195,8 +1249,9 @@ class WebRtcP2PClient {
     senderUid: string;
     senderName: string;
     senderDevice: string;
+    isLan?: boolean;
     isAborted: () => boolean;
-    onProgress?: (pct: number) => void;
+    onProgress?: (pct: number, speedBytesPerSec?: number) => void;
   }): Promise<{ ok: boolean; reason?: string }> {
     const {
       pc,
@@ -1207,28 +1262,45 @@ class WebRtcP2PClient {
       senderUid,
       senderName,
       senderDevice,
+      isLan = false,
       isAborted,
       onProgress,
     } = params;
 
+    const highWaterMark = isLan ? LAN_HIGH_WATER_MARK : HIGH_WATER_MARK;
+    const lowWaterMark = isLan ? LAN_LOW_WATER_MARK : LOW_WATER_MARK;
+
     dc.binaryType = 'arraybuffer';
-    dc.bufferedAmountLowThreshold = LOW_WATER_MARK;
+    dc.bufferedAmountLowThreshold = lowWaterMark;
 
     const sendChunkSize = getNegotiatedChunkSize(pc);
     let lastProgressAt = 0;
+    let lastSpeedBytes = 0;
+    let lastSpeedAt = performance.now();
+    let smoothedSpeedBps = 0;
 
-    const emitProgress = (pct: number, force = false) => {
+    const emitProgress = (pct: number, sentBytes = 0, force = false) => {
       if (!onProgress) return;
       const now = performance.now();
       if (force || now - lastProgressAt >= PROGRESS_THROTTLE_MS) {
+        const dtSec = (now - lastSpeedAt) / 1000;
+        if (dtSec >= 0.16 && sentBytes > lastSpeedBytes) {
+          const instantBps = (sentBytes - lastSpeedBytes) / dtSec;
+          smoothedSpeedBps =
+            smoothedSpeedBps > 0
+              ? Math.round(smoothedSpeedBps * 0.6 + instantBps * 0.4)
+              : Math.round(instantBps);
+          lastSpeedBytes = sentBytes;
+          lastSpeedAt = now;
+        }
         lastProgressAt = now;
-        onProgress(pct);
+        onProgress(pct, smoothedSpeedBps > 0 ? smoothedSpeedBps : undefined);
       }
     };
 
     const waitBufferDrain = () =>
       new Promise<void>((resolve) => {
-        if (dc.bufferedAmount <= LOW_WATER_MARK || dc.readyState !== 'open') {
+        if (dc.bufferedAmount <= lowWaterMark || dc.readyState !== 'open') {
           resolve();
           return;
         }
@@ -1242,7 +1314,7 @@ class WebRtcP2PClient {
         };
         dc.addEventListener('bufferedamountlow', finish);
         const poll = setInterval(() => {
-          if (dc.bufferedAmount <= LOW_WATER_MARK || dc.readyState !== 'open' || isAborted()) {
+          if (dc.bufferedAmount <= lowWaterMark || dc.readyState !== 'open' || isAborted()) {
             finish();
           }
         }, 12);
@@ -1265,7 +1337,7 @@ class WebRtcP2PClient {
         try {
           const ctrl = JSON.parse(ev.data);
           if (ctrl.kind === 'ack') {
-            emitProgress(100, true);
+            emitProgress(100, file.size, true);
             finish({ ok: true });
           }
         } catch {}
@@ -1277,7 +1349,7 @@ class WebRtcP2PClient {
       };
 
       const startPump = async () => {
-        emitProgress(5, true);
+        emitProgress(5, 0, true);
         try {
           dc.send(
             JSON.stringify({
@@ -1316,7 +1388,7 @@ class WebRtcP2PClient {
                 finish({ ok: false, reason: 'channel_closed' });
                 return;
               }
-              if (dc.bufferedAmount > HIGH_WATER_MARK) {
+              if (dc.bufferedAmount > highWaterMark) {
                 await waitBufferDrain();
               }
               const chunkEnd = Math.min(block.byteLength, pos + sendChunkSize);
@@ -1324,7 +1396,7 @@ class WebRtcP2PClient {
               pos = chunkEnd;
               const sentBytes = offset + pos;
               const pct = Math.min(98, 5 + Math.round((sentBytes / Math.max(1, file.size)) * 93));
-              emitProgress(pct);
+              emitProgress(pct, sentBytes);
             }
 
             offset = blockEnd;
@@ -1340,7 +1412,7 @@ class WebRtcP2PClient {
               fileSize: file.size,
             })
           );
-          emitProgress(99, true);
+          emitProgress(99, file.size, true);
 
           ackTimer = setTimeout(() => {
             finish({ ok: false, reason: 'ack_timeout' });
@@ -1360,7 +1432,7 @@ class WebRtcP2PClient {
 
   /**
    * Sends a batch of files over a pre-warmed or single WebRTC peer connection
-   * with up to 2 parallel DataChannels for LocalSend-grade multi-file speed.
+   * with up to 4 parallel DataChannels on LAN (2 on WAN) for LocalSend-grade multi-file speed.
    */
   async sendFilesBatchToPeer(params: {
     files: File[];
@@ -1369,8 +1441,8 @@ class WebRtcP2PClient {
     senderUid: string;
     senderName: string;
     senderDevice: string;
-    onFileProgress?: (index: number, pct: number) => void;
-    onFileComplete?: (index: number, ok: boolean, reason?: string) => void;
+    onFileProgress?: (index: number, pct: number, speedBytesPerSec?: number) => void;
+    onFileComplete?: (index: number, ok: boolean, reason?: string, connectionType?: P2PConnectionRoute) => void;
   }): Promise<{
     connected: boolean;
     results: Array<{ ok: boolean; reason?: string }>;
@@ -1423,7 +1495,12 @@ class WebRtcP2PClient {
       });
 
       let cursor = 0;
-      const CHANNEL_CONCURRENCY = eligibleIndices.length > 1 ? 2 : 1;
+      const isLanRoute = warmSess.route === 'lan';
+      const CHANNEL_CONCURRENCY = isLanRoute
+        ? Math.min(4, eligibleIndices.length)
+        : eligibleIndices.length > 1
+        ? 2
+        : 1;
 
       const runWarmWorker = async () => {
         while (cursor < eligibleIndices.length) {
@@ -1439,11 +1516,12 @@ class WebRtcP2PClient {
             senderUid,
             senderName,
             senderDevice,
+            isLan: isLanRoute,
             isAborted: () => warmSess.pc.connectionState === 'failed' || warmSess.pc.connectionState === 'closed',
-            onProgress: (pct) => onFileProgress?.(fileIdx, pct),
+            onProgress: (pct, speedBps) => onFileProgress?.(fileIdx, pct, speedBps),
           });
           results[fileIdx] = res;
-          onFileComplete?.(fileIdx, res.ok, res.reason);
+          onFileComplete?.(fileIdx, res.ok, res.reason, warmSess.route);
           try {
             dc.close();
           } catch {}

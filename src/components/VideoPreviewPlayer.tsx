@@ -49,19 +49,22 @@ export const VideoPreviewPlayer: React.FC<VideoPreviewPlayerProps> = ({
       setResolvedSrc(resolveApiUrl(baseUrl));
     }
 
-    void resolveFastPreviewUrlForFile({
-      id: fileId,
-      name: fileName,
-      url: fallbackUrl || src || '',
-      viewUrl: src || fallbackUrl || '',
-    }).then((fast) => {
+    void resolveFastPreviewUrlForFile(
+      {
+        id: fileId,
+        name: fileName,
+        url: fallbackUrl || src || '',
+        viewUrl: src || fallbackUrl || '',
+      },
+      { mediaKind: 'video' }
+    ).then((fast) => {
       if (cancelled) {
         if (fast.revoke && fast.url) {
           try { URL.revokeObjectURL(fast.url); } catch {}
         }
         return;
       }
-      if (fast.url && (fast.source === 'idb' || fast.source === 'sqlite_b2' || fast.source === 'sqlite_tg')) {
+      if (fast.url && (fast.source === 'idb' || fast.source === 'sqlite_b2')) {
         if (fast.revoke) revokeUrl = fast.url;
         setResolvedSrc(fast.url);
       }

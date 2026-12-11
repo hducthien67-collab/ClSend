@@ -47,6 +47,7 @@ export const CallOverlayModal: React.FC = () => {
     remoteMicMuted,
     remoteCamOff,
     isScreenSharing,
+    remoteScreenSharing,
     facingMode,
     isMinimized,
     connectionRoute,
@@ -69,6 +70,7 @@ export const CallOverlayModal: React.FC = () => {
 
   const stageRef = useRef<HTMLDivElement>(null);
   const localVideoRef = useRef<HTMLVideoElement>(null);
+  const localStageShareRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const miniVideoRef = useRef<HTMLVideoElement>(null);
   const voiceRingRef = useRef<HTMLDivElement>(null);
@@ -76,8 +78,7 @@ export const CallOverlayModal: React.FC = () => {
 
   const canScreenShare = useMemo(() => {
     if (typeof navigator === 'undefined') return false;
-    const isMobileUa = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
-    return !isMobileUa && Boolean((navigator.mediaDevices as any)?.getDisplayMedia);
+    return Boolean((navigator.mediaDevices as any)?.getDisplayMedia);
   }, []);
 
   const hasLocalVideoTrack = useMemo(() => {
@@ -90,17 +91,36 @@ export const CallOverlayModal: React.FC = () => {
     return Boolean(remoteStream && remoteStream.getVideoTracks().some((t) => t.readyState === 'live'));
   }, [remoteStream, remoteStreamRevision]);
 
-  // Attach local video preview
+  // Pause heavy background animations whenever expanded full-tab call overlay is active
   useEffect(() => {
-    const el = localVideoRef.current;
-    if (!el) return;
-    if (localStream && hasLocalVideoTrack && !isCamOff) {
-      el.srcObject = new MediaStream(localStream.getVideoTracks());
-      el.play().catch(() => {});
+    if (typeof document === 'undefined') return;
+    const isExpandedActive = callStatus !== 'idle' && !isMinimized;
+    if (isExpandedActive) {
+      document.body.classList.add('modal-open');
     } else {
-      el.srcObject = null;
+      document.body.classList.remove('modal-open');
     }
-  }, [localStream, localStreamRevision, hasLocalVideoTrack, isCamOff, isMinimized, callStatus]);
+    return () => {
+      document.body.classList.remove('modal-open');
+    };
+  }, [callStatus, isMinimized]);
+
+  // Attach local video preview (both PiP & full-stage self screen-share preview)
+  useEffect(() => {
+    const vidStream =
+      localStream && hasLocalVideoTrack && !isCamOff
+        ? new MediaStream(localStream.getVideoTracks())
+        : null;
+
+    if (localVideoRef.current) {
+      localVideoRef.current.srcObject = vidStream;
+      if (vidStream) localVideoRef.current.play().catch(() => {});
+    }
+    if (localStageShareRef.current) {
+      localStageShareRef.current.srcObject = vidStream && isScreenSharing ? vidStream : null;
+      if (vidStream && isScreenSharing) localStageShareRef.current.play().catch(() => {});
+    }
+  }, [localStream, localStreamRevision, hasLocalVideoTrack, isCamOff, isScreenSharing, isMinimized, callStatus]);
 
   // Attach remote video to main stage & minimized thumbnail
   useEffect(() => {
@@ -195,6 +215,8 @@ export const CallOverlayModal: React.FC = () => {
 
   const initialChar = (peer.displayName || 'U').trim().charAt(0).toUpperCase();
   const isVideoMode = callType === 'video' || hasRemoteVideoTrack || (hasLocalVideoTrack && !isCamOff);
+  const showRemoteVideoStage = Boolean(isVideoMode && hasRemoteVideoTrack && !remoteCamOff);
+  const showLocalShareMainStage = Boolean(isScreenSharing && hasLocalVideoTrack && !showRemoteVideoStage);
 
   const getStatusText = () => {
     if (callStatus === 'outgoing') {
@@ -369,19 +391,19 @@ export const CallOverlayModal: React.FC = () => {
     );
   }
 
-  // 3. Full Active Call Modal (Outgoing / Connecting / Connected / Ended)
+  // 3. Full-Tab Active Call Frame (Outgoing / Connecting / Connected / Ended)
   return createPortal(
-    <div className="fixed inset-0 z-[9995] bg-slate-950/90 flex items-center justify-center sm:p-4">
+    <div className="fixed inset-0 z-[9995] bg-[#060a14] flex flex-col">
       <div
         ref={stageRef}
-        className="clsend-modal-enter w-full h-full sm:h-[86vh] sm:max-w-4xl sm:rounded-3xl bg-[#090f1c] border-0 sm:border sm:border-slate-800 shadow-2xl flex flex-col overflow-hidden relative"
+        className="clsend-modal-enter w-full h-full bg-[#090f1c] flex flex-col overflow-hidden relative"
       >
         {/* Top Bar */}
-        <div className="px-4 py-3 bg-slate-950/80 border-b border-slate-800/80 flex items-center justify-between gap-3 shrink-0 z-20">
+        <div className="px-4 sm:px-6 py-3 bg-slate-950/85 border-b border-slate-800/80 flex items-center justify-between gap-3 shrink-0 z-20">
           <div className="flex items-center gap-3 min-w-0">
             {renderAvatar('w-9 h-9', 'text-sm')}
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="text-sm font-bold text-white truncate">{peer.displayName}</h3>
                 {connectionRoute !== 'unknown' && callStatus === 'connected' && (
                   <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold shrink-0">
@@ -391,6 +413,12 @@ export const CallOverlayModal: React.FC = () => {
                       : connectionRoute === 'direct'
                       ? 'P2P Direct'
                       : 'Relay'}
+                  </span>
+                )}
+                {remoteScreenSharing && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/35 text-[10px] font-bold shrink-0">
+                    <MonitorUp className="w-2.5 h-2.5" />
+                    {pick('Đang chia sẻ màn hình', 'Sharing screen', '正在共享屏幕')}
                   </span>
                 )}
                 {remoteMicMuted && (
@@ -454,9 +482,32 @@ export const CallOverlayModal: React.FC = () => {
           </div>
         )}
 
+        {/* Active local screen sharing status banner */}
+        {isScreenSharing && callStatus !== 'ended' && (
+          <div className="px-4 py-2 bg-sky-500/15 border-b border-sky-400/30 flex items-center justify-between gap-3 text-xs text-sky-200 shrink-0 z-20">
+            <div className="flex items-center gap-2 min-w-0">
+              <MonitorUp className="w-4 h-4 text-sky-300 shrink-0" />
+              <span className="font-semibold truncate">
+                {pick(
+                  'Bạn đang chia sẻ màn hình với độ nét cao',
+                  'You are sharing your screen in high clarity',
+                  '您正在高清共享屏幕'
+                )}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void toggleScreenShare()}
+              className="px-3 py-1 rounded-lg bg-rose-600/90 hover:bg-rose-500 text-white font-bold text-[11px] shrink-0 cursor-pointer transition-colors"
+            >
+              {pick('Dừng chia sẻ', 'Stop sharing', '停止共享')}
+            </button>
+          </div>
+        )}
+
         {/* Main Media Stage */}
         <div className="flex-1 min-h-0 relative bg-[#060a14] flex items-center justify-center overflow-hidden">
-          {isVideoMode && hasRemoteVideoTrack && !remoteCamOff ? (
+          {showRemoteVideoStage ? (
             <video
               ref={remoteVideoRef}
               autoPlay
@@ -464,6 +515,22 @@ export const CallOverlayModal: React.FC = () => {
               muted
               className="w-full h-full object-contain bg-black"
             />
+          ) : showLocalShareMainStage ? (
+            <div className="w-full h-full relative bg-black flex items-center justify-center">
+              <video
+                ref={localStageShareRef}
+                autoPlay
+                playsInline
+                muted
+                className="w-full h-full object-contain bg-black"
+              />
+              <div className="absolute top-3 left-3 px-3 py-1.5 rounded-xl bg-slate-950/80 border border-white/10 flex items-center gap-2">
+                {renderAvatar('w-6 h-6', 'text-[10px]')}
+                <span className="text-xs font-semibold text-white">
+                  {peer.displayName} • {pick('Đang xem màn hình của bạn', 'Viewing your screen', '正在观看您的屏幕')}
+                </span>
+              </div>
+            </div>
           ) : (
             <div className="flex flex-col items-center justify-center p-6 text-center space-y-5 relative z-10">
               <div className="relative flex items-center justify-center">
@@ -490,16 +557,22 @@ export const CallOverlayModal: React.FC = () => {
             </div>
           )}
 
-          {/* Local Camera / Screen Share PiP Preview */}
-          {hasLocalVideoTrack && !isCamOff && callStatus !== 'ended' && (
-            <div className="absolute bottom-4 right-4 w-28 sm:w-44 aspect-[3/4] sm:aspect-video rounded-2xl overflow-hidden border border-white/20 bg-slate-900 shadow-2xl z-20">
+          {/* Local Camera / Screen Share PiP Preview (when main stage isn't already showing our local screen share) */}
+          {hasLocalVideoTrack && !isCamOff && !showLocalShareMainStage && callStatus !== 'ended' && (
+            <div
+              className={`absolute bottom-4 right-4 rounded-2xl overflow-hidden border border-white/20 bg-black shadow-2xl z-20 ${
+                isScreenSharing ? 'w-36 sm:w-56 aspect-video' : 'w-28 sm:w-44 aspect-[3/4] sm:aspect-video'
+              }`}
+            >
               <video
                 ref={localVideoRef}
                 autoPlay
                 playsInline
                 muted
-                className={`w-full h-full object-cover ${
-                  facingMode === 'user' && !isScreenSharing ? '-scale-x-100' : ''
+                className={`w-full h-full ${
+                  isScreenSharing
+                    ? 'object-contain bg-black'
+                    : `object-cover ${facingMode === 'user' ? '-scale-x-100' : ''}`
                 }`}
               />
               {isScreenSharing && (
