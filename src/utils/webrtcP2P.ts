@@ -153,6 +153,7 @@ class WebRtcP2PClient {
 
   private fsUnsubscribe: (() => void) | null = null;
   private fsFallbackTimer: any = null;
+  private keepFirestoreForCall = false;
   private processedSignalIds = new Set<string>();
 
   private checkResolvers = new Map<string, (res: { online: boolean; sameNetwork: boolean }) => void>();
@@ -192,11 +193,21 @@ class WebRtcP2PClient {
     return () => this.callSignalListeners.delete(cb);
   }
 
+  setCallFirestoreFallback(active: boolean) {
+    this.keepFirestoreForCall = active;
+    if (active) {
+      this.enableFirestoreSignaling();
+    } else if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.disableFirestoreSignaling();
+    }
+  }
+
   sendCallSignal(payload: Record<string, unknown>, forceFirestoreFallback = false): boolean {
     if (!forceFirestoreFallback && this.ws && this.ws.readyState === WebSocket.OPEN) {
       return this.sendRaw(payload, false);
     }
     if (forceFirestoreFallback && payload.toUid && this.uid) {
+      this.keepFirestoreForCall = true;
       this.enableFirestoreSignaling();
       const serialized = JSON.parse(
         JSON.stringify({
@@ -375,7 +386,9 @@ class WebRtcP2PClient {
       sock.onopen = () => {
         this.wsConnectedOnce = true;
         this.reconnectDelayMs = 1500;
-        this.disableFirestoreSignaling();
+        if (!this.keepFirestoreForCall) {
+          this.disableFirestoreSignaling();
+        }
         this.sendRaw({
           type: 'peer:register',
           uid: this.uid,

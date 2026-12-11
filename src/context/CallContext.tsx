@@ -79,6 +79,7 @@ interface CallContextValue {
   connectionRoute: P2PConnectionRoute;
   durationSec: number;
   mediaWarning: string | null;
+  audioPlaybackBlocked: boolean;
   startCall: (input: StartCallInput) => Promise<void>;
   acceptIncomingCall: () => Promise<void>;
   declineIncomingCall: () => void;
@@ -88,6 +89,7 @@ interface CallContextValue {
   switchCamera: () => Promise<void>;
   toggleScreenShare: () => Promise<void>;
   setMinimized: (minimized: boolean) => void;
+  unlockRemoteAudio: () => void;
 }
 
 const CallContext = createContext<CallContextValue | undefined>(undefined);
@@ -130,6 +132,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [connectionRoute, setConnectionRoute] = useState<P2PConnectionRoute>('unknown');
   const [durationSec, setDurationSec] = useState(0);
   const [mediaWarning, setMediaWarning] = useState<string | null>(null);
+  const [audioPlaybackBlocked, setAudioPlaybackBlocked] = useState(false);
 
   // Mutable refs for race-free WebRTC signaling callbacks
   const pcRef = useRef<RTCPeerConnection | null>(null);
@@ -149,6 +152,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const makingOfferRef = useRef<boolean>(false);
   const ringTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const endResetTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const disconnectRecoveryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const connectedAtMsRef = useRef<number | null>(null);
   const loggedCallIdsRef = useRef<Set<string>>(new Set());
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -265,6 +269,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
           isCallEvent: true,
           callType: type,
           callDurationSec: elapsedSec,
+          callEndReason: reason,
         });
         await addDoc(collection(db, 'rooms', roomId, 'messages'), payload);
         if (roomCtx.isDirect) {
@@ -284,6 +289,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (ringTimeoutRef.current) {
       clearTimeout(ringTimeoutRef.current);
       ringTimeoutRef.current = null;
+    }
+    if (disconnectRecoveryTimerRef.current) {
+      clearTimeout(disconnectRecoveryTimerRef.current);
+      disconnectRecoveryTimerRef.current = null;
     }
     stopIncomingRingtone();
     stopOutgoingDialTone();
@@ -312,6 +321,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       cleanupPeerConnection();
       stopAllMediaTracks();
+      clsendWebRtcClient.setCallFirestoreFallback(false);
 
       if (playSound && callStatusRef.current !== 'idle' && callStatusRef.current !== 'ended') {
         playCallEndedSound();
@@ -326,6 +336,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setCallStatus('ended');
       setIsMinimized(false);
       setIsScreenSharing(false);
+      setAudioPlaybackBlocked(false);
 
       if (endResetTimeoutRef.current) {
         clearTimeout(endResetTimeoutRef.current);
@@ -345,11 +356,22 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setConnectionRoute('unknown');
         setDurationSec(0);
         setMediaWarning(null);
+        setAudioPlaybackBlocked(false);
         useFirestoreFallbackRef.current = false;
       }, 1500);
     },
     [cleanupPeerConnection, logCallSummaryToRoom, stopAllMediaTracks]
   );
+
+  const unlockRemoteAudio = useCallback(() => {
+    const audioEl = remoteAudioRef.current;
+    if (!audioEl) return;
+    audioEl.muted = false;
+    audioEl
+      .play()
+      .then(() => setAudioPlaybackBlocked(false))
+      .catch(() => {});
+  }, []);
 
   // Sync remote audio tracks continuously into the persistent hidden <audio> element
   useEffect(() => {
@@ -357,14 +379,20 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!audioEl) return;
     if (!remoteStream) {
       audioEl.srcObject = null;
+      setAudioPlaybackBlocked(false);
       return;
     }
     const audioTracks = remoteStream.getAudioTracks();
     if (audioTracks.length > 0) {
       audioEl.srcObject = new MediaStream(audioTracks);
-      audioEl.play().catch(() => {});
+      audioEl.muted = false;
+      audioEl
+        .play()
+        .then(() => setAudioPlaybackBlocked(false))
+        .catch(() => setAudioPlaybackBlocked(true));
     } else {
       audioEl.srcObject = null;
+      setAudioPlaybackBlocked(false);
     }
   }, [remoteStream, remoteStreamRevision]);
 
@@ -508,24 +536,27 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       pc.ontrack = (ev) => {
         const target = remoteStreamRef.current || new MediaStream();
-        if (ev.streams && ev.streams[0]) {
-          ev.streams[0].getTracks().forEach((t) => {
-            if (!target.getTracks().some((existing) => existing.id === t.id)) {
-              target.addTrack(t);
-            }
-            if (t.kind === 'video') {
-              setRemoteCamOff(false);
-              setCallType('video');
-            }
-          });
-        } else if (ev.track) {
-          if (!target.getTracks().some((existing) => existing.id === ev.track.id)) {
-            target.addTrack(ev.track);
+        const attachTrack = (t: MediaStreamTrack) => {
+          if (!target.getTracks().some((existing) => existing.id === t.id)) {
+            target.addTrack(t);
           }
-          if (ev.track.kind === 'video') {
+          if (t.kind === 'video') {
             setRemoteCamOff(false);
             setCallType('video');
           }
+          t.onended = () => {
+            target.removeTrack(t);
+            setRemoteStreamRevision((n) => n + 1);
+          };
+          t.onunmute = () => {
+            setRemoteStreamRevision((n) => n + 1);
+          };
+        };
+
+        if (ev.streams && ev.streams[0]) {
+          ev.streams[0].getTracks().forEach(attachTrack);
+        } else if (ev.track) {
+          attachTrack(ev.track);
         }
         remoteStreamRef.current = target;
         setRemoteStream(target);
@@ -548,12 +579,40 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (callIdRef.current !== cid) return;
         const st = pc.connectionState;
         if (st === 'connected') {
+          if (disconnectRecoveryTimerRef.current) {
+            clearTimeout(disconnectRecoveryTimerRef.current);
+            disconnectRecoveryTimerRef.current = null;
+          }
           if (callStatusRef.current !== 'connected') {
             connectedAtMsRef.current = Date.now();
             setCallStatus('connected');
             playCallConnectedSound();
           }
           void inspectRoute(pc);
+        } else if (st === 'disconnected') {
+          if (!disconnectRecoveryTimerRef.current && isInitiatorRef.current) {
+            disconnectRecoveryTimerRef.current = setTimeout(async () => {
+              disconnectRecoveryTimerRef.current = null;
+              if (callIdRef.current !== cid || pcRef.current !== pc) return;
+              if (pc.connectionState === 'disconnected' && pc.signalingState === 'stable') {
+                try {
+                  pc.restartIce();
+                  const offer = await pc.createOffer({ iceRestart: true });
+                  if (pc.signalingState === 'stable' && callIdRef.current === cid) {
+                    await pc.setLocalDescription(offer);
+                    sendSignal({
+                      type: 'call:offer',
+                      callId: cid,
+                      toUid: targetPeer.uid,
+                      toDeviceId: targetPeer.deviceId,
+                      sdp: pc.localDescription,
+                      callType: callTypeRef.current,
+                    });
+                  }
+                } catch {}
+              }
+            }, 2500);
+          }
         } else if (st === 'failed') {
           finalizeCall('error');
         }
@@ -566,14 +625,29 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const sendOfferOnPc = useCallback(
     async (pc: RTCPeerConnection, cid: string, targetPeer: CallPeerInfo) => {
-      if (makingOfferRef.current) return;
+      if (makingOfferRef.current || callIdRef.current !== cid) return;
       makingOfferRef.current = true;
       try {
+        // Wait briefly if a remote offer/answer exchange is settling
+        if (pc.signalingState !== 'stable') {
+          await new Promise<void>((resolve) => {
+            const timeout = setTimeout(resolve, 1200);
+            const onSig = () => {
+              if (pc.signalingState === 'stable') {
+                clearTimeout(timeout);
+                pc.removeEventListener('signalingstatechange', onSig);
+                resolve();
+              }
+            };
+            pc.addEventListener('signalingstatechange', onSig);
+          });
+        }
+        if (callIdRef.current !== cid || pc.signalingState !== 'stable') return;
         const offer = await pc.createOffer({
           offerToReceiveAudio: true,
           offerToReceiveVideo: true,
         });
-        if (pc.signalingState !== 'stable' && callIdRef.current !== cid) return;
+        if (callIdRef.current !== cid || pc.signalingState !== 'stable') return;
         await pc.setLocalDescription(offer);
         sendSignal({
           type: 'call:offer',
@@ -584,7 +658,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
           callType: callTypeRef.current,
         });
       } catch {
-        finalizeCall('error');
+        // Only terminate if no media connection exists yet
+        if (callStatusRef.current === 'connecting') {
+          finalizeCall('error');
+        }
       } finally {
         makingOfferRef.current = false;
       }
@@ -649,7 +726,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setConnectionRoute('unknown');
       setDurationSec(0);
       connectedAtMsRef.current = null;
-      useFirestoreFallbackRef.current = !clsendWebRtcClient.isSignalingSocketOpen();
+      const needsFs = !clsendWebRtcClient.isSignalingSocketOpen();
+      useFirestoreFallbackRef.current = needsFs;
+      clsendWebRtcClient.setCallFirestoreFallback(needsFs);
+      setAudioPlaybackBlocked(false);
       setCallStatus('outgoing');
 
       const { stream, actualHasVideo, actualHasAudio } = await acquireLocalMedia(wantVideo, initialFacing);
@@ -1136,6 +1216,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
 
         useFirestoreFallbackRef.current = !clsendWebRtcClient.isSignalingSocketOpen();
+        clsendWebRtcClient.setCallFirestoreFallback(useFirestoreFallbackRef.current);
         setCallId(msgCallId);
         setCallType(incomingType);
         setPeer(callerPeer);
@@ -1196,6 +1277,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
           // If WebSocket says peer is offline, try mirroring the invite once over Firestore signaling
           if (!useFirestoreFallbackRef.current) {
             useFirestoreFallbackRef.current = true;
+            clsendWebRtcClient.setCallFirestoreFallback(true);
             const targetPeer = peerRef.current;
             if (targetPeer) {
               clsendWebRtcClient.sendCallSignal(
@@ -1303,6 +1385,11 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!targetPeer) return;
         const pc = pcRef.current || createPeerConnection(msgCallId, targetPeer);
         try {
+          const polite = !isInitiatorRef.current;
+          const offerCollision = makingOfferRef.current || pc.signalingState !== 'stable';
+          if (offerCollision && !polite) {
+            return;
+          }
           await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
           remoteDescSetRef.current = true;
           for (const c of pendingIceRef.current) {
@@ -1320,7 +1407,9 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
             sdp: pc.localDescription,
           });
         } catch {
-          finalizeCall('error');
+          if (callStatusRef.current === 'connecting') {
+            finalizeCall('error');
+          }
         }
         return;
       }
@@ -1423,6 +1512,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     connectionRoute,
     durationSec,
     mediaWarning,
+    audioPlaybackBlocked,
     startCall,
     acceptIncomingCall,
     declineIncomingCall,
@@ -1432,6 +1522,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     switchCamera,
     toggleScreenShare,
     setMinimized: setIsMinimized,
+    unlockRemoteAudio,
   };
 
   return (

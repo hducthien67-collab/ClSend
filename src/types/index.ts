@@ -198,6 +198,10 @@ export interface ChatMessage {
   updateLevel?: 'major' | 'minor' | 'info';
   sourceLang?: string;
   translations?: Record<string, string>;
+  isCallEvent?: boolean;
+  callType?: 'audio' | 'video';
+  callDurationSec?: number;
+  callEndReason?: string;
 }
 
 export interface DirectTransfer {

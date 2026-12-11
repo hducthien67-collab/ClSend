@@ -19,9 +19,12 @@ import {
   Rocket,
   UserCheck,
   Clock,
+  Phone,
+  PhoneMissed,
 } from 'lucide-react';
 import { ChatAttachment, ChatMessage, ChatRoom } from '../../../types';
 import { useLanguage, pickLang } from '../../../context/LanguageContext';
+import { useCall } from '../../../context/CallContext';
 import { ChatInlineVideoPlayer } from '../../ChatInlineVideoPlayer';
 import { ChatMediaImage } from '../../ChatMediaImage';
 import { AutoTranslatedAnnouncementText } from '../../AutoTranslatedAnnouncementText';
@@ -166,6 +169,9 @@ interface MobileChatMessageItemProps {
   onDeleteMessage: (msgId: string) => void;
   onReportMessage: (msg: ChatMessage) => void;
   onOpenUserProfile: (profileUser: any) => void;
+  roomName?: string;
+  isDirectRoom?: boolean;
+  dmPeerTarget?: { uid: string; displayName: string; avatarUrl?: string | null; avatarColor?: string } | null;
 }
 
 const MobileChatMessageItem = React.memo<MobileChatMessageItemProps>(({
@@ -196,7 +202,11 @@ const MobileChatMessageItem = React.memo<MobileChatMessageItemProps>(({
   onDeleteMessage,
   onReportMessage,
   onOpenUserProfile,
+  roomName,
+  isDirectRoom,
+  dmPeerTarget,
 }) => {
+  const { startCall, callStatus } = useCall();
   const [copied, setCopied] = useState(false);
   const pick = <T = string,>(vi: T, en: T, zh?: T): T => pickLang(currentLang, vi, en, zh);
 
@@ -652,7 +662,79 @@ const MobileChatMessageItem = React.memo<MobileChatMessageItemProps>(({
             return null;
           })}
 
-          {msg.text && (() => {
+          {msg.text && msg.isCallEvent ? (() => {
+            const cleanText = getCachedCleanMessageText(msg.text, false);
+            const isMissedOrFailed =
+              (typeof msg.callDurationSec === 'number' && msg.callDurationSec === 0) ||
+              (msg.callEndReason && msg.callEndReason !== 'ended');
+            const isVidCall = msg.callType === 'video' || cleanText.startsWith('📹');
+            const displayLabel = cleanText.replace(/^(📞|📹)\s*/, '');
+            const target = isDirectRoom
+              ? dmPeerTarget
+              : !isMe && msg.senderId && msg.senderId !== currentUserUid && msg.senderId !== 'u_clsend_official'
+              ? {
+                  uid: msg.senderId,
+                  displayName: senderLiveName,
+                  avatarUrl: effectiveAvatarUrl,
+                  avatarColor: effectiveAvatarColor,
+                }
+              : null;
+
+            return (
+              <div className="flex items-center justify-between gap-2.5 py-0.5 min-w-[190px]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div
+                    className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 border ${
+                      isMissedOrFailed
+                        ? 'bg-rose-500/20 border-rose-400/35 text-rose-200'
+                        : isVidCall
+                        ? 'bg-sky-500/20 border-sky-400/35 text-sky-200'
+                        : 'bg-black/20 border-white/15 text-emerald-200'
+                    }`}
+                  >
+                    {isMissedOrFailed ? (
+                      <PhoneMissed className="w-3.5 h-3.5" />
+                    ) : isVidCall ? (
+                      <Video className="w-3.5 h-3.5" />
+                    ) : (
+                      <Phone className="w-3.5 h-3.5" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold leading-snug truncate">{displayLabel}</p>
+                    <p className="text-[9.5px] opacity-75">
+                      {isVidCall
+                        ? pick('Cuộc gọi video P2P', 'P2P Video Call', 'P2P 视频通话')
+                        : pick('Cuộc gọi thoại P2P', 'P2P Voice Call', 'P2P 语音通话')}
+                    </p>
+                  </div>
+                </div>
+                {target && (
+                  <button
+                    type="button"
+                    disabled={callStatus !== 'idle'}
+                    onClick={() =>
+                      void startCall({
+                        targetUid: target.uid,
+                        displayName: target.displayName,
+                        avatarUrl: target.avatarUrl,
+                        avatarColor: target.avatarColor,
+                        callType: isVidCall ? 'video' : 'audio',
+                        roomContext: {
+                          roomId: activeRoomId,
+                          roomName,
+                          isDirect: Boolean(isDirectRoom),
+                        },
+                      })
+                    }
+                    className="px-2 py-1 rounded-lg bg-black/25 hover:bg-black/40 disabled:opacity-40 text-[10.5px] font-bold text-white border border-white/15 shrink-0 cursor-pointer"
+                  >
+                    {pick('Gọi lại', 'Call back', '回拨')}
+                  </button>
+                )}
+              </div>
+            );
+          })() : msg.text && (() => {
             const isAnnouncementTranslation = activeRoomId === PUBLIC_ANNOUNCEMENT_ROOM_ID || isDevMsg;
             const shouldTranslateMessage = Boolean(roomTranslationEnabled);
             const targetTranslateLang = roomTranslationLang || currentLang;
@@ -732,6 +814,21 @@ export const MobileChatMessageFeed = React.memo<MobileChatMessageFeedProps>(({
   const isCurrentWebAdmin = Boolean(userProfileIsWebAdmin && !isCurrentUserDev);
   const isPublicRoomFeed = Boolean(activeRoomId === 'public-relay-lounge' || (activeRoom && activeRoom.isPrivate !== true));
   const selfDisplayName = memberNamesMap[currentUserUid || ''] || userProfileDisplayName || currentUserDisplayName || settingsDeviceName || pick('Bạn', 'You', '你');
+  const dmPeerTarget = useMemo(() => {
+    if (!activeRoom?.isDirect) return null;
+    const otherId =
+      activeRoom.dmParticipantIds?.find((id) => id && id !== currentUserUid) ||
+      activeRoom.members?.find((m) => m.uid && m.uid !== currentUserUid)?.uid;
+    if (!otherId) return null;
+    const memberObj = activeRoom.members?.find((m) => m.uid === otherId);
+    const meta = memberMetaMap[otherId];
+    return {
+      uid: otherId,
+      displayName: meta?.displayName || memberNamesMap[otherId] || memberObj?.displayName || activeRoom.name || 'User',
+      avatarUrl: meta?.avatarUrl || memberObj?.customAvatarUrl || null,
+      avatarColor: meta?.avatarColor || memberObj?.avatarColor || activeRoom.avatarColor || '#10B981',
+    };
+  }, [activeRoom, currentUserUid, memberMetaMap, memberNamesMap]);
 
   const getMsgMs = (m: ChatMessage) => {
     if (typeof m.timestamp === 'number' && m.timestamp > 0) return m.timestamp;
@@ -891,6 +988,9 @@ export const MobileChatMessageFeed = React.memo<MobileChatMessageFeedProps>(({
               onDeleteMessage={onDeleteMessage}
               onReportMessage={onReportMessage}
               onOpenUserProfile={onOpenUserProfile}
+              roomName={activeRoom?.name}
+              isDirectRoom={Boolean(activeRoom?.isDirect)}
+              dmPeerTarget={dmPeerTarget}
             />
           </React.Fragment>
         );

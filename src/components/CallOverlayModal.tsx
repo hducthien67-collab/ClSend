@@ -16,6 +16,7 @@ import {
   AlertCircle,
   Maximize,
   Minimize,
+  Volume2,
 } from 'lucide-react';
 import { useCall } from '../context/CallContext';
 import { useLanguage, pickLang } from '../context/LanguageContext';
@@ -51,6 +52,7 @@ export const CallOverlayModal: React.FC = () => {
     connectionRoute,
     durationSec,
     mediaWarning,
+    audioPlaybackBlocked,
     acceptIncomingCall,
     declineIncomingCall,
     hangupCall,
@@ -59,6 +61,7 @@ export const CallOverlayModal: React.FC = () => {
     switchCamera,
     toggleScreenShare,
     setMinimized,
+    unlockRemoteAudio,
   } = useCall();
 
   const { currentLang } = useLanguage();
@@ -132,6 +135,9 @@ export const CallOverlayModal: React.FC = () => {
       const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AC) return;
       ctx = new AC();
+      if (ctx.state === 'suspended') {
+        void ctx.resume().catch(() => {});
+      }
       const source = ctx.createMediaStreamSource(new MediaStream(audioTracks));
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 64;
@@ -321,6 +327,16 @@ export const CallOverlayModal: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
+          {audioPlaybackBlocked && (
+            <button
+              type="button"
+              onClick={unlockRemoteAudio}
+              title={pick('Bật loa cuộc gọi', 'Unmute call audio', '开启通话声音')}
+              className="w-8 h-8 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-300 flex items-center justify-center cursor-pointer animate-pulse"
+            >
+              <Volume2 className="w-3.5 h-3.5" />
+            </button>
+          )}
           <button
             type="button"
             onClick={toggleMic}
@@ -414,7 +430,23 @@ export const CallOverlayModal: React.FC = () => {
           </div>
         </div>
 
-        {/* Warning banner if mic/camera fallback occurred */}
+        {/* Warning banner if mic/camera fallback or audio autoplay block occurred */}
+        {audioPlaybackBlocked && callStatus !== 'ended' && (
+          <button
+            type="button"
+            onClick={unlockRemoteAudio}
+            className="px-4 py-2 bg-emerald-500/15 hover:bg-emerald-500/25 border-b border-emerald-500/35 flex items-center justify-center gap-2 text-xs font-bold text-emerald-300 shrink-0 z-20 cursor-pointer transition-colors"
+          >
+            <Volume2 className="w-4 h-4 shrink-0 animate-pulse" />
+            <span>
+              {pick(
+                'Trình duyệt đang chặn âm thanh tự động — Chạm vào đây để bật loa cuộc gọi',
+                'Browser blocked autoplay audio — Tap here to unmute call speaker',
+                '浏览器已拦截自动播放 — 点击此处开启通话声音'
+              )}
+            </span>
+          </button>
+        )}
         {mediaWarning && (
           <div className="px-4 py-2 bg-amber-500/10 border-b border-amber-500/25 flex items-center justify-center gap-2 text-xs text-amber-300 shrink-0 z-20">
             <AlertCircle className="w-3.5 h-3.5 shrink-0" />
