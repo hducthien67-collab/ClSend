@@ -37,7 +37,6 @@ import {
   RefreshCw,
   Share2,
   Zap,
-  Lock,
   Phone,
   Video
 } from 'lucide-react';
@@ -67,15 +66,6 @@ export const MobileSendView: React.FC = () => {
   const [onlineDevices, setOnlineDevices] = useState<PresenceDevice[]>([]);
   const [searchFilter, setSearchFilter] = useState('');
   const [peerFilter, setPeerFilter] = useState<'all' | 'verified' | 'blocked'>('all');
-  const [transferRouteMode, setTransferRouteMode] = useState<'auto_p2p' | 'strict_p2p' | 'cloud_only'>(() => {
-    try {
-      const saved = localStorage.getItem('clsend_transfer_route_mode');
-      if (saved === 'strict_p2p' || saved === 'cloud_only') return saved;
-      return 'auto_p2p';
-    } catch {
-      return 'auto_p2p';
-    }
-  });
   const [networkReady, setNetworkReady] = useState(false);
   const [p2pWarmTick, setP2pWarmTick] = useState(0);
   const [selectedTargetDevice, setSelectedTargetDevice] = useState<PresenceDevice | null>(null);
@@ -94,12 +84,6 @@ export const MobileSendView: React.FC = () => {
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('clsend_transfer_route_mode', transferRouteMode);
-    } catch {}
-  }, [transferRouteMode]);
 
   useEffect(() => {
     let cancelled = false;
@@ -272,76 +256,64 @@ export const MobileSendView: React.FC = () => {
       };
 
       // Strategy 1: Single-connection Batch WebRTC P2P DataChannels
-      if (transferRouteMode !== 'cloud_only') {
-        const batchOutcome = await clsendWebRtcClient
-          .sendFilesBatchToPeer({
-            files: readableFiles,
-            targetUid: target.uid,
-            targetDeviceId: target.deviceId,
-            senderUid: currentUser.uid,
-            senderName: senderDisplay,
-            senderDevice: settings?.deviceName || t('mobile_send.phone'),
-            onFileProgress: (idx, pct, speedBps) => {
-              filePercents[idx] = pct;
-              if (speedBps) setSendSpeedText(formatSpeed(speedBps));
-              updateOverallPct();
-            },
-            onFileComplete: (idx, ok, _reason, connType) => {
-              if (!ok) return;
-              p2pSucceeded.add(idx);
-              filePercents[idx] = 100;
-              updateOverallPct();
-              const file = readableFiles[idx];
-              p2pAudits.push(
-                (async () => {
-                  const thumbP2P =
-                    isImageFile(file) && file.size <= 8 * 1024 * 1024
-                      ? await Promise.race([
-                          generateImageThumbnail(file, 360, 0.72).catch(() => null),
-                          new Promise<null>((r) => setTimeout(() => r(null), 250)),
-                        ])
-                      : null;
-                  await addDoc(collection(db, 'transfers'), {
-                    senderId: currentUser.uid,
-                    senderName: senderDisplay,
-                    senderDevice: settings?.deviceName || t('mobile_send.phone'),
-                    receiverId: target.uid,
-                    receiverName: target.displayName || target.deviceName || t('mobile_send.receiver'),
-                    fileName: file.name,
-                    fileSize: file.size,
-                    fileType: file.type || 'application/octet-stream',
-                    fileUrl: '',
-                    fileData: thumbP2P && thumbP2P.length < 400000 ? thumbP2P : null,
-                    status: 'completed',
-                    transferMode: 'p2p_webrtc',
-                    connectionType: connType || 'unknown',
-                    createdAt: new Date().toISOString(),
-                  });
-                })()
-              );
-            },
-          })
-          .catch(() => ({ connected: false, results: [] }));
+      const batchOutcome = await clsendWebRtcClient
+        .sendFilesBatchToPeer({
+          files: readableFiles,
+          targetUid: target.uid,
+          targetDeviceId: target.deviceId,
+          senderUid: currentUser.uid,
+          senderName: senderDisplay,
+          senderDevice: settings?.deviceName || t('mobile_send.phone'),
+          onFileProgress: (idx, pct, speedBps) => {
+            filePercents[idx] = pct;
+            if (speedBps) setSendSpeedText(formatSpeed(speedBps));
+            updateOverallPct();
+          },
+          onFileComplete: (idx, ok, _reason, connType) => {
+            if (!ok) return;
+            p2pSucceeded.add(idx);
+            filePercents[idx] = 100;
+            updateOverallPct();
+            const file = readableFiles[idx];
+            p2pAudits.push(
+              (async () => {
+                const thumbP2P =
+                  isImageFile(file) && file.size <= 8 * 1024 * 1024
+                    ? await Promise.race([
+                        generateImageThumbnail(file, 360, 0.72).catch(() => null),
+                        new Promise<null>((r) => setTimeout(() => r(null), 250)),
+                      ])
+                    : null;
+                await addDoc(collection(db, 'transfers'), {
+                  senderId: currentUser.uid,
+                  senderName: senderDisplay,
+                  senderDevice: settings?.deviceName || t('mobile_send.phone'),
+                  receiverId: target.uid,
+                  receiverName: target.displayName || target.deviceName || t('mobile_send.receiver'),
+                  fileName: file.name,
+                  fileSize: file.size,
+                  fileType: file.type || 'application/octet-stream',
+                  fileUrl: '',
+                  fileData: thumbP2P && thumbP2P.length < 400000 ? thumbP2P : null,
+                  status: 'completed',
+                  transferMode: 'p2p_webrtc',
+                  connectionType: connType || 'unknown',
+                  createdAt: new Date().toISOString(),
+                });
+              })()
+            );
+          },
+        })
+        .catch(() => ({ connected: false, results: [] }));
 
-        if (!batchOutcome.connected) {
-          filePercents.fill(0);
-        }
+      if (!batchOutcome.connected) {
+        filePercents.fill(0);
       }
 
       // Strategy 2: Parallel Cloud Relay Fallback for remaining files
       const remainingIndices = readableFiles
         .map((_, idx) => idx)
         .filter((idx) => !p2pSucceeded.has(idx));
-
-      if (transferRouteMode === 'strict_p2p' && remainingIndices.length > 0) {
-        throw new Error(
-          pick(
-            '🔒 Chế độ Chỉ trực tiếp (0% máy chủ): Không thể mở kênh P2P tới thiết bị này.',
-            '🔒 Direct-Only Mode (0% server): Direct P2P unavailable, server relay blocked.',
-            '🔒 仅直连模式（0% 服务器）：无法建立 P2P 直连，已阻止走服务器中继。'
-          )
-        );
-      }
 
       if (remainingIndices.length > 0) {
         let cursor = 0;
@@ -459,31 +431,21 @@ export const MobileSendView: React.FC = () => {
       const senderDisplay =
         userProfile?.displayName || currentUser.displayName || settings?.deviceName || t('mobile_send.device_mobile');
 
-      if (transferRouteMode !== 'cloud_only') {
-        const p2pTextRes = await clsendWebRtcClient.sendTextToPeer({
-          text: cleanText,
-          targetUid: target.uid,
-          targetDeviceId: target.deviceId,
-          senderUid: currentUser.uid,
-          senderName: senderDisplay,
-          senderDevice: settings?.deviceName || t('mobile_send.phone'),
-        });
+      const p2pTextRes = await clsendWebRtcClient.sendTextToPeer({
+        text: cleanText,
+        targetUid: target.uid,
+        targetDeviceId: target.deviceId,
+        senderUid: currentUser.uid,
+        senderName: senderDisplay,
+        senderDevice: settings?.deviceName || t('mobile_send.phone'),
+      });
 
-        if (p2pTextRes.ok) {
-          trackAchievementActivity(currentUser.uid, 'p2p_transfer').catch(() => {});
-          const label = p2pTextRes.connectionType === 'lan' ? 'LAN P2P ⚡' : 'P2P ⚡';
-          showToast(`${label} ${t('mobile_send.send_text_success').replace('{name}', target.displayName || target.deviceName || '')}`, 'success');
-          setTextMessage('');
-          return;
-        }
-
-        if (transferRouteMode === 'strict_p2p') {
-          showToast(
-            pick('🔒 Chế độ Chỉ Cục bộ: Thiết bị nhận chưa sẵn sàng P2P.', '🔒 Local/Direct-Only Mode: Peer P2P unavailable.', '🔒 仅本地直连模式：对方 P2P 未就绪。'),
-            'error'
-          );
-          return;
-        }
+      if (p2pTextRes.ok) {
+        trackAchievementActivity(currentUser.uid, 'p2p_transfer').catch(() => {});
+        const label = p2pTextRes.connectionType === 'lan' ? 'LAN P2P ⚡' : 'P2P ⚡';
+        showToast(`${label} ${t('mobile_send.send_text_success').replace('{name}', target.displayName || target.deviceName || '')}`, 'success');
+        setTextMessage('');
+        return;
       }
 
       await addDoc(collection(db, 'transfers'), {
@@ -766,39 +728,6 @@ export const MobileSendView: React.FC = () => {
               <span>{blockedPeers.length}</span>
             </button>
           </div>
-
-          <button
-            type="button"
-            onClick={() =>
-              setTransferRouteMode((m) =>
-                m === 'auto_p2p' ? 'strict_p2p' : m === 'strict_p2p' ? 'cloud_only' : 'auto_p2p'
-              )
-            }
-            className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border flex items-center gap-1 whitespace-nowrap ${
-              transferRouteMode === 'strict_p2p'
-                ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
-                : transferRouteMode === 'cloud_only'
-                ? 'bg-sky-500/15 border-sky-500/35 text-sky-300'
-                : 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-            }`}
-          >
-            {transferRouteMode === 'strict_p2p' ? (
-              <>
-                <Lock className="w-3 h-3" />
-                <span>{pick('Chỉ Cục bộ', 'LAN Only', '仅本地')}</span>
-              </>
-            ) : transferRouteMode === 'cloud_only' ? (
-              <>
-                <Cloud className="w-3 h-3" />
-                <span>{pick('Online Cloud', 'Online Cloud', '云端 Online')}</span>
-              </>
-            ) : (
-              <>
-                <Zap className="w-3 h-3" />
-                <span>{pick('LAN/P2P', 'LAN/P2P', 'LAN/P2P')}</span>
-              </>
-            )}
-          </button>
         </div>
 
         <div className="relative">

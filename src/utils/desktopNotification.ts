@@ -15,6 +15,15 @@ import {
 declare global {
   interface Window {
     __TAURI_INTERNALS__?: Record<string, unknown>;
+    ClSendPlatform?: {
+      isTauri: boolean;
+      environment: 'tauri' | 'web';
+      ensureLocalStorage: () => Promise<unknown>;
+      saveMessage: (msg: Record<string, unknown>) => Promise<unknown>;
+      getMessages: () => Promise<unknown[]>;
+      saveVideo: (fileName: string, blobOrBytes: Blob | Uint8Array | ArrayBuffer) => Promise<unknown>;
+      notify: (title: string, body: string) => Promise<unknown>;
+    };
     electronAPI?: {
       isElectron?: boolean;
       sendNotification?: (title: string, body: string) => void;
@@ -132,7 +141,7 @@ export type DesktopNotificationPermissionState = NotificationPermission | 'unsup
 
 export function getDesktopNotificationPermission(): DesktopNotificationPermissionState {
   if (typeof window === 'undefined') return 'unsupported';
-  if (isElectronApp() && hasElectronBridge()) return 'electron';
+  if ((isElectronApp() && hasElectronBridge()) || isTauriApp()) return 'electron';
   if (!('Notification' in window)) return 'unsupported';
   return Notification.permission;
 }
@@ -143,8 +152,8 @@ export function getDesktopNotificationPermission(): DesktopNotificationPermissio
 export async function requestNotificationPermission(): Promise<NotificationPermission> {
   if (typeof window === 'undefined') return 'denied';
 
-  // If in custom Electron IPC wrapper, permission is granted natively
-  if (hasElectronBridge()) {
+  // If in custom Electron IPC or Tauri native wrapper, permission is granted natively
+  if (hasElectronBridge() || isTauriApp()) {
     setDesktopNotificationsEnabled(true);
     return 'granted';
   }
@@ -287,7 +296,13 @@ export function sendDesktopMessageNotification({
       ? `${trimmedText.slice(0, 177)}...`
       : trimmedText || pickActiveLang('Đã gửi một tin nhắn mới cho bạn', 'Sent you a new message', '给你发送了一条新消息');
 
-  // 1. Electron Native Notification
+  // 1. Tauri Native OS Notification
+  if (isTauriApp() && window.ClSendPlatform?.notify) {
+    void window.ClSendPlatform.notify(title, body);
+    return;
+  }
+
+  // 2. Electron Native Notification
   if (isElectronApp() && window.electronAPI?.sendNotification) {
     try {
       window.electronAPI.sendNotification(title, body);
@@ -297,7 +312,7 @@ export function sendDesktopMessageNotification({
     return;
   }
 
-  // 2. Browser / PWA OS Notification
+  // 3. Browser / PWA OS Notification
   if ('Notification' in window && Notification.permission === 'granted') {
     const tag = `clsend-msg-${roomId || 'chat'}-${messageId || Date.now()}`;
     showWebOrSwNotification(title, body, tag, onClick);
@@ -346,6 +361,11 @@ export function sendDesktopFileNotification({
         .replace('{name}', fileName)
         .replace('{size}', size)
   ).trim();
+
+  if (isTauriApp() && window.ClSendPlatform?.notify) {
+    void window.ClSendPlatform.notify(title, body);
+    return;
+  }
 
   if (isElectronApp() && window.electronAPI?.sendNotification) {
     try {

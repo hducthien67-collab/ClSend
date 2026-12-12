@@ -59,26 +59,26 @@ export const MAX_FILE_SIZE = 10 * 1024 * 1024 * 1024;
 export const MAX_FILE_SIZE_LABEL = '10 GB';
 
 /**
- * Checks if a file is an image based on mimeType or common extensions
- * (handles phone camera photos, iPhone HEIC/HEIF, RAW, etc.)
+ * Checks if a file is an image based on mimeType or any image file extension
+ * (handles JPG/JPEG/JFIF, PNG/APNG, GIF, WebP, AVIF, SVG, BMP, ICO, HEIC/HEIF, TIFF, RAW/DNG/CR2/NEF/ARW, etc.)
  */
 export function isImageFile(file?: { name?: string; type?: string; url?: string } | null): boolean {
   if (!file) return false;
-  if (file.type && file.type.startsWith('image/')) return true;
+  if (file.type && file.type.toLowerCase().startsWith('image/')) return true;
   if (isGifFile(file.name || file.url || '', file.type)) return true;
   const candidate = `${file.name || ''} ${file.url || ''}`.toLowerCase();
-  return /\.(jpe?g|png|gif|webp|heic|heif|bmp|tiff?|dng|raw|svg|avif)([?#&]|$|\s)/i.test(candidate);
+  return /\.(jpe?g|jpe|jfif|pjpeg|pjp|png|apng|gif|webp|avif|svgz?|bmp|dib|ico|cur|heic|heif|tiff?|dng|raw|cr2|cr3|nef|nrw|arw|orf|rw2|raf|pef|srw|x3f|tga|psd|xcf|pcx|exr|hdr)([?#&]|$|\s)/i.test(candidate);
 }
 
 /**
- * Checks if a file is a video based on mimeType or common video extensions
- * (handles MP4, WebM, MOV, MKV, AVI, M4V, 3GP, FLV, TS, etc.)
+ * Checks if a file is a video based on mimeType or any video file extension
+ * (handles MP4, M4V, WebM, MOV, QT, MKV, AVI, WMV, FLV, F4V, 3GP/3G2, TS/MTS/M2TS, OGV, MPEG/MPG, VOB, etc.)
  */
 export function isVideoFile(file?: { name?: string; type?: string; url?: string } | null): boolean {
   if (!file) return false;
-  if (file.type && file.type.startsWith('video/')) return true;
+  if (file.type && file.type.toLowerCase().startsWith('video/')) return true;
   const candidate = `${file.name || ''} ${file.url || ''}`.toLowerCase();
-  return /\.(mp4|webm|mov|mkv|avi|m4v|3gp|flv|wmv|ts|ogv)([?#&]|$|\s)/i.test(candidate);
+  return /\.(mp4|m4v|webm|mov|qt|mkv|avi|wmv|flv|f4v|3gp|3g2|ts|mts|m2ts|m2t|ogv|mpe?g|mpe|mpv|m2v|vob|divx|xvid|asf|rmvb?|dat|dv|mxf)([?#&]|$|\s)/i.test(candidate);
 }
 
 /**

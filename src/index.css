@@ -179,36 +179,36 @@ body.is-scrolling .clsend-card-interactive:hover {
   animation: silk-roll 3.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
-/* Crisp Tab Switch Transition (no blank flash, no scale text blur) */
+/* Crisp Tab Switch Transition */
 @keyframes tabEnter {
   0% {
-    opacity: 0.45;
-    transform: translate3d(0, 6px, 0);
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.988);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 .animate-tab-switch {
-  animation: tabEnter 175ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: tabEnter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translate3d(0, 4px, 0);
+    transform: translate3d(0, 6px, 0) scale(0.992);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 .animate-fadeIn,
 .animate-fade-in {
-  animation: fadeIn 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: fadeIn 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* Smooth Caret Pulse */
@@ -812,25 +812,69 @@ body.modal-open .animate-ping {
 @keyframes achievement-modal-pop {
   0% {
     opacity: 0;
-    transform: translate3d(0, 18px, 0) scale(0.95);
+    transform: translate3d(0, 28px, 0) scale(0.92);
   }
   100% {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes clsend-modal-out-kf {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.94);
+  }
+}
+
+@keyframes clsend-backdrop-in-kf {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes clsend-backdrop-out-kf {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
   }
 }
 
 .animate-achievement-modal-pop,
 .animate-modal-panel,
 .clsend-modal-enter {
-  animation: achievement-modal-pop 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: achievement-modal-pop 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
   backface-visibility: hidden;
+}
+
+.clsend-modal-exit {
+  animation: clsend-modal-out-kf 190ms cubic-bezier(0.4, 0, 1, 1) both;
+  backface-visibility: hidden;
+  pointer-events: none;
+}
+
+.clsend-backdrop-enter {
+  animation: clsend-backdrop-in-kf 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.clsend-backdrop-exit {
+  animation: clsend-backdrop-out-kf 190ms cubic-bezier(0.4, 0, 1, 1) both;
+  pointer-events: none;
 }
 
 @keyframes clsend-dropdown-kf {
   0% {
     opacity: 0;
-    transform: translate3d(0, -6px, 0) scale(0.955);
+    transform: translate3d(0, -12px, 0) scale(0.92);
   }
   100% {
     opacity: 1;
@@ -838,10 +882,28 @@ body.modal-open .animate-ping {
   }
 }
 
+@keyframes clsend-dropdown-out-kf {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0) scale(0.94);
+  }
+}
+
 .clsend-dropdown-enter {
   transform-origin: top right;
-  animation: clsend-dropdown-kf 175ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: clsend-dropdown-kf 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
   backface-visibility: hidden;
+}
+
+.clsend-dropdown-exit {
+  transform-origin: top right;
+  animation: clsend-dropdown-out-kf 155ms cubic-bezier(0.4, 0, 1, 1) both;
+  backface-visibility: hidden;
+  pointer-events: none;
 }
 
 /* ==========================================================
@@ -928,18 +990,18 @@ textarea,
 @keyframes clsend-soft-enter {
   0% {
     opacity: 0;
-    transform: translate3d(0, 14px, 0);
+    transform: translate3d(0, 20px, 0) scale(0.978);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 @keyframes clsend-pop-in-kf {
   0% {
     opacity: 0;
-    transform: translate3d(0, 14px, 0) scale(0.955);
+    transform: translate3d(0, 20px, 0) scale(0.935);
   }
   100% {
     opacity: 1;
@@ -950,7 +1012,7 @@ textarea,
 @keyframes clsend-field-enter-kf {
   0% {
     opacity: 0;
-    transform: translate3d(0, 16px, 0) scale(0.97);
+    transform: translate3d(0, 18px, 0) scale(0.965);
   }
   100% {
     opacity: 1;
@@ -961,11 +1023,11 @@ textarea,
 @keyframes clsend-btn-pop-kf {
   0% {
     opacity: 0;
-    transform: translate3d(0, 14px, 0) scale(0.92);
+    transform: translate3d(0, 18px, 0) scale(0.9);
   }
   70% {
     opacity: 1;
-    transform: translate3d(0, -1px, 0) scale(1.015);
+    transform: translate3d(0, -2px, 0) scale(1.02);
   }
   100% {
     opacity: 1;
@@ -975,34 +1037,34 @@ textarea,
 
 .clsend-enter,
 .animate-mobile-screen-in {
-  animation: clsend-soft-enter 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: clsend-soft-enter 310ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .clsend-enter-stagger,
 .animate-card-enter {
-  animation: clsend-soft-enter 270ms cubic-bezier(0.16, 1, 0.3, 1) both;
-  animation-delay: calc(min(var(--stagger-index, 0), 10) * 42ms);
+  animation: clsend-soft-enter 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(min(var(--stagger-index, 0), 10) * 44ms);
 }
 
 .clsend-pop-in {
-  animation: clsend-pop-in-kf 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: clsend-pop-in-kf 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
   animation-delay: calc(min(var(--stagger-index, 0), 10) * 48ms);
 }
 
 .clsend-field-enter {
-  animation: clsend-field-enter-kf 300ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: clsend-field-enter-kf 330ms cubic-bezier(0.22, 1, 0.36, 1) both;
   animation-delay: calc(min(var(--stagger-index, 0), 10) * 52ms);
 }
 
 .clsend-btn-pop {
-  animation: clsend-btn-pop-kf 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: clsend-btn-pop-kf 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
   animation-delay: calc(min(var(--stagger-index, 0), 10) * 52ms);
 }
 
 @keyframes clsend-tab-enter {
   0% {
-    opacity: 0.35;
-    transform: translate3d(0, 10px, 0) scale(0.992);
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.982);
   }
   100% {
     opacity: 1;
@@ -1012,8 +1074,8 @@ textarea,
 
 @keyframes clsend-tab-from-right-kf {
   0% {
-    opacity: 0.28;
-    transform: translate3d(28px, 0, 0) scale(0.992);
+    opacity: 0;
+    transform: translate3d(44px, 0, 0) scale(0.984);
   }
   100% {
     opacity: 1;
@@ -1023,8 +1085,8 @@ textarea,
 
 @keyframes clsend-tab-from-left-kf {
   0% {
-    opacity: 0.28;
-    transform: translate3d(-28px, 0, 0) scale(0.992);
+    opacity: 0;
+    transform: translate3d(-44px, 0, 0) scale(0.984);
   }
   100% {
     opacity: 1;
@@ -1035,35 +1097,35 @@ textarea,
 @keyframes clsend-auth-slide-right-kf {
   0% {
     opacity: 0;
-    transform: translate3d(22px, 0, 0);
+    transform: translate3d(32px, 0, 0) scale(0.982);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 @keyframes clsend-auth-slide-left-kf {
   0% {
     opacity: 0;
-    transform: translate3d(-22px, 0, 0);
+    transform: translate3d(-32px, 0, 0) scale(0.982);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 .clsend-tab-panel-active {
-  animation: clsend-tab-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: clsend-tab-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .clsend-tab-from-right {
-  animation: clsend-tab-from-right-kf 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: clsend-tab-from-right-kf 310ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .clsend-tab-from-left {
-  animation: clsend-tab-from-left-kf 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: clsend-tab-from-left-kf 310ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .clsend-auth-slide-right {
@@ -1082,80 +1144,199 @@ textarea,
 @keyframes clsend-sheet-up {
   0% {
     opacity: 0;
-    transform: translate3d(0, 28px, 0);
+    transform: translate3d(0, 32px, 0) scale(0.985);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes clsend-sheet-down-kf {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 32px, 0) scale(0.985);
   }
 }
 
 .animate-sheet-up {
-  animation: clsend-sheet-up 210ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: clsend-sheet-up 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
   backface-visibility: hidden;
+}
+
+.clsend-sheet-down {
+  animation: clsend-sheet-down-kf 175ms cubic-bezier(0.4, 0, 1, 1) both;
+  backface-visibility: hidden;
+  pointer-events: none;
+}
+
+/* Floating Toast & Notification Dock Enter/Exit */
+@keyframes clsend-toast-in-kf {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes clsend-toast-out-kf {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.95);
+  }
+}
+
+@keyframes clsend-toast-top-in-kf {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -16px, 0) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes clsend-toast-top-out-kf {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -14px, 0) scale(0.95);
+  }
+}
+
+.clsend-toast-enter {
+  animation: clsend-toast-in-kf 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.clsend-toast-exit {
+  animation: clsend-toast-out-kf 170ms cubic-bezier(0.4, 0, 1, 1) both;
+  pointer-events: none;
+}
+
+.clsend-toast-top-enter {
+  animation: clsend-toast-top-in-kf 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.clsend-toast-top-exit {
+  animation: clsend-toast-top-out-kf 170ms cubic-bezier(0.4, 0, 1, 1) both;
+  pointer-events: none;
+}
+
+/* Smooth Collapsible Accordion Section */
+.clsend-collapse-grid {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 220ms cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 170ms ease;
+}
+
+.clsend-collapse-grid[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.clsend-collapse-grid > .clsend-collapse-inner {
+  overflow: hidden;
+  min-height: 0;
 }
 
 /* Tactile Card & Interactive Surface */
 .clsend-card-interactive {
-  transition: transform 175ms cubic-bezier(0.22, 1, 0.36, 1),
-              border-color 150ms ease,
-              background-color 150ms ease;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 175ms ease,
+              background-color 175ms ease,
+              box-shadow 200ms ease;
 }
 
 @media (hover: hover) {
   .clsend-card-interactive:hover {
-    transform: translate3d(0, -2.5px, 0);
+    transform: translate3d(0, -4px, 0) scale(1.008);
+    box-shadow: 0 12px 28px -12px rgba(16, 185, 129, 0.22);
   }
 }
 
 .clsend-card-interactive:active {
-  transform: translate3d(0, 0, 0) scale(0.986);
+  transform: translate3d(0, 0, 0) scale(0.978);
 }
 
 .clsend-chip-interactive {
-  transition: transform 155ms cubic-bezier(0.22, 1, 0.36, 1),
-              border-color 140ms ease,
-              background-color 140ms ease,
-              color 140ms ease;
+  transition: transform 175ms cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 155ms ease,
+              background-color 155ms ease,
+              color 155ms ease;
 }
 
 @media (hover: hover) {
   .clsend-chip-interactive:hover {
-    transform: translate3d(0, -1px, 0);
+    transform: translate3d(0, -2px, 0) scale(1.02);
   }
 }
 
 .clsend-chip-interactive:active {
-  transform: scale(0.96);
+  transform: scale(0.955);
 }
 
 .clsend-nav-item {
-  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
-              color 140ms ease,
-              background-color 140ms ease;
+  transition: transform 165ms cubic-bezier(0.22, 1, 0.36, 1),
+              color 155ms ease,
+              background-color 155ms ease;
+}
+
+@media (hover: hover) {
+  .clsend-nav-item:hover {
+    transform: translate3d(0, -1.5px, 0);
+  }
 }
 
 .clsend-nav-item:active {
-  transform: scale(0.965);
+  transform: scale(0.955);
 }
 
 .interactive-press {
-  transition: transform 130ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 155ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) {
+  .interactive-press:hover {
+    transform: translate3d(0, -1.5px, 0);
+  }
 }
 
 .interactive-press:active {
-  transform: scale(0.975);
+  transform: scale(0.96);
 }
 
-/* Clean, non-stacking global tap response (never dims opacity or double-scales switches/custom-scaled controls) */
+/* Clean, responsive global hover + tap feedback */
 :where(button, [role="button"]):not(:disabled):not([aria-disabled="true"]):not([role="switch"]):not([data-no-tap-scale="true"]):not(.fixed.inset-0):not(.clsend-card-interactive):not(.clsend-chip-interactive):not(.clsend-nav-item):not(.achievement-card-interactive):not(.interactive-press) {
   transition-property: scale, transform, opacity, background-color, border-color, color, box-shadow;
-  transition-duration: 135ms;
-  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  transition-duration: 170ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) {
+  :where(button, [role="button"]):not(:disabled):not([aria-disabled="true"]):not([role="switch"]):not([data-no-tap-scale="true"]):not(.fixed.inset-0):not(.clsend-card-interactive):not(.clsend-chip-interactive):not(.clsend-nav-item):not(.achievement-card-interactive):not(.interactive-press):not([class*="hover:-translate-y-"]):hover {
+    transform: translate3d(0, -2px, 0);
+  }
 }
 
 :where(button, [role="button"]):not(:disabled):not([aria-disabled="true"]):not([role="switch"]):not([data-no-tap-scale="true"]):not(.fixed.inset-0):not(.clsend-card-interactive):not(.clsend-chip-interactive):not(.clsend-nav-item):not(.achievement-card-interactive):not(.interactive-press):not([class*="active:scale-"]):active {
-  scale: 0.978;
+  scale: 0.955;
 }
 
 .content-contained {
@@ -1163,68 +1344,10 @@ textarea,
 }
 
 /* ==========================================================
-   REDUCED MOTION & LOCAL DEVELOPER MODE SETTINGS
+   IN-APP REDUCED MOTION & LOCAL DEVELOPER MODE SETTINGS
+   (Controlled explicitly by html.clsend-reduce-motion so Windows
+    desktop Performance Mode never strips UI animations silently)
    ========================================================== */
-@media (prefers-reduced-motion: reduce) {
-  .animate-aurora-orb-1,
-  .animate-aurora-orb-2,
-  .animate-aurora-orb-3,
-  .animate-cyber-grid,
-  .badge-sheen-frame::after,
-  .animate-achievement-in,
-  .achievement-card-reveal,
-  .animate-achievement-modal-pop,
-  .animate-modal-panel,
-  .clsend-modal-enter,
-  .clsend-dropdown-enter,
-  .animate-in,
-  .clsend-enter,
-  .clsend-enter-stagger,
-  .clsend-pop-in,
-  .clsend-field-enter,
-  .clsend-btn-pop,
-  .animate-mobile-screen-in,
-  .animate-card-enter,
-  .clsend-tab-panel-active,
-  .clsend-tab-from-right,
-  .clsend-tab-from-left,
-  .clsend-auth-slide-right,
-  .clsend-auth-slide-left,
-  .animate-sheet-up,
-  .animate-tab-switch,
-  .animate-fadeIn,
-  .animate-fade-in,
-  .animate-profile-pop {
-    animation: none !important;
-  }
-
-  .achievement-card-interactive,
-  .achievement-card-emblem,
-  .achievement-progress-scale,
-  .clsend-card-interactive,
-  .clsend-chip-interactive,
-  .clsend-nav-item,
-  .interactive-press,
-  button,
-  [role="button"] {
-    transition-duration: 0.01ms !important;
-  }
-
-  .achievement-card-interactive:hover,
-  .achievement-card-interactive:active,
-  .clsend-card-interactive:hover,
-  .clsend-card-interactive:active,
-  .clsend-chip-interactive:hover,
-  .clsend-chip-interactive:active,
-  .clsend-nav-item:active,
-  .interactive-press:active,
-  button:active,
-  [role="button"]:active {
-    transform: none !important;
-    scale: 1 !important;
-  }
-}
-
 html.clsend-reduce-motion *,
 html.clsend-reduce-motion *::before,
 html.clsend-reduce-motion *::after {

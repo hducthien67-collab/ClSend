@@ -608,10 +608,12 @@ export function isAudioFile(fileName: string, mimeType?: string): boolean {
  * Checks if a file is a video based on extension or mime
  */
 export function isVideoFile(fileName: string, mimeType?: string): boolean {
-  const ext = (fileName || '').split('.').pop()?.toLowerCase() || '';
+  const clean = (fileName || '').split('?')[0].split('#')[0];
+  const ext = clean.split('.').pop()?.toLowerCase() || '';
   const videoExts = [
-    'mp4', 'mov', 'webm', 'mkv', 'avi', 'flv', 'wmv', '3gp', 'm4v', 
-    'ts', 'ogv', 'vob', 'mts', 'm2ts', 'f4v', 'asf', 'rm', 'rmvb'
+    'mp4', 'm4v', 'mov', 'qt', 'webm', 'mkv', 'avi', 'flv', 'f4v', 'wmv', '3gp', '3g2',
+    'ts', 'mts', 'm2ts', 'm2t', 'ogv', 'mpeg', 'mpg', 'mpe', 'mpv', 'm2v', 'vob',
+    'divx', 'xvid', 'asf', 'rm', 'rmvb', 'dat', 'dv', 'mxf'
   ];
   if (videoExts.includes(ext)) return true;
   if (mimeType && mimeType.toLowerCase().startsWith('video/')) return true;
@@ -622,10 +624,11 @@ export function isVideoFile(fileName: string, mimeType?: string): boolean {
  * Checks if a file is a document based on extension or mime
  */
 export function isDocumentFile(fileName: string, mimeType?: string): boolean {
-  const ext = (fileName || '').split('.').pop()?.toLowerCase() || '';
+  const clean = (fileName || '').split('?')[0].split('#')[0];
+  const ext = clean.split('.').pop()?.toLowerCase() || '';
   const docExts = [
-    'pdf', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'ppt', 'pptx', 
-    'txt', 'rtf', 'odt', 'ods', 'odp', 'epub', 'md', 'json', 'xml'
+    'pdf', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'tsv', 'ppt', 'pptx', 'pps', 'ppsx', 'potx', 'pptm',
+    'txt', 'rtf', 'odt', 'ods', 'odp', 'key', 'pages', 'epub', 'md', 'json', 'xml'
   ];
   if (docExts.includes(ext)) return true;
   if (mimeType && (
@@ -633,6 +636,7 @@ export function isDocumentFile(fileName: string, mimeType?: string): boolean {
     mimeType.includes('document') ||
     mimeType.includes('sheet') ||
     mimeType.includes('presentation') ||
+    mimeType.includes('powerpoint') ||
     mimeType.includes('text/')
   )) return true;
   return false;
@@ -642,10 +646,13 @@ export function isDocumentFile(fileName: string, mimeType?: string): boolean {
  * Checks if a file is an image based on extension or mime
  */
 export function isImageFile(fileName: string, mimeType?: string): boolean {
-  const ext = (fileName || '').split('.').pop()?.toLowerCase() || '';
+  const clean = (fileName || '').split('?')[0].split('#')[0];
+  const ext = clean.split('.').pop()?.toLowerCase() || '';
   const imgExts = [
-    'jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'ico', 'tiff', 'tif',
-    'heic', 'heif', 'avif', 'psd', 'ai', 'raw', 'cr2', 'nef'
+    'jpg', 'jpeg', 'jpe', 'jfif', 'pjpeg', 'pjp', 'png', 'apng', 'gif', 'webp',
+    'svg', 'svgz', 'bmp', 'dib', 'ico', 'cur', 'tiff', 'tif', 'heic', 'heif',
+    'avif', 'psd', 'ai', 'raw', 'cr2', 'cr3', 'nef', 'nrw', 'dng', 'arw',
+    'orf', 'rw2', 'raf', 'pef', 'srw', 'x3f', 'tga', 'xcf', 'pcx', 'exr', 'hdr'
   ];
   if (imgExts.includes(ext)) return true;
   if (mimeType && mimeType.toLowerCase().startsWith('image/')) return true;

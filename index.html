@@ -190,6 +190,640 @@
       ]
     }
     </script>
+    <style id="clsend-ai-chat-styles">
+      .clsend-ai-widget {
+        position: fixed;
+        right: 20px;
+        bottom: 20px;
+        z-index: 970;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        pointer-events: none;
+        transition: opacity 180ms ease;
+      }
+
+      body.modal-open .clsend-ai-widget {
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .clsend-ai-panel {
+        width: min(372px, calc(100vw - 24px));
+        height: min(500px, calc(100dvh - 108px));
+        margin-bottom: 12px;
+        border-radius: 20px;
+        background: rgba(11, 17, 30, 0.96);
+        border: 1px solid rgba(51, 65, 85, 0.72);
+        box-shadow: 0 22px 50px rgba(2, 6, 23, 0.68), 0 4px 16px rgba(2, 6, 23, 0.4);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        transform-origin: bottom right;
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transform: translate3d(0, 18px, 0) scale(0.95);
+        transition:
+          transform 240ms cubic-bezier(0.16, 1, 0.3, 1),
+          opacity 200ms ease,
+          visibility 240ms;
+      }
+
+      .clsend-ai-panel.is-open {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+        transform: translate3d(0, 0, 0) scale(1);
+      }
+
+      .clsend-ai-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 13px 14px;
+        border-bottom: 1px solid rgba(30, 41, 59, 0.9);
+        background: rgba(15, 23, 42, 0.72);
+        flex-shrink: 0;
+      }
+
+      .clsend-ai-brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .clsend-ai-avatar {
+        width: 32px;
+        height: 32px;
+        border-radius: 9999px;
+        background: linear-gradient(135deg, #10b981, #059669);
+        color: #022c22;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.02em;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+
+      .clsend-ai-title-wrap {
+        min-width: 0;
+      }
+
+      .clsend-ai-title {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 1.25;
+        color: #f1f5f9;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .clsend-ai-subtitle {
+        margin: 2px 0 0;
+        font-size: 11px;
+        line-height: 1.2;
+        color: #94a3b8;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .clsend-ai-header-actions {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+      }
+
+      .clsend-ai-icon-btn {
+        width: 32px;
+        height: 32px;
+        border: 0;
+        border-radius: 9px;
+        background: transparent;
+        color: #94a3b8;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background-color 150ms ease, color 150ms ease;
+      }
+
+      .clsend-ai-icon-btn:hover {
+        background: rgba(30, 41, 59, 0.9);
+        color: #f8fafc;
+      }
+
+      .clsend-ai-provider-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 7px 12px;
+        border-bottom: 1px solid rgba(30, 41, 59, 0.85);
+        background: rgba(9, 14, 26, 0.72);
+        flex-shrink: 0;
+      }
+
+      .clsend-ai-mode-group {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        padding: 2px;
+        border-radius: 9px;
+        background: rgba(15, 23, 42, 0.9);
+        border: 1px solid rgba(51, 65, 85, 0.7);
+      }
+
+      .clsend-ai-mode-btn {
+        border: 0;
+        border-radius: 7px;
+        padding: 4px 8px;
+        font-size: 11px;
+        font-weight: 500;
+        line-height: 1.2;
+        color: #94a3b8;
+        background: transparent;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 150ms ease, color 150ms ease;
+      }
+
+      .clsend-ai-mode-btn:hover {
+        color: #e2e8f0;
+      }
+
+      .clsend-ai-mode-btn.is-active {
+        background: rgba(16, 185, 129, 0.16);
+        color: #34d399;
+        font-weight: 600;
+      }
+
+      .clsend-ai-auth-area {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .clsend-diag-status {
+        font-size: 11px;
+        font-weight: 500;
+        color: #34d399;
+        white-space: nowrap;
+      }
+
+      .clsend-diag-status.has-issues {
+        color: #fbbf24;
+      }
+
+      .clsend-diag-view {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+
+      .clsend-diag-scroll {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        padding: 12px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        -webkit-overflow-scrolling: touch;
+      }
+
+      .clsend-diag-section-title {
+        margin: 0 0 6px;
+        font-size: 11px;
+        font-weight: 600;
+        color: #94a3b8;
+      }
+
+      .clsend-diag-list {
+        border-top: 1px solid rgba(30, 41, 59, 0.9);
+        border-bottom: 1px solid rgba(30, 41, 59, 0.9);
+      }
+
+      .clsend-diag-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 8px 0;
+        border-top: 1px solid rgba(30, 41, 59, 0.55);
+        font-size: 12px;
+        line-height: 1.35;
+      }
+
+      .clsend-diag-item:first-child {
+        border-top: 0;
+      }
+
+      .clsend-diag-item-label {
+        color: #cbd5e1;
+      }
+
+      .clsend-diag-item-val {
+        font-weight: 600;
+        text-align: right;
+        color: #e2e8f0;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .clsend-diag-item-val.is-ok {
+        color: #34d399;
+      }
+
+      .clsend-diag-item-val.is-warn {
+        color: #fbbf24;
+      }
+
+      .clsend-diag-item-val.is-err {
+        color: #fb7185;
+      }
+
+      .clsend-diag-errors-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 6px;
+      }
+
+      .clsend-diag-clear-btn {
+        border: 0;
+        padding: 2px 6px;
+        border-radius: 6px;
+        background: transparent;
+        color: #94a3b8;
+        font-size: 11px;
+        cursor: pointer;
+      }
+
+      .clsend-diag-clear-btn:hover {
+        color: #f8fafc;
+        background: rgba(30, 41, 59, 0.8);
+      }
+
+      .clsend-diag-log-box {
+        border-radius: 12px;
+        border: 1px solid rgba(51, 65, 85, 0.65);
+        background: rgba(2, 6, 23, 0.72);
+        padding: 9px 11px;
+        max-height: 145px;
+        overflow-y: auto;
+        font-size: 11.5px;
+        line-height: 1.45;
+        color: #cbd5e1;
+        user-select: text;
+        -webkit-user-select: text;
+      }
+
+      .clsend-diag-empty {
+        color: #64748b;
+        margin: 0;
+      }
+
+      .clsend-diag-log-entry {
+        padding: 4px 0;
+        border-top: 1px solid rgba(30, 41, 59, 0.6);
+        word-break: break-word;
+      }
+
+      .clsend-diag-log-entry:first-child {
+        border-top: 0;
+        padding-top: 0;
+      }
+
+      .clsend-diag-log-time {
+        color: #fb7185;
+        font-weight: 600;
+        margin-right: 5px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .clsend-diag-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 12px;
+        border-top: 1px solid rgba(30, 41, 59, 0.9);
+        background: rgba(15, 23, 42, 0.72);
+        flex-shrink: 0;
+      }
+
+      .clsend-diag-btn-secondary {
+        height: 38px;
+        padding: 0 12px;
+        border-radius: 11px;
+        border: 1px solid rgba(51, 65, 85, 0.85);
+        background: rgba(15, 23, 42, 0.9);
+        color: #e2e8f0;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 150ms ease, border-color 150ms ease;
+      }
+
+      .clsend-diag-btn-secondary:hover {
+        background: rgba(30, 41, 59, 0.95);
+        border-color: rgba(100, 116, 139, 0.9);
+      }
+
+      .clsend-diag-btn-primary {
+        flex: 1;
+        height: 38px;
+        padding: 0 12px;
+        border-radius: 11px;
+        border: 0;
+        background: #10b981;
+        color: #022c22;
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 150ms ease, transform 120ms ease;
+      }
+
+      .clsend-diag-btn-primary:hover {
+        background: #34d399;
+      }
+
+      .clsend-diag-btn-primary:active {
+        transform: scale(0.98);
+      }
+
+      .clsend-ai-panel [hidden] {
+        display: none !important;
+      }
+
+      .clsend-ai-messages {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        padding: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        scroll-behavior: smooth;
+        -webkit-overflow-scrolling: touch;
+      }
+
+      .clsend-ai-row {
+        display: flex;
+        flex-direction: column;
+        max-width: 84%;
+        animation: clsendAiMsgIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+      }
+
+      .clsend-ai-row.is-user {
+        align-self: flex-end;
+        align-items: flex-end;
+      }
+
+      .clsend-ai-row.is-assistant {
+        align-self: flex-start;
+        align-items: flex-start;
+      }
+
+      .clsend-ai-role {
+        font-size: 10.5px;
+        font-weight: 600;
+        color: #64748b;
+        margin: 0 4px 4px;
+      }
+
+      .clsend-ai-bubble {
+        padding: 10px 13px;
+        font-size: 13px;
+        line-height: 1.5;
+        word-break: break-word;
+        overflow-wrap: anywhere;
+        user-select: text;
+        -webkit-user-select: text;
+      }
+
+      .clsend-ai-row.is-assistant .clsend-ai-bubble {
+        background: #162032;
+        color: #e2e8f0;
+        border: 1px solid rgba(51, 65, 85, 0.62);
+        border-radius: 16px 16px 16px 4px;
+      }
+
+      .clsend-ai-row.is-user .clsend-ai-bubble {
+        background: #10b981;
+        color: #022c22;
+        font-weight: 500;
+        border-radius: 16px 16px 4px 16px;
+        box-shadow: 0 4px 12px rgba(16, 185, 129, 0.2);
+      }
+
+      .clsend-ai-typing {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        min-height: 18px;
+        padding: 2px 2px;
+      }
+
+      .clsend-ai-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 9999px;
+        background: #34d399;
+        opacity: 0.35;
+        animation: clsendAiTypingDot 1.15s infinite ease-in-out;
+      }
+
+      .clsend-ai-dot:nth-child(2) {
+        animation-delay: 0.18s;
+      }
+
+      .clsend-ai-dot:nth-child(3) {
+        animation-delay: 0.36s;
+      }
+
+      .clsend-ai-form {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 12px;
+        border-top: 1px solid rgba(30, 41, 59, 0.9);
+        background: rgba(15, 23, 42, 0.72);
+        flex-shrink: 0;
+      }
+
+      .clsend-ai-input {
+        flex: 1;
+        min-width: 0;
+        height: 40px;
+        padding: 0 13px;
+        border-radius: 12px;
+        border: 1px solid rgba(51, 65, 85, 0.85);
+        background: rgba(2, 6, 23, 0.85);
+        color: #f8fafc;
+        font-size: 13px;
+        outline: none;
+        transition: border-color 160ms ease, background-color 160ms ease;
+      }
+
+      .clsend-ai-input::placeholder {
+        color: #64748b;
+      }
+
+      .clsend-ai-input:focus {
+        border-color: #10b981;
+        background: #020617;
+      }
+
+      .clsend-ai-send {
+        width: 40px;
+        height: 40px;
+        border: 0;
+        border-radius: 12px;
+        background: #10b981;
+        color: #022c22;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: background-color 150ms ease, transform 120ms ease, opacity 150ms ease;
+      }
+
+      .clsend-ai-send:hover:not(:disabled) {
+        background: #34d399;
+      }
+
+      .clsend-ai-send:active:not(:disabled) {
+        transform: scale(0.94);
+      }
+
+      .clsend-ai-send:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      .clsend-ai-fab {
+        position: relative;
+        width: 52px;
+        height: 52px;
+        border: 1px solid rgba(52, 211, 153, 0.45);
+        border-radius: 9999px;
+        background: linear-gradient(135deg, #10b981, #059669);
+        color: #022c22;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        pointer-events: auto;
+        box-shadow: 0 12px 28px rgba(2, 6, 23, 0.58), 0 4px 14px rgba(16, 185, 129, 0.28);
+        transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 200ms ease, filter 180ms ease;
+      }
+
+      .clsend-ai-fab:hover {
+        transform: translate3d(0, -2px, 0) scale(1.04);
+        filter: brightness(1.06);
+      }
+
+      .clsend-ai-fab:active {
+        transform: scale(0.94);
+      }
+
+      .clsend-ai-fab:focus-visible {
+        outline: 2px solid #34d399;
+        outline-offset: 2px;
+      }
+
+      .clsend-ai-fab-icon {
+        position: absolute;
+        transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), opacity 160ms ease;
+      }
+
+      .clsend-ai-fab-icon.is-close {
+        opacity: 0;
+        transform: rotate(-70deg) scale(0.6);
+      }
+
+      .clsend-ai-fab.is-open .clsend-ai-fab-icon.is-chat {
+        opacity: 0;
+        transform: rotate(70deg) scale(0.6);
+      }
+
+      .clsend-ai-fab.is-open .clsend-ai-fab-icon.is-close {
+        opacity: 1;
+        transform: rotate(0deg) scale(1);
+      }
+
+      @keyframes clsendAiMsgIn {
+        from {
+          opacity: 0;
+          transform: translate3d(0, 6px, 0);
+        }
+        to {
+          opacity: 1;
+          transform: translate3d(0, 0, 0);
+        }
+      }
+
+      @keyframes clsendAiTypingDot {
+        0%, 80%, 100% {
+          opacity: 0.3;
+          transform: translate3d(0, 0, 0);
+        }
+        40% {
+          opacity: 1;
+          transform: translate3d(0, -3px, 0);
+        }
+      }
+
+      @media (max-width: 767px) {
+        .clsend-ai-widget {
+          right: 14px;
+          bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+        }
+
+        .clsend-ai-widget.clsend-ai-lift {
+          bottom: calc(138px + env(safe-area-inset-bottom, 0px));
+        }
+
+        .clsend-ai-fab {
+          width: 46px;
+          height: 46px;
+        }
+
+        .clsend-ai-panel {
+          width: calc(100vw - 24px);
+          max-width: 390px;
+          height: min(440px, calc(100dvh - 156px));
+          border-radius: 18px;
+        }
+      }
+
+      html.clsend-reduce-motion .clsend-ai-panel,
+      html.clsend-reduce-motion .clsend-ai-fab,
+      html.clsend-reduce-motion .clsend-ai-fab-icon,
+      html.clsend-reduce-motion .clsend-ai-row,
+      html.clsend-reduce-motion .clsend-ai-dot {
+        animation: none !important;
+        transition: none !important;
+      }
+    </style>
   </head>
   <body class="bg-slate-950 text-slate-100 antialiased overflow-x-hidden w-full min-h-screen">
     <div id="root"></div>
@@ -231,6 +865,885 @@
         </nav>
       </main>
     </noscript>
+    <!-- Embedded Vanilla HTML / CSS / JS AI Chat Widget (Pollinations Keyless Public API) -->
+    <div id="clsend-ai-chat-widget" class="clsend-ai-widget">
+      <section
+        id="clsend-ai-panel"
+        class="clsend-ai-panel"
+        role="dialog"
+        aria-modal="false"
+        aria-label="Trợ lý AI ClSend"
+        aria-hidden="true"
+      >
+        <header class="clsend-ai-header">
+          <div class="clsend-ai-brand">
+            <span class="clsend-ai-avatar" aria-hidden="true">AI</span>
+            <div class="clsend-ai-title-wrap">
+              <h2 class="clsend-ai-title">Trợ lý AI ClSend</h2>
+              <p id="clsend-ai-subtitle" class="clsend-ai-subtitle">Pollinations miễn phí · Tiếng Việt</p>
+            </div>
+          </div>
+          <div class="clsend-ai-header-actions">
+            <button
+              type="button"
+              id="clsend-ai-reset"
+              class="clsend-ai-icon-btn"
+              title="Cuộc trò chuyện mới"
+              aria-label="Cuộc trò chuyện mới"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                <path d="M3 3v5h5" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              id="clsend-ai-close"
+              class="clsend-ai-icon-btn"
+              title="Đóng khung chat"
+              aria-label="Đóng khung chat"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 6 6 18" />
+                <path d="m6 6 12 12" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="clsend-ai-provider-bar">
+          <div class="clsend-ai-mode-group" role="group" aria-label="Chọn chế độ">
+            <button
+              type="button"
+              id="clsend-ai-mode-chat"
+              class="clsend-ai-mode-btn is-active"
+            >
+              Chat AI
+            </button>
+            <button
+              type="button"
+              id="clsend-ai-mode-diag"
+              class="clsend-ai-mode-btn"
+            >
+              Chẩn đoán lỗi
+            </button>
+          </div>
+
+          <div class="clsend-ai-auth-area">
+            <span id="clsend-diag-badge" class="clsend-diag-status">Ổn định</span>
+          </div>
+        </div>
+
+        <div id="clsend-ai-messages" class="clsend-ai-messages" role="log" aria-live="polite"></div>
+
+        <form id="clsend-ai-form" class="clsend-ai-form" autocomplete="off">
+          <input
+            type="text"
+            id="clsend-ai-input"
+            class="clsend-ai-input"
+            maxlength="1000"
+            enterkeyhint="send"
+            placeholder="Nhập câu hỏi và bấm Enter..."
+            aria-label="Nhập câu hỏi cho trợ lý AI"
+          />
+          <button
+            type="submit"
+            id="clsend-ai-send"
+            class="clsend-ai-send"
+            title="Gửi tin nhắn"
+            aria-label="Gửi tin nhắn"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m22 2-7 20-4-9-9-4Z" />
+              <path d="M22 2 11 13" />
+            </svg>
+          </button>
+        </form>
+
+        <div id="clsend-diag-view" class="clsend-diag-view" hidden>
+          <div class="clsend-diag-scroll">
+            <div>
+              <p class="clsend-diag-section-title">Kiểm tra hệ thống web</p>
+              <div id="clsend-diag-checks" class="clsend-diag-list"></div>
+            </div>
+
+            <div>
+              <div class="clsend-diag-errors-head">
+                <p class="clsend-diag-section-title" style="margin:0">Lỗi ghi nhận gần đây</p>
+                <button type="button" id="clsend-diag-clear" class="clsend-diag-clear-btn">Xóa log</button>
+              </div>
+              <div id="clsend-diag-logs" class="clsend-diag-log-box">
+                <p class="clsend-diag-empty">Chưa ghi nhận lỗi nào.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="clsend-diag-actions">
+            <button type="button" id="clsend-diag-rescan" class="clsend-diag-btn-secondary">
+              Quét lại
+            </button>
+            <button type="button" id="clsend-diag-copy" class="clsend-diag-btn-primary">
+              Sao chép báo cáo lỗi
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <button
+        type="button"
+        id="clsend-ai-toggle"
+        class="clsend-ai-fab"
+        aria-expanded="false"
+        aria-controls="clsend-ai-panel"
+        aria-label="Mở khung chat Trợ lý AI"
+        title="Hỏi Trợ lý AI"
+      >
+        <svg class="clsend-ai-fab-icon is-chat" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+          <path d="M8 10h.01" />
+          <path d="M12 10h.01" />
+          <path d="M16 10h.01" />
+        </svg>
+        <svg class="clsend-ai-fab-icon is-close" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 6 6 18" />
+          <path d="m6 6 12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <script>
+      (function () {
+        var root = document.getElementById('clsend-ai-chat-widget');
+        var panel = document.getElementById('clsend-ai-panel');
+        var subtitleEl = document.getElementById('clsend-ai-subtitle');
+        var modeChatBtn = document.getElementById('clsend-ai-mode-chat');
+        var modeDiagBtn = document.getElementById('clsend-ai-mode-diag');
+        var diagBadgeEl = document.getElementById('clsend-diag-badge');
+        var toggleBtn = document.getElementById('clsend-ai-toggle');
+        var closeBtn = document.getElementById('clsend-ai-close');
+        var resetBtn = document.getElementById('clsend-ai-reset');
+        var messagesEl = document.getElementById('clsend-ai-messages');
+        var formEl = document.getElementById('clsend-ai-form');
+        var inputEl = document.getElementById('clsend-ai-input');
+        var sendBtn = document.getElementById('clsend-ai-send');
+        var diagViewEl = document.getElementById('clsend-diag-view');
+        var diagChecksEl = document.getElementById('clsend-diag-checks');
+        var diagLogsEl = document.getElementById('clsend-diag-logs');
+        var diagClearBtn = document.getElementById('clsend-diag-clear');
+        var diagRescanBtn = document.getElementById('clsend-diag-rescan');
+        var diagCopyBtn = document.getElementById('clsend-diag-copy');
+
+        if (!root || !panel || !toggleBtn || !messagesEl || !formEl || !inputEl || !sendBtn) {
+          return;
+        }
+
+        var MODE_STORAGE_KEY = 'clsend_widget_tab_v2';
+        var SYSTEM_PROMPT =
+          'Bạn là trợ lý ảo thân thiện, nhiệt tình của trang web ClSend (nền tảng truyền tệp siêu tốc tự động qua LAN/P2P/Cloud, phòng chat trực tuyến thời gian thực, kho lưu trữ Cloud Drive, xem trực tiếp video và tệp văn bản, cài đặt ứng dụng PWA/Windows/Android). ' +
+          'Hãy luôn trả lời bằng tiếng Việt tự nhiên, ngắn gọn, dễ hiểu và hướng dẫn người dùng thao tác đúng các mục trên web ClSend.';
+
+        var WELCOME_TEXT =
+          'Xin chào! Mình là trợ lý AI của ClSend. Bạn có thể hỏi ngay tại đây hoặc chuyển sang tab "Chẩn đoán lỗi" để kiểm tra tình trạng web và sao chép báo cáo lỗi.';
+
+        var isOpen = false;
+        var isSending = false;
+        var history = [];
+        var activeTabMode = 'chat';
+        try {
+          if (localStorage.getItem(MODE_STORAGE_KEY) === 'diag') {
+            activeTabMode = 'diag';
+          }
+        } catch (e) {}
+
+        var capturedErrors = [];
+        var lastCheckSummary = [];
+        var copyResetTimer = null;
+
+        function formatNowTime() {
+          try {
+            return new Date().toLocaleTimeString('vi-VN', {
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit'
+            });
+          } catch (e) {
+            return '';
+          }
+        }
+
+        function pushCapturedError(source, detail) {
+          var text = String(detail || '').trim();
+          if (
+            !text ||
+            text.indexOf('WebSocket') !== -1 ||
+            text.indexOf('@vite/client') !== -1 ||
+            text.indexOf('pollinations') !== -1
+          ) {
+            return;
+          }
+          text = text.slice(0, 280);
+          if (capturedErrors.length > 0 && capturedErrors[0].message === text) {
+            capturedErrors[0].time = formatNowTime();
+            renderDiagnosticsLogs();
+            updateDiagBadge();
+            return;
+          }
+          capturedErrors.unshift({
+            time: formatNowTime(),
+            source: source,
+            message: text
+          });
+          if (capturedErrors.length > 15) {
+            capturedErrors.length = 15;
+          }
+          renderDiagnosticsLogs();
+          updateDiagBadge();
+        }
+
+        // Capture runtime JS errors, unhandled promises, console errors, and failed API calls
+        window.addEventListener('error', function (event) {
+          if (!event) return;
+          if (event.message) {
+            var loc = event.filename ? ' (' + event.filename.split('/').pop() + ':' + (event.lineno || 0) + ')' : '';
+            pushCapturedError('JS', event.message + loc);
+          } else if (event.target && (event.target.src || event.target.href)) {
+            pushCapturedError('Tài nguyên', 'Không tải được: ' + (event.target.src || event.target.href));
+          }
+        }, true);
+
+        window.addEventListener('unhandledrejection', function (event) {
+          if (!event || !event.reason) return;
+          var msg = typeof event.reason === 'string'
+            ? event.reason
+            : (event.reason.message || String(event.reason));
+          pushCapturedError('Promise', msg);
+        });
+
+        try {
+          var prevConsoleError = console.error;
+          console.error = function () {
+            var args = Array.prototype.slice.call(arguments);
+            var joined = args.map(function (a) {
+              if (typeof a === 'string') return a;
+              if (a && typeof a === 'object') return a.message || String(a);
+              return String(a);
+            }).join(' ');
+            pushCapturedError('Console', joined);
+            return prevConsoleError.apply(console, args);
+          };
+        } catch (e) {}
+
+        try {
+          if (typeof window.fetch === 'function') {
+            var origFetch = window.fetch.bind(window);
+            window.fetch = function (resource, init) {
+              var urlStr = typeof resource === 'string' ? resource : (resource && resource.url ? resource.url : '');
+              return origFetch(resource, init).then(
+                function (res) {
+                  if (
+                    res &&
+                    !res.ok &&
+                    res.status >= 400 &&
+                    urlStr.indexOf('pollinations.ai') === -1 &&
+                    urlStr.indexOf('__clsend_diag_ping') === -1
+                  ) {
+                    pushCapturedError('HTTP ' + res.status, urlStr.slice(0, 140));
+                  }
+                  return res;
+                },
+                function (err) {
+                  if (
+                    urlStr.indexOf('pollinations.ai') === -1 &&
+                    urlStr.indexOf('__clsend_diag_ping') === -1
+                  ) {
+                    pushCapturedError('Mạng', (err && err.message ? err.message : 'Lỗi kết nối') + ' -> ' + urlStr.slice(0, 120));
+                  }
+                  throw err;
+                }
+              );
+            };
+          }
+        } catch (e) {}
+
+        function updateDiagBadge() {
+          if (!diagBadgeEl) return;
+          var count = capturedErrors.length;
+          var offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+          if (offline) {
+            diagBadgeEl.textContent = 'Mất mạng';
+            diagBadgeEl.classList.add('has-issues');
+          } else if (count > 0) {
+            diagBadgeEl.textContent = count + ' lỗi';
+            diagBadgeEl.classList.add('has-issues');
+          } else {
+            diagBadgeEl.textContent = 'Ổn định';
+            diagBadgeEl.classList.remove('has-issues');
+          }
+        }
+
+        function renderDiagnosticsLogs() {
+          if (!diagLogsEl) return;
+          while (diagLogsEl.firstChild) {
+            diagLogsEl.removeChild(diagLogsEl.firstChild);
+          }
+          if (capturedErrors.length === 0) {
+            var emptyP = document.createElement('p');
+            emptyP.className = 'clsend-diag-empty';
+            emptyP.textContent = 'Chưa ghi nhận lỗi nào trên trang web.';
+            diagLogsEl.appendChild(emptyP);
+            return;
+          }
+          for (var i = 0; i < capturedErrors.length; i++) {
+            var entry = capturedErrors[i];
+            var row = document.createElement('div');
+            row.className = 'clsend-diag-log-entry';
+
+            var timeSpan = document.createElement('span');
+            timeSpan.className = 'clsend-diag-log-time';
+            timeSpan.textContent = '[' + entry.time + ' · ' + entry.source + ']';
+
+            row.appendChild(timeSpan);
+            row.appendChild(document.createTextNode(entry.message));
+            diagLogsEl.appendChild(row);
+          }
+        }
+
+        function renderChecksList(items) {
+          if (!diagChecksEl) return;
+          while (diagChecksEl.firstChild) {
+            diagChecksEl.removeChild(diagChecksEl.firstChild);
+          }
+          for (var i = 0; i < items.length; i++) {
+            var item = items[i];
+            var row = document.createElement('div');
+            row.className = 'clsend-diag-item';
+
+            var lbl = document.createElement('span');
+            lbl.className = 'clsend-diag-item-label';
+            lbl.textContent = item.label;
+
+            var val = document.createElement('span');
+            val.className = 'clsend-diag-item-val ' + (item.tone || '');
+            val.textContent = item.value;
+
+            row.appendChild(lbl);
+            row.appendChild(val);
+            diagChecksEl.appendChild(row);
+          }
+        }
+
+        async function runDiagnosticsScan() {
+          var runtimeLabel = '__TAURI_INTERNALS__' in window
+            ? 'App Tauri'
+            : (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches ? 'Ứng dụng PWA' : 'Trình duyệt Web');
+
+          var localStorageOk = false;
+          try {
+            localStorage.setItem('__clsend_diag_test', '1');
+            localStorage.removeItem('__clsend_diag_test');
+            localStorageOk = true;
+          } catch (e) {
+            localStorageOk = false;
+          }
+
+          var webrtcOk = typeof window.RTCPeerConnection === 'function';
+          var notifyState = 'Không hỗ trợ';
+          var notifyTone = 'is-warn';
+          if (typeof Notification !== 'undefined') {
+            if (Notification.permission === 'granted') {
+              notifyState = 'Đã bật';
+              notifyTone = 'is-ok';
+            } else if (Notification.permission === 'denied') {
+              notifyState = 'Đang bị chặn';
+              notifyTone = 'is-err';
+            } else {
+              notifyState = 'Chưa cấp quyền';
+              notifyTone = 'is-warn';
+            }
+          }
+
+          var checks = [
+            {
+              label: 'Kết nối & Độ trễ',
+              value: navigator.onLine ? 'Đang kiểm tra...' : 'Ngoại tuyến (Offline)',
+              tone: navigator.onLine ? '' : 'is-err'
+            },
+            {
+              label: 'Môi trường',
+              value: runtimeLabel + ' (' + window.innerWidth + '×' + window.innerHeight + ')',
+              tone: 'is-ok'
+            },
+            {
+              label: 'Truyền P2P (WebRTC)',
+              value: webrtcOk ? 'Sẵn sàng' : 'Không hỗ trợ',
+              tone: webrtcOk ? 'is-ok' : 'is-warn'
+            },
+            {
+              label: 'Lưu trữ cục bộ',
+              value: localStorageOk ? 'Hoạt động tốt' : 'Bị hạn chế',
+              tone: localStorageOk ? 'is-ok' : 'is-err'
+            },
+            {
+              label: 'Thông báo web',
+              value: notifyState,
+              tone: notifyTone
+            }
+          ];
+
+          lastCheckSummary = checks.slice();
+          renderChecksList(checks);
+
+          // Live server ping check
+          if (navigator.onLine) {
+            var startMs = performance.now();
+            try {
+              var pingRes = await fetch('/manifest.json?__clsend_diag_ping=' + Date.now(), {
+                method: 'HEAD',
+                cache: 'no-store'
+              });
+              var ms = Math.max(1, Math.round(performance.now() - startMs));
+              if (pingRes.ok || pingRes.status === 304) {
+                checks[0] = {
+                  label: 'Kết nối & Độ trễ',
+                  value: 'Trực tuyến · ' + ms + ' ms',
+                  tone: ms > 900 ? 'is-warn' : 'is-ok'
+                };
+              } else {
+                checks[0] = {
+                  label: 'Kết nối & Độ trễ',
+                  value: 'Phản hồi HTTP ' + pingRes.status,
+                  tone: 'is-warn'
+                };
+              }
+            } catch (e) {
+              checks[0] = {
+                label: 'Kết nối & Độ trễ',
+                value: 'Không kết nối được máy chủ',
+                tone: 'is-err'
+              };
+            }
+          }
+
+          // Storage quota check if supported
+          try {
+            if (navigator.storage && navigator.storage.estimate) {
+              var est = await navigator.storage.estimate();
+              if (est && typeof est.usage === 'number' && typeof est.quota === 'number' && est.quota > 0) {
+                var usedMb = (est.usage / (1024 * 1024)).toFixed(1);
+                var quotaMb = Math.round(est.quota / (1024 * 1024));
+                checks[3] = {
+                  label: 'Lưu trữ cục bộ',
+                  value: (localStorageOk ? 'Tốt' : 'Lỗi') + ' (' + usedMb + ' / ' + quotaMb + ' MB)',
+                  tone: localStorageOk ? 'is-ok' : 'is-err'
+                };
+              }
+            }
+          } catch (e) {}
+
+          lastCheckSummary = checks.slice();
+          renderChecksList(checks);
+          renderDiagnosticsLogs();
+          updateDiagBadge();
+        }
+
+        function buildDiagnosticReportText() {
+          var lines = [
+            '=== BÁO CÁO CHẨN ĐOÁN WEB CLSEND ===',
+            'Thời gian: ' + new Date().toLocaleString('vi-VN'),
+            'Đường dẫn: ' + window.location.href,
+            'Trình duyệt: ' + (navigator.userAgent || 'Không rõ'),
+            '',
+            '--- Trạng thái hệ thống ---'
+          ];
+          for (var i = 0; i < lastCheckSummary.length; i++) {
+            lines.push('- ' + lastCheckSummary[i].label + ': ' + lastCheckSummary[i].value);
+          }
+          lines.push('');
+          lines.push('--- Nhật ký lỗi gần đây ---');
+          if (capturedErrors.length === 0) {
+            lines.push('- Không phát hiện lỗi nào.');
+          } else {
+            for (var j = 0; j < capturedErrors.length; j++) {
+              var err = capturedErrors[j];
+              lines.push('- [' + err.time + ' · ' + err.source + '] ' + err.message);
+            }
+          }
+          return lines.join('\n');
+        }
+
+        function copyTextToClipboard(text) {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).catch(function () {});
+          }
+          try {
+            var ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.top = '-9999px';
+            ta.style.left = '-9999px';
+            document.body.appendChild(ta);
+            ta.focus();
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+          } catch (e) {}
+        }
+
+        function setTabMode(nextMode) {
+          activeTabMode = nextMode === 'diag' ? 'diag' : 'chat';
+          try {
+            localStorage.setItem(MODE_STORAGE_KEY, activeTabMode);
+          } catch (e) {}
+
+          var isDiag = activeTabMode === 'diag';
+          if (modeChatBtn) modeChatBtn.classList.toggle('is-active', !isDiag);
+          if (modeDiagBtn) modeDiagBtn.classList.toggle('is-active', isDiag);
+
+          messagesEl.hidden = isDiag;
+          formEl.hidden = isDiag;
+          if (diagViewEl) diagViewEl.hidden = !isDiag;
+          if (resetBtn) resetBtn.hidden = isDiag;
+
+          if (subtitleEl) {
+            subtitleEl.textContent = isDiag
+              ? 'Kiểm tra lỗi & sao chép báo cáo'
+              : 'Pollinations miễn phí · Tiếng Việt';
+          }
+
+          if (isDiag) {
+            runDiagnosticsScan();
+          } else if (isOpen) {
+            setTimeout(function () {
+              inputEl.focus();
+            }, 80);
+          }
+        }
+
+        function scrollToBottom() {
+          messagesEl.scrollTop = messagesEl.scrollHeight;
+        }
+
+        function createSafeTextFragment(text) {
+          var frag = document.createDocumentFragment();
+          var lines = String(text || '').split(/\r?\n/);
+          for (var i = 0; i < lines.length; i++) {
+            if (i > 0) {
+              frag.appendChild(document.createElement('br'));
+            }
+            frag.appendChild(document.createTextNode(lines[i]));
+          }
+          return frag;
+        }
+
+        function appendMessage(role, text) {
+          var row = document.createElement('div');
+          row.className = 'clsend-ai-row ' + (role === 'user' ? 'is-user' : 'is-assistant');
+
+          var label = document.createElement('span');
+          label.className = 'clsend-ai-role';
+          label.textContent = role === 'user' ? 'Bạn' : 'AI';
+
+          var bubble = document.createElement('div');
+          bubble.className = 'clsend-ai-bubble';
+          bubble.appendChild(createSafeTextFragment(text));
+
+          row.appendChild(label);
+          row.appendChild(bubble);
+          messagesEl.appendChild(row);
+          scrollToBottom();
+          return row;
+        }
+
+        function showTypingIndicator() {
+          var row = document.createElement('div');
+          row.className = 'clsend-ai-row is-assistant';
+
+          var label = document.createElement('span');
+          label.className = 'clsend-ai-role';
+          label.textContent = 'AI';
+
+          var bubble = document.createElement('div');
+          bubble.className = 'clsend-ai-bubble';
+
+          var dotsWrap = document.createElement('div');
+          dotsWrap.className = 'clsend-ai-typing';
+          dotsWrap.setAttribute('aria-label', 'AI đang trả lời');
+
+          for (var i = 0; i < 3; i++) {
+            var dot = document.createElement('span');
+            dot.className = 'clsend-ai-dot';
+            dotsWrap.appendChild(dot);
+          }
+
+          bubble.appendChild(dotsWrap);
+          row.appendChild(label);
+          row.appendChild(bubble);
+          messagesEl.appendChild(row);
+          scrollToBottom();
+          return row;
+        }
+
+        function setOpenState(nextOpen) {
+          isOpen = Boolean(nextOpen);
+          panel.classList.toggle('is-open', isOpen);
+          panel.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+          toggleBtn.classList.toggle('is-open', isOpen);
+          toggleBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+          toggleBtn.setAttribute('aria-label', isOpen ? 'Đóng khung chat Trợ lý AI' : 'Mở khung chat Trợ lý AI');
+
+          if (isOpen) {
+            if (activeTabMode === 'diag') {
+              runDiagnosticsScan();
+            } else {
+              setTimeout(function () {
+                inputEl.focus();
+                scrollToBottom();
+              }, 120);
+            }
+          }
+        }
+
+        function resetConversation() {
+          history = [];
+          while (messagesEl.firstChild) {
+            messagesEl.removeChild(messagesEl.firstChild);
+          }
+          appendMessage('assistant', WELCOME_TEXT);
+        }
+
+        function parsePollinationsResponse(rawText) {
+          var trimmed = String(rawText || '').trim();
+          if (!trimmed) return '';
+          if (trimmed.charAt(0) === '{') {
+            try {
+              var parsed = JSON.parse(trimmed);
+              if (parsed && parsed.choices && parsed.choices[0] && parsed.choices[0].message && parsed.choices[0].message.content) {
+                return String(parsed.choices[0].message.content).trim();
+              }
+              if (parsed && typeof parsed.content === 'string') {
+                return parsed.content.trim();
+              }
+              if (parsed && typeof parsed.text === 'string') {
+                return parsed.text.trim();
+              }
+            } catch (e) {}
+          }
+          return trimmed;
+        }
+
+        async function askPollinationsAI(userMessage) {
+          var recentHistory = history.slice(-8);
+          var messagesPayload = [{ role: 'system', content: SYSTEM_PROMPT }]
+            .concat(recentHistory)
+            .concat([{ role: 'user', content: userMessage }]);
+
+          try {
+            var postRes = await fetch('https://text.pollinations.ai/', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                model: 'openai',
+                messages: messagesPayload
+              })
+            });
+
+            if (postRes.status === 402 || postRes.status === 429) {
+              var retrySec = postRes.headers.get('Retry-After');
+              return (
+                'Hệ thống AI miễn phí đang tạm giới hạn lượt gửi' +
+                (retrySec ? ' (vui lòng đợi khoảng ' + retrySec + ' giây)' : '') +
+                '. Bạn thử lại sau giây lát hoặc chuyển sang tab "Chẩn đoán lỗi" để kiểm tra máy nhé!'
+              );
+            }
+
+            if (postRes.ok) {
+              var postText = parsePollinationsResponse(await postRes.text());
+              if (postText) return postText;
+            }
+          } catch (postErr) {}
+
+          var getUrl =
+            'https://text.pollinations.ai/' +
+            encodeURIComponent(userMessage) +
+            '?model=openai&system=' +
+            encodeURIComponent(SYSTEM_PROMPT);
+
+          var getRes = await fetch(getUrl, { method: 'GET' });
+          if (getRes.status === 402 || getRes.status === 429) {
+            var getRetry = getRes.headers.get('Retry-After');
+            return (
+              'Hệ thống AI miễn phí đang tạm giới hạn lượt gửi' +
+              (getRetry ? ' (vui lòng đợi khoảng ' + getRetry + ' giây)' : '') +
+              '. Bạn thử lại sau giây lát nhé!'
+            );
+          }
+
+          if (!getRes.ok) {
+            throw new Error('HTTP ' + getRes.status);
+          }
+
+          var reply = parsePollinationsResponse(await getRes.text());
+          return reply || 'Mình chưa nhận được phản hồi từ AI, bạn thử hỏi lại giúp mình nhé.';
+        }
+
+        async function handleSendMessage(event) {
+          if (event) event.preventDefault();
+          if (isSending) return;
+
+          var text = inputEl.value.trim();
+          if (!text) return;
+
+          inputEl.value = '';
+          isSending = true;
+          sendBtn.disabled = true;
+
+          appendMessage('user', text);
+          var typingRow = showTypingIndicator();
+
+          try {
+            var answer = await askPollinationsAI(text);
+            if (typingRow && typingRow.parentNode) {
+              typingRow.parentNode.removeChild(typingRow);
+            }
+            appendMessage('assistant', answer);
+            history.push({ role: 'user', content: text });
+            history.push({ role: 'assistant', content: answer });
+            if (history.length > 16) {
+              history = history.slice(-16);
+            }
+          } catch (err) {
+            if (typingRow && typingRow.parentNode) {
+              typingRow.parentNode.removeChild(typingRow);
+            }
+            appendMessage(
+              'assistant',
+              'Không thể kết nối tới Pollinations AI lúc này. Bạn có thể mở tab "Chẩn đoán lỗi" để kiểm tra mạng và sao chép báo cáo!'
+            );
+          } finally {
+            isSending = false;
+            sendBtn.disabled = false;
+            if (isOpen && activeTabMode === 'chat') {
+              inputEl.focus();
+            }
+          }
+        }
+
+        function syncMobileFabPosition() {
+          try {
+            var params = new URLSearchParams(window.location.search);
+            var pageParam = (params.get('page') || params.get('tab') || '').toLowerCase();
+            var pathLower = (window.location.pathname || '').toLowerCase();
+            var needsLift =
+              pageParam.indexOf('drive') !== -1 ||
+              pageParam.indexOf('chat') !== -1 ||
+              pathLower.indexOf('/drive') !== -1 ||
+              pathLower.indexOf('/chat') !== -1;
+            root.classList.toggle('clsend-ai-lift', needsLift);
+          } catch (e) {}
+        }
+
+        try {
+          var origPushState = window.history.pushState;
+          window.history.pushState = function () {
+            var ret = origPushState.apply(this, arguments);
+            syncMobileFabPosition();
+            return ret;
+          };
+          var origReplaceState = window.history.replaceState;
+          window.history.replaceState = function () {
+            var ret = origReplaceState.apply(this, arguments);
+            syncMobileFabPosition();
+            return ret;
+          };
+        } catch (e) {}
+
+        window.addEventListener('popstate', syncMobileFabPosition);
+        window.addEventListener('online', updateDiagBadge);
+        window.addEventListener('offline', updateDiagBadge);
+        syncMobileFabPosition();
+
+        if (modeChatBtn) {
+          modeChatBtn.addEventListener('click', function () {
+            setTabMode('chat');
+          });
+        }
+
+        if (modeDiagBtn) {
+          modeDiagBtn.addEventListener('click', function () {
+            setTabMode('diag');
+          });
+        }
+
+        if (diagRescanBtn) {
+          diagRescanBtn.addEventListener('click', function () {
+            runDiagnosticsScan();
+          });
+        }
+
+        if (diagClearBtn) {
+          diagClearBtn.addEventListener('click', function () {
+            capturedErrors = [];
+            renderDiagnosticsLogs();
+            updateDiagBadge();
+          });
+        }
+
+        if (diagCopyBtn) {
+          diagCopyBtn.addEventListener('click', function () {
+            if (lastCheckSummary.length === 0) {
+              runDiagnosticsScan();
+            }
+            var report = buildDiagnosticReportText();
+            copyTextToClipboard(report);
+            diagCopyBtn.textContent = 'Đã sao chép vào Clipboard!';
+            if (copyResetTimer) window.clearTimeout(copyResetTimer);
+            copyResetTimer = window.setTimeout(function () {
+              diagCopyBtn.textContent = 'Sao chép báo cáo lỗi';
+            }, 2200);
+          });
+        }
+
+        toggleBtn.addEventListener('click', function () {
+          setOpenState(!isOpen);
+        });
+
+        if (closeBtn) {
+          closeBtn.addEventListener('click', function () {
+            setOpenState(false);
+          });
+        }
+
+        if (resetBtn) {
+          resetBtn.addEventListener('click', function () {
+            if (!isSending) {
+              resetConversation();
+              inputEl.focus();
+            }
+          });
+        }
+
+        formEl.addEventListener('submit', handleSendMessage);
+
+        document.addEventListener('pointerdown', function (e) {
+          if (isOpen && !root.contains(e.target)) {
+            setOpenState(false);
+          }
+        });
+
+        window.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape' && isOpen) {
+            setOpenState(false);
+          }
+        });
+
+        updateDiagBadge();
+        resetConversation();
+        setTabMode(activeTabMode);
+      })();
+    </script>
+
+    <script src="/platform.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

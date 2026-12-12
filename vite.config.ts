@@ -14,7 +14,7 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'autoUpdate',
         injectRegister: 'script',
-        includeAssets: ['favicon.ico', 'favicon.svg', 'clsend-icon-48.png', 'clsend-icon-96.png', 'clsend-icon-192.png', 'favicon-16x16.png', 'favicon-32x32.png', 'favicon-48x48.png', 'favicon-96x96.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'maskable-icon-512x512.png', 'manifest.json', 'sw-share-target.js', 'sql-wasm.wasm'],
+        includeAssets: ['favicon.ico', 'favicon.svg', 'clsend-icon-48.png', 'clsend-icon-96.png', 'clsend-icon-192.png', 'favicon-16x16.png', 'favicon-32x32.png', 'favicon-48x48.png', 'favicon-96x96.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'maskable-icon-512x512.png', 'manifest.json', 'sw-share-target.js', 'sql-wasm.wasm', 'platform.js'],
         manifest: {
           id: '/',
           name: 'ClSend - Truyền Tệp Siêu Tốc & Chat Trực Tuyến',

@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
+import { useAnimatedUnmount } from '../AnimatedPresence';
 
 interface MobileBottomSheetProps {
   isOpen: boolean;
@@ -22,6 +23,8 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
   maxHeight = 'max-h-[85vh]',
   showCloseButton = true
 }) => {
+  const { shouldRender, isClosing } = useAnimatedUnmount(isOpen, 185);
+
   useEffect(() => {
     if (isOpen) {
       const originalOverflow = document.body.style.overflow;
@@ -35,15 +38,15 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
     }
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  if (!shouldRender) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col justify-end bg-slate-950/85 md:backdrop-blur-[2px] animate-in fade-in duration-150 touch-none overscroll-none"
+      className={`fixed inset-0 z-50 flex flex-col justify-end bg-slate-950/85 md:backdrop-blur-[2px] touch-none overscroll-none ${isClosing ? 'clsend-backdrop-exit' : 'clsend-backdrop-enter'}`}
       onClick={onClose}
     >
       <div
-        className={`w-full bg-[#131926] border-t border-slate-700/80 rounded-t-[28px] shadow-2xl flex flex-col ${maxHeight} animate-sheet-up overscroll-contain`}
+        className={`w-full bg-[#131926] border-t border-slate-700/80 rounded-t-[28px] shadow-2xl flex flex-col ${maxHeight} ${isClosing ? 'clsend-sheet-down' : 'animate-sheet-up'} overscroll-contain`}
         onClick={(e) => e.stopPropagation()}
         style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom, 16px))' }}
       >

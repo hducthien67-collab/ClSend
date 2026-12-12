@@ -77,6 +77,7 @@ import {
 
 export interface MobileSettingsViewProps {
   isOpen: boolean;
+  isClosing?: boolean;
   onClose: () => void;
   onOpenRules?: () => void;
   onOpenDevConsole?: () => void;
@@ -136,6 +137,7 @@ function getInitialMobileStudioSection(raw?: string): StudioSectionFilter {
 
 export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
   isOpen,
+  isClosing = false,
   onClose,
   onOpenRules,
   onOpenDevConsole,
@@ -859,7 +861,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
   return (
     <div
       id="mobile-settings-frame"
-      className="fixed inset-0 z-50 bg-[#0b0f19] text-slate-100 flex flex-col w-full h-[100dvh] overflow-hidden animate-in fade-in duration-150"
+      className={`fixed inset-0 z-50 bg-[#0b0f19] text-slate-100 flex flex-col w-full h-[100dvh] overflow-hidden ${isClosing ? 'clsend-modal-exit' : 'clsend-modal-enter'}`}
     >
       {/* Mobile Top App Bar (~54px compact sticky header) */}
       <header className="shrink-0 h-[54px] px-2 bg-[#0b0f19]/98 border-b border-slate-800/80 flex items-center justify-between safe-top safe-left safe-right">

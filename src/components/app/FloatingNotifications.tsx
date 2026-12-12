@@ -13,6 +13,7 @@ import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase/config';
 import { formatFileSize } from '../../utils/device';
 import { renderClickableText } from '../../utils/textFormat';
+import { useAnimatedValue } from '../AnimatedPresence';
 
 export interface IncomingTransferNotice {
   id: string;
@@ -64,26 +65,37 @@ export const FloatingNotificationDock: React.FC<FloatingNotificationDockProps> =
   onNavigateToTab,
   pick,
 }) => {
-  const showChat = Boolean(chatNotification && activeTab !== 'chat');
-  const showTransfer = Boolean(incomingTransferNotice && activeTab !== 'receive');
+  const rawChat = chatNotification && activeTab !== 'chat' ? chatNotification : null;
+  const rawTransfer = incomingTransferNotice && activeTab !== 'receive' ? incomingTransferNotice : null;
 
-  if (!activeToast && !showChat && !showTransfer) return null;
+  const toastAnim = useAnimatedValue(activeToast, 175);
+  const chatAnim = useAnimatedValue(rawChat, 175);
+  const transferAnim = useAnimatedValue(rawTransfer, 175);
 
-  const toastNode = activeToast && (
+  const visibleToast = toastAnim.renderedValue;
+  const visibleChat = chatAnim.renderedValue;
+  const visibleTransfer = transferAnim.renderedValue;
+
+  if (!visibleToast && !visibleChat && !visibleTransfer) return null;
+
+  const enterToastCls = compactMobile ? 'clsend-toast-top-enter' : 'clsend-toast-enter';
+  const exitToastCls = compactMobile ? 'clsend-toast-top-exit' : 'clsend-toast-exit';
+
+  const toastNode = visibleToast && (
     <div
       className={
         compactMobile
-          ? `pointer-events-auto flex items-center gap-3 px-3.5 py-2.5 rounded-2xl border backdrop-blur-xl shadow-2xl animate-in fade-in slide-in-from-top-4 duration-200 ${
-              activeToast.type === 'error'
+          ? `pointer-events-auto flex items-center gap-3 px-3.5 py-2.5 rounded-2xl border backdrop-blur-xl shadow-2xl ${toastAnim.isClosing ? exitToastCls : enterToastCls} ${
+              visibleToast.type === 'error'
                 ? 'bg-rose-950/95 border-rose-500/50 text-rose-100'
-                : activeToast.type === 'info'
+                : visibleToast.type === 'info'
                 ? 'bg-slate-900/95 border-sky-500/50 text-sky-100'
                 : 'bg-slate-900/95 border-emerald-500/50 text-emerald-100'
             }`
-          : `pointer-events-auto shadow-2xl rounded-2xl px-4 py-3 flex items-center gap-3 backdrop-blur-xl transition-all border animate-in fade-in slide-in-from-bottom-4 duration-200 ${
-              activeToast.type === 'error'
+          : `pointer-events-auto shadow-2xl rounded-2xl px-4 py-3 flex items-center gap-3 backdrop-blur-xl border ${toastAnim.isClosing ? exitToastCls : enterToastCls} ${
+              visibleToast.type === 'error'
                 ? 'bg-[#180a10]/95 border-rose-500/60 text-rose-100 shadow-rose-950/60'
-                : activeToast.type === 'info'
+                : visibleToast.type === 'info'
                 ? 'bg-[#0a1424]/95 border-sky-500/60 text-sky-100 shadow-sky-950/60'
                 : 'bg-[#08121a]/95 border-emerald-500/60 text-emerald-100 shadow-emerald-950/60'
             }`
@@ -91,21 +103,21 @@ export const FloatingNotificationDock: React.FC<FloatingNotificationDockProps> =
     >
       <div
         className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 ${
-          activeToast.type === 'error'
+          visibleToast.type === 'error'
             ? 'bg-rose-500/15 border-rose-500/30 text-rose-400'
-            : activeToast.type === 'info'
+            : visibleToast.type === 'info'
             ? 'bg-sky-500/15 border-sky-500/30 text-sky-400'
             : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
         }`}
       >
-        {activeToast.type === 'error' ? (
+        {visibleToast.type === 'error' ? (
           <ShieldAlert className="w-4 h-4" />
         ) : (
           <Check className="w-4 h-4 stroke-[2.5]" />
         )}
       </div>
       <p className={`${compactMobile ? 'text-xs' : 'text-xs sm:text-sm'} font-semibold truncate flex-1 leading-snug`}>
-        {activeToast.text}
+        {visibleToast.text}
       </p>
       <button
         type="button"
@@ -118,13 +130,11 @@ export const FloatingNotificationDock: React.FC<FloatingNotificationDockProps> =
     </div>
   );
 
-  const chatCard = showChat && chatNotification && (
+  const chatCard = visibleChat && (
     <div
       className={`pointer-events-auto w-full bg-slate-900/95 border border-emerald-500/50 rounded-2xl shadow-2xl backdrop-blur-xl flex items-start gap-3 ${
-        compactMobile
-          ? 'p-3 animate-in slide-in-from-top-3 fade-in duration-200'
-          : 'p-3.5 animate-in slide-in-from-bottom-4 fade-in duration-200'
-      }`}
+        compactMobile ? 'p-3' : 'p-3.5'
+      } ${chatAnim.isClosing ? exitToastCls : enterToastCls}`}
     >
       <div className="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 border border-emerald-500/30">
         <MessageSquare className="w-4 h-4 sm:w-5 sm:h-5 animate-bounce" />
@@ -132,7 +142,7 @@ export const FloatingNotificationDock: React.FC<FloatingNotificationDockProps> =
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-bold text-emerald-300 truncate">
-            {pick('{name} vừa nhắn:', '{name} sent a message:', '{name} 发来消息：').replace('{name}', chatNotification.senderName)}
+            {pick('{name} vừa nhắn:', '{name} sent a message:', '{name} 发来消息：').replace('{name}', visibleChat.senderName)}
           </span>
           <button
             type="button"
@@ -144,7 +154,7 @@ export const FloatingNotificationDock: React.FC<FloatingNotificationDockProps> =
           </button>
         </div>
         <p className="text-xs text-slate-200 truncate mt-0.5 font-medium">
-          {chatNotification.text}
+          {visibleChat.text}
         </p>
         <button
           type="button"
@@ -160,17 +170,15 @@ export const FloatingNotificationDock: React.FC<FloatingNotificationDockProps> =
     </div>
   );
 
-  const transferCard = showTransfer && incomingTransferNotice && (
+  const transferCard = visibleTransfer && (
     <div
       className={`pointer-events-auto w-full bg-slate-900/95 border-2 border-emerald-500/70 rounded-2xl shadow-2xl shadow-emerald-950/50 backdrop-blur-xl flex flex-col gap-2.5 ${
-        compactMobile
-          ? 'p-3 animate-in slide-in-from-top-4 fade-in duration-200'
-          : 'p-4 animate-in slide-in-from-bottom-5 fade-in duration-200'
-      }`}
+        compactMobile ? 'p-3' : 'p-4'
+      } ${transferAnim.isClosing ? exitToastCls : enterToastCls}`}
     >
       <div className="flex items-start gap-2.5 sm:gap-3">
         <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 border border-emerald-500/40">
-          {incomingTransferNotice.textContent ? (
+          {visibleTransfer.textContent ? (
             <MessageSquareText className="w-4 h-4 sm:w-5 sm:h-5 animate-pulse text-emerald-300" />
           ) : (
             <Download className="w-4 h-4 sm:w-5 sm:h-5 animate-bounce" />
@@ -180,10 +188,10 @@ export const FloatingNotificationDock: React.FC<FloatingNotificationDockProps> =
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
               <span className="text-xs font-bold text-white truncate">
-                {incomingTransferNotice.senderName}
+                {visibleTransfer.senderName}
               </span>
               <span className="text-[10px] text-slate-400 truncate">
-                ({incomingTransferNotice.senderDevice})
+                ({visibleTransfer.senderDevice})
               </span>
             </div>
             <button
@@ -199,7 +207,7 @@ export const FloatingNotificationDock: React.FC<FloatingNotificationDockProps> =
           <div className="flex items-center gap-2 mt-0.5">
             <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold inline-flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-              {incomingTransferNotice.textContent
+              {visibleTransfer.textContent
                 ? pick('Tin nhắn từ tab Gửi', 'Message from Send tab', '来自发送页的消息')
                 : pick('Tệp tin từ tab Gửi', 'File from Send tab', '来自发送页的文件')}
             </span>
@@ -207,38 +215,38 @@ export const FloatingNotificationDock: React.FC<FloatingNotificationDockProps> =
         </div>
       </div>
 
-      {incomingTransferNotice.textContent && (
+      {visibleTransfer.textContent && (
         <div
           className={`p-2.5 sm:p-3 rounded-xl bg-slate-950/90 border border-slate-800 text-xs sm:text-sm text-slate-100 whitespace-pre-wrap break-words leading-relaxed overflow-y-auto scrollbar-thin select-text ${
             compactMobile ? 'max-h-20' : 'max-h-36'
           }`}
         >
           {renderClickableText(
-            incomingTransferNotice.textContent,
+            visibleTransfer.textContent,
             false,
             'text-emerald-400 underline font-semibold hover:text-emerald-300 inline-flex items-center gap-1'
           )}
         </div>
       )}
 
-      {incomingTransferNotice.fileName && (
+      {visibleTransfer.fileName && (
         <div className="p-2 rounded-xl bg-slate-950/80 border border-slate-800 text-xs text-slate-200 truncate flex items-center justify-between gap-2">
-          <span className="font-semibold text-white truncate">{incomingTransferNotice.fileName}</span>
-          {incomingTransferNotice.fileSize && (
+          <span className="font-semibold text-white truncate">{visibleTransfer.fileName}</span>
+          {visibleTransfer.fileSize && (
             <span className="text-[11px] text-slate-400 shrink-0 font-mono tabular-nums">
-              {formatFileSize(incomingTransferNotice.fileSize)}
+              {formatFileSize(visibleTransfer.fileSize)}
             </span>
           )}
         </div>
       )}
 
       <div className="flex items-center gap-1.5 sm:gap-2 pt-0.5">
-        {incomingTransferNotice.textContent && (
+        {visibleTransfer.textContent && (
           <button
             type="button"
             onClick={() => {
-              if (incomingTransferNotice.textContent) {
-                onCopyNoticeText(incomingTransferNotice.textContent);
+              if (visibleTransfer.textContent) {
+                onCopyNoticeText(visibleTransfer.textContent);
               }
             }}
             className="py-1.5 sm:py-2 px-2.5 sm:px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all shadow-sm active:scale-95 cursor-pointer"
@@ -262,7 +270,7 @@ export const FloatingNotificationDock: React.FC<FloatingNotificationDockProps> =
           type="button"
           onClick={async () => {
             try {
-              await updateDoc(doc(db, 'transfers', incomingTransferNotice.id), { status: 'completed' });
+              await updateDoc(doc(db, 'transfers', visibleTransfer.id), { status: 'completed' });
             } catch (e) {
               console.warn('Mark read error:', e);
             }
@@ -271,7 +279,7 @@ export const FloatingNotificationDock: React.FC<FloatingNotificationDockProps> =
           className="py-1.5 sm:py-2 px-2.5 sm:px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-all shadow-sm active:scale-95 cursor-pointer"
         >
           <Check className="w-3.5 h-3.5" />
-          <span>{incomingTransferNotice.textContent ? pick('Đã xem', 'Mark seen', '已查看') : pick('Nhận tệp', 'Receive file', '接收文件')}</span>
+          <span>{visibleTransfer.textContent ? pick('Đã xem', 'Mark seen', '已查看') : pick('Nhận tệp', 'Receive file', '接收文件')}</span>
         </button>
 
         <button

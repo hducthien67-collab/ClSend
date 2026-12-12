@@ -46,6 +46,7 @@ import { snapVolumeStep } from '../utils/sound';
 
 interface SettingsModalProps {
   isOpen: boolean;
+  isClosing?: boolean;
   onClose: () => void;
   onOpenRules?: () => void;
   onOpenDevConsole?: () => void;
@@ -93,6 +94,7 @@ function getInitialStudioSection(raw?: string): StudioSectionFilter {
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({ 
   isOpen, 
+  isClosing = false,
   onClose, 
   onOpenRules, 
   onOpenDevConsole,
@@ -798,6 +800,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     return (
       <MobileSettingsView
         isOpen={isOpen}
+        isClosing={isClosing}
         onClose={onClose}
         onOpenRules={onOpenRules}
         onOpenDevConsole={onOpenDevConsole}
@@ -872,7 +875,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/90 animate-in fade-in duration-200"
+      className={`fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/90 ${isClosing ? 'clsend-backdrop-exit' : 'clsend-backdrop-enter'}`}
       onDragEnter={(e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -900,7 +903,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       <div 
         id="settings-modal-card"
         data-modal-drop-boundary="true"
-        className={`clsend-modal-enter relative w-full ${
+        className={`${isClosing ? 'clsend-modal-exit' : 'clsend-modal-enter'} relative w-full ${
           activeTab === 'achievements' || (activeTab === 'alerts_sound' && audioOverclockActive)
             ? 'max-w-6xl'
             : 'max-w-5xl'

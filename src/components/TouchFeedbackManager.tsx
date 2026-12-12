@@ -39,11 +39,9 @@ export const TouchFeedbackManager: React.FC = () => {
     const pool = Array.from(layer.children) as HTMLDivElement[];
     if (pool.length === 0) return;
 
-    const reducedMotionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     let cursor = 0;
 
     const isMotionReduced = () =>
-      Boolean(reducedMotionQuery?.matches) ||
       document.documentElement.classList.contains('clsend-reduce-motion');
 
     const handlePointerDown = (e: PointerEvent) => {

@@ -76,6 +76,8 @@ import {
 import { CustomCursorManager } from './components/CustomCursorManager';
 import { TouchFeedbackManager } from './components/TouchFeedbackManager';
 import { DevPlaygroundOverlay } from './components/DevPlaygroundOverlay';
+import { HelpWidget } from './components/HelpWidget';
+import { useAnimatedUnmount } from './components/AnimatedPresence';
 
 function MainApp() {
   const { currentUser, loading, settings, verifyEmailCodeAndLink, userProfile } = useAuth();
@@ -116,6 +118,9 @@ function MainApp() {
     const segs = getPageSegments();
     return segs[1] === 'sync' || segs[0] === 'quick-approve';
   });
+  const settingsModalAnim = useAnimatedUnmount(isSettingsOpen, 180);
+  const rulesModalAnim = useAnimatedUnmount(isRulesOpen, 180);
+  const desktopModalAnim = useAnimatedUnmount(isDesktopModalOpen, 180);
 
   type ReturnOrigin =
     | { kind: 'main'; tab: 'send' | 'receive' | 'chat' | 'drive' }
@@ -2010,6 +2015,11 @@ function MainApp() {
             onClose={() => setIsRulesOpen(false)}
           />
         )}
+        <HelpWidget
+          activeTab="landing"
+          isMobile={isMobileMode}
+          latestAppError={errorChatInfo?.errorMessage || (activeToast?.type === 'error' ? activeToast.text : null)}
+        />
       </>
     );
   }
@@ -2071,6 +2081,11 @@ function MainApp() {
               onClose={() => setIsRulesOpen(false)}
             />
           )}
+          <HelpWidget
+            activeTab="landing"
+            isMobile={isMobileMode}
+            latestAppError={errorChatInfo?.errorMessage || (activeToast?.type === 'error' ? activeToast.text : null)}
+          />
         </>
       );
     }
@@ -2156,9 +2171,10 @@ function MainApp() {
         />
 
         {/* Community Rules & Terms of Service Modal */}
-        {isRulesOpen && (
+        {rulesModalAnim.shouldRender && (
           <RulesModal
-            isOpen={isRulesOpen}
+            isOpen={rulesModalAnim.shouldRender}
+            isClosing={rulesModalAnim.isClosing}
             isMandatory={isMandatoryRules}
             onAccept={handleAcceptRules}
             onClose={() => {
@@ -2170,9 +2186,10 @@ function MainApp() {
         )}
 
         {/* Universal App Center (Điện Thoại & Máy Tính) on Mobile */}
-        {isDesktopModalOpen && (
+        {desktopModalAnim.shouldRender && (
           <DesktopInstallModal
-            isOpen={isDesktopModalOpen}
+            isOpen={desktopModalAnim.shouldRender}
+            isClosing={desktopModalAnim.isClosing}
             onClose={() => {
               setIsDesktopModalOpen(false);
               pushPageRoute([activeTab]);
@@ -2223,6 +2240,11 @@ function MainApp() {
         />
 
         <PerfDebugWidget />
+        <HelpWidget
+          activeTab={activeTab}
+          isMobile={true}
+          latestAppError={errorChatInfo?.errorMessage || (activeToast?.type === 'error' ? activeToast.text : null)}
+        />
       </>
     );
   }
@@ -2273,10 +2295,6 @@ function MainApp() {
           {visitedTabs.has('send') && (
             <div 
               onScroll={(e) => notifyScrolling(e.currentTarget)}
-              style={{ 
-                contain: activeTab === 'send' ? 'layout paint' : 'strict',
-                contentVisibility: activeTab === 'send' ? 'visible' : 'hidden'
-              }}
               className={`w-full h-full flex flex-col overflow-y-auto smooth-scroll-pane pb-20 md:pb-6 ${
                 activeTab === 'send' 
                   ? `relative z-10 opacity-100 pointer-events-auto visible ${tabDirection === 'left' ? 'clsend-tab-from-left' : 'clsend-tab-from-right'}` 
@@ -2301,10 +2319,6 @@ function MainApp() {
           {visitedTabs.has('receive') && (
             <div 
               onScroll={(e) => notifyScrolling(e.currentTarget)}
-              style={{ 
-                contain: activeTab === 'receive' ? 'layout paint' : 'strict',
-                contentVisibility: activeTab === 'receive' ? 'visible' : 'hidden'
-              }}
               className={`w-full h-full flex flex-col overflow-y-auto smooth-scroll-pane pb-20 md:pb-6 ${
                 activeTab === 'receive' 
                   ? `relative z-10 opacity-100 pointer-events-auto visible ${tabDirection === 'left' ? 'clsend-tab-from-left' : 'clsend-tab-from-right'}` 
@@ -2318,10 +2332,6 @@ function MainApp() {
           {visitedTabs.has('drive') && (
             <div 
               onScroll={(e) => notifyScrolling(e.currentTarget)}
-              style={{ 
-                contain: activeTab === 'drive' ? 'layout paint' : 'strict',
-                contentVisibility: activeTab === 'drive' ? 'visible' : 'hidden'
-              }}
               className={`w-full h-full flex flex-col overflow-y-auto smooth-scroll-pane pb-20 md:pb-6 ${
                 activeTab === 'drive' 
                   ? `relative z-10 opacity-100 pointer-events-auto visible ${tabDirection === 'left' ? 'clsend-tab-from-left' : 'clsend-tab-from-right'}` 
@@ -2334,10 +2344,6 @@ function MainApp() {
 
           {visitedTabs.has('chat') && (
             <div 
-              style={{ 
-                contain: activeTab === 'chat' ? 'layout paint' : 'strict',
-                contentVisibility: activeTab === 'chat' ? 'visible' : 'hidden'
-              }}
               className={`w-full h-full flex flex-col overflow-hidden pb-16 md:pb-0 ${
                 activeTab === 'chat' 
                   ? `relative z-10 opacity-100 pointer-events-auto visible ${tabDirection === 'left' ? 'clsend-tab-from-left' : 'clsend-tab-from-right'}` 
@@ -2351,10 +2357,11 @@ function MainApp() {
       </main>
 
       {/* Settings Modal (opened via gear icon, instant open without URL churn) */}
-      {isSettingsOpen && (
+      {settingsModalAnim.shouldRender && (
         <React.Suspense fallback={null}>
           <SettingsModal
-            isOpen={isSettingsOpen}
+            isOpen={settingsModalAnim.shouldRender}
+            isClosing={settingsModalAnim.isClosing}
             onClose={handleCloseSettings}
             onOpenRules={handleOpenRulesManually}
             onOpenDevConsole={handleOpenDevConsole}
@@ -2409,9 +2416,10 @@ function MainApp() {
       />
 
       {/* Community Rules & Terms of Service Modal */}
-      {isRulesOpen && (
+      {rulesModalAnim.shouldRender && (
         <RulesModal
-          isOpen={isRulesOpen}
+          isOpen={rulesModalAnim.shouldRender}
+          isClosing={rulesModalAnim.isClosing}
           isMandatory={isMandatoryRules}
           onAccept={handleAcceptRules}
           onClose={() => {
@@ -2435,9 +2443,10 @@ function MainApp() {
 
       {/* Toast notifications are rendered in the bottom-left dock above */}
       {/* Desktop App Center (.exe & PWA 1-Click Install) */}
-      {isDesktopModalOpen && (
+      {desktopModalAnim.shouldRender && (
         <DesktopInstallModal
-          isOpen={isDesktopModalOpen}
+          isOpen={desktopModalAnim.shouldRender}
+          isClosing={desktopModalAnim.isClosing}
           onClose={() => {
             setIsDesktopModalOpen(false);
             pushPageRoute([activeTab]);
@@ -2473,6 +2482,13 @@ function MainApp() {
 
       {/* Raw Performance Debug Widget */}
       <PerfDebugWidget />
+
+      {/* Floating Minimalist Help Widget */}
+      <HelpWidget
+        activeTab={activeTab}
+        isMobile={false}
+        latestAppError={errorChatInfo?.errorMessage || (activeToast?.type === 'error' ? activeToast.text : null)}
+      />
     </div>
   );
 }

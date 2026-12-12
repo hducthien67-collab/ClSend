@@ -44,6 +44,10 @@ import { downloadFileSafely } from '../../utils/fileDownload';
 import { resolveApiUrl } from '../../utils/apiOrigin';
 import { formatFileSize } from '../../utils/device';
 import { FileDocIcon } from '../FileDocIcon';
+import { TextFilePreview, isTextPreviewableFile } from '../TextFilePreview';
+import { PresentationFilePreview, isPresentationPreviewableFile } from '../PresentationFilePreview';
+import { CloudMediaThumb } from '../CloudMediaThumb';
+import { useAnimatedUnmount } from '../AnimatedPresence';
 import { MobileBottomSheet } from './MobileBottomSheet';
 import { trackAchievementActivity } from '../../utils/achievements';
 import { openMediaInLargeViewer } from '../../utils/mediaViewerSession';
@@ -70,6 +74,11 @@ export const MobileCloudView: React.FC = () => {
   const [uploadPercent, setUploadPercent] = useState<number | null>(null);
   const [isPersistentVideoModalOpen, setIsPersistentVideoModalOpen] = useState(false);
   const [toastText, setToastText] = useState<string | null>(null);
+
+  const previewAnim = useAnimatedUnmount(Boolean(previewFile), 180);
+  const activePreviewRef = useRef<CloudDriveFile | null>(null);
+  if (previewFile) activePreviewRef.current = previewFile;
+  const displayPreviewFile = previewFile || activePreviewRef.current;
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -180,10 +189,14 @@ export const MobileCloudView: React.FC = () => {
 
         const ext = file.name.split('.').pop()?.toLowerCase() || '';
         let category: 'image' | 'video' | 'audio' | 'document' | 'other' = 'other';
-        if (file.type.startsWith('image/') || ['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(ext)) category = 'image';
-        else if (file.type.startsWith('video/') || ['mp4', 'mov', 'webm', 'mkv', 'avi', 'm4v', '3gp'].includes(ext)) category = 'video';
-        else if (file.type.startsWith('audio/') || ['mp3', 'wav', 'm4a'].includes(ext)) category = 'audio';
-        else if (['pdf', 'doc', 'docx', 'xls', 'xlsx', 'txt', 'zip'].includes(ext)) category = 'document';
+        if (isImageFile(file)) category = 'image';
+        else if (isVideoFile(file)) category = 'video';
+        else if (file.type.startsWith('audio/') || ['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg', 'opus', 'wma'].includes(ext)) category = 'audio';
+        else if (
+          isPresentationPreviewableFile(file.name, file.type) ||
+          isTextPreviewableFile(file.name, file.type) ||
+          ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'pps', 'ppsx', 'odp', 'ods', 'odt', 'rtf', 'key', 'pages', 'txt', 'zip'].includes(ext)
+        ) category = 'document';
 
         const safeUrl = (fileUrl && fileUrl.length < 700000) ? fileUrl : '';
         const safeViewUrl = (fileViewUrl && fileViewUrl.length < 700000) ? fileViewUrl : safeUrl;
@@ -287,11 +300,11 @@ export const MobileCloudView: React.FC = () => {
     }
   };
 
-  // Nhấn vào thẻ video hoặc hình ảnh: mở ngay khung xem lớn độc lập (nguồn Kho Cloud)
+  // Nhấn vào thẻ video, hình ảnh hoặc bài trình chiếu/văn bản: mở xem ngay
   const handleMobileCardClick = (file: CloudDriveFile) => {
     void recordFileOpenedSqlite(file.id);
-    const isVideo = file.category === 'video' || (file.type && file.type.startsWith('video/')) || /\.(mp4|webm|mov|mkv|avi|m4v|3gp|flv|wmv|ts|ogv|mts)([?#&]|$)/i.test(file.name);
-    const isImage = file.category === 'image' || (file.type && file.type.startsWith('image/')) || /\.(jpg|jpeg|png|webp|gif|svg|bmp|heic|heif|avif)([?#&]|$)/i.test(file.name);
+    const isImage = file.category === 'image' || isImageFile(file);
+    const isVideo = !isImage && (file.category === 'video' || isVideoFile(file));
     const mediaSrc = file.viewUrl || file.url;
 
     if ((isVideo || isImage) && mediaSrc) {
@@ -312,6 +325,11 @@ export const MobileCloudView: React.FC = () => {
       return;
     }
 
+    if ((isPresentationPreviewableFile(file.name, file.type) || isTextPreviewableFile(file.name, file.type)) && (mediaSrc || file.id)) {
+      setPreviewFile(file);
+      return;
+    }
+
     setSelectedFileAction(file);
   };
 
@@ -320,6 +338,11 @@ export const MobileCloudView: React.FC = () => {
     if (!matchesSearch) return false;
     if (selectedCategory === 'all') return true;
     if (selectedCategory === 'favorite') return f.isFavorite;
+    if (selectedCategory === 'image') return f.category === 'image' || isImageFile(f);
+    if (selectedCategory === 'video') return !isImageFile(f) && (f.category === 'video' || isVideoFile(f));
+    if (selectedCategory === 'document') {
+      return f.category === 'document' || isPresentationPreviewableFile(f.name, f.type) || isTextPreviewableFile(f.name, f.type);
+    }
     return f.category === selectedCategory;
   });
 
@@ -395,9 +418,9 @@ export const MobileCloudView: React.FC = () => {
       <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar text-xs">
         {[
           { id: 'all' as const, label: t('drive.filter_all'), count: files.length },
-          { id: 'image' as const, label: t('drive.filter_image'), count: files.filter(f => f.category === 'image').length },
-          { id: 'video' as const, label: t('drive.filter_video'), count: files.filter(f => f.category === 'video').length },
-          { id: 'document' as const, label: t('drive.filter_doc'), count: files.filter(f => f.category === 'document').length },
+          { id: 'image' as const, label: t('drive.filter_image'), count: files.filter(f => f.category === 'image' || isImageFile(f)).length },
+          { id: 'video' as const, label: t('drive.filter_video'), count: files.filter(f => !isImageFile(f) && (f.category === 'video' || isVideoFile(f))).length },
+          { id: 'document' as const, label: t('drive.filter_doc'), count: files.filter(f => f.category === 'document' || isPresentationPreviewableFile(f.name, f.type) || isTextPreviewableFile(f.name, f.type)).length },
           { id: 'favorite' as const, label: t('drive.filter_fav'), count: files.filter(f => f.isFavorite).length },
         ].map((cat) => (
           <button
@@ -459,36 +482,7 @@ export const MobileCloudView: React.FC = () => {
             >
               {/* Thumbnail */}
               <div className="w-full h-20 rounded-lg bg-slate-950 flex items-center justify-center overflow-hidden border border-slate-800 relative">
-                {file.thumbnail ? (
-                  <div className="relative w-full h-full flex items-center justify-center">
-                    <img
-                      src={resolveApiUrl(file.thumbnail)}
-                      alt={file.name}
-                      className="w-full h-full object-cover"
-                      loading="lazy"
-                      decoding="async"
-                    />
-                    {(file.category === 'video' || (file.type && file.type.startsWith('video/')) || file.name.match(/\.(mp4|webm|mov|mkv|avi|m4v|3gp)$/i)) && (
-                      <div className="absolute inset-0 bg-black/35 flex items-center justify-center">
-                        <div className="w-7 h-7 rounded-full bg-emerald-500/90 text-slate-950 flex items-center justify-center shadow">
-                          <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ) : (file.category === 'video' || (file.type && file.type.startsWith('video/')) || file.name.match(/\.(mp4|webm|mov|mkv|avi|m4v|3gp)$/i)) ? (
-                  <FileDocIcon fileName={file.name} mimeType={file.type || 'video/mp4'} size="sm" />
-                ) : (file.url && isImageFile({ name: file.name, type: file.type })) ? (
-                  <img
-                    src={resolveApiUrl(file.url)}
-                    alt={file.name}
-                    className="w-full h-full object-cover"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                ) : (
-                  <FileDocIcon fileName={file.name} mimeType={file.type} size="sm" />
-                )}
+                <CloudMediaThumb file={file} iconSize="sm" compact={true} showDocLabel={false} />
               </div>
 
               {/* Title & Info */}
@@ -598,7 +592,7 @@ export const MobileCloudView: React.FC = () => {
             </button>
 
             {/* Watch Video on Dedicated Web Tab */}
-            {(selectedFileAction.category === 'video' || (selectedFileAction.type && selectedFileAction.type.startsWith('video/')) || selectedFileAction.name.match(/\.(mp4|webm|mov|mkv|avi|m4v|3gp)$/i)) && (
+            {(selectedFileAction.category === 'video' || isVideoFile(selectedFileAction)) && (
               <>
                 <button
                   type="button"
@@ -642,7 +636,7 @@ export const MobileCloudView: React.FC = () => {
             )}
 
             {/* Preview if image */}
-            {(selectedFileAction.thumbnail || selectedFileAction.category === 'image') && (
+            {(selectedFileAction.thumbnail || selectedFileAction.category === 'image' || isImageFile(selectedFileAction)) && (
               <button
                 type="button"
                 onClick={() => {
@@ -667,6 +661,38 @@ export const MobileCloudView: React.FC = () => {
               >
                 <Eye className="w-4 h-4 text-sky-400" />
                 <span>{pick('Xem ảnh phóng to', 'View enlarged image', '查看大图')}</span>
+              </button>
+            )}
+
+            {/* Preview if presentation (.ppt, .pptx, .odp) */}
+            {isPresentationPreviewableFile(selectedFileAction.name, selectedFileAction.type) && (selectedFileAction.url || selectedFileAction.viewUrl || selectedFileAction.id) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = selectedFileAction;
+                  setSelectedFileAction(null);
+                  setPreviewFile(target);
+                }}
+                className="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-orange-300 font-semibold text-xs flex items-center justify-center gap-2 border border-slate-700 active:scale-98 transition-all cursor-pointer"
+              >
+                <Eye className="w-4 h-4 text-orange-400" />
+                <span>{pick('Xem bài trình chiếu trực tiếp', 'View presentation slides', '直接查看演示文稿')}</span>
+              </button>
+            )}
+
+            {/* Preview if text document */}
+            {isTextPreviewableFile(selectedFileAction.name, selectedFileAction.type) && (selectedFileAction.url || selectedFileAction.viewUrl) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = selectedFileAction;
+                  setSelectedFileAction(null);
+                  setPreviewFile(target);
+                }}
+                className="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 font-semibold text-xs flex items-center justify-center gap-2 border border-slate-700 active:scale-98 transition-all cursor-pointer"
+              >
+                <Eye className="w-4 h-4 text-emerald-400" />
+                <span>{pick('Xem trực tiếp nội dung văn bản', 'View text content directly', '直接查看文本内容')}</span>
               </button>
             )}
 
@@ -696,25 +722,34 @@ export const MobileCloudView: React.FC = () => {
         )}
       </MobileBottomSheet>
 
-      {/* Fullscreen Media & Video Preview */}
-      {previewFile && (
+      {/* Fullscreen Media, Presentation & Video Preview */}
+      {previewAnim.shouldRender && displayPreviewFile && (() => {
+        const pf = displayPreviewFile;
+        const isImgPf = pf.category === 'image' || isImageFile(pf);
+        const isVidPf = !isImgPf && (pf.category === 'video' || isVideoFile(pf));
+        const isAudPf = !isImgPf && !isVidPf && (pf.category === 'audio' || (pf.type && pf.type.startsWith('audio/')) || /\.(mp3|wav|ogg|m4a|aac|flac|opus|wma)$/i.test(pf.name));
+        const isPptPf = !isImgPf && !isVidPf && isPresentationPreviewableFile(pf.name, pf.type);
+        const isTxtPf = !isImgPf && !isVidPf && isTextPreviewableFile(pf.name, pf.type);
+        return (
         <div
           onClick={() => setPreviewFile(null)}
-          className="fixed inset-0 z-50 bg-black/95 flex flex-col items-center justify-center p-4 animate-in fade-in"
+          className={`fixed inset-0 z-50 bg-black/95 flex flex-col items-center justify-center p-4 ${
+            previewAnim.isClosing ? 'clsend-backdrop-exit pointer-events-none' : 'clsend-backdrop-enter'
+          }`}
         >
           {/* Header Bar */}
           <div className="absolute top-4 left-4 right-4 flex items-center justify-between z-10" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-2 min-w-0 pr-2">
-              <FileDocIcon fileName={previewFile.name} mimeType={previewFile.type} size="sm" />
+              <FileDocIcon fileName={pf.name} mimeType={pf.type} size="sm" />
               <div className="min-w-0">
-                <p className="text-xs font-bold text-white truncate max-w-[200px]">{previewFile.name}</p>
-                <p className="text-[10px] text-slate-400">{formatFileSize(previewFile.size)}</p>
+                <p className="text-xs font-bold text-white truncate max-w-[200px]">{pf.name}</p>
+                <p className="text-[10px] text-slate-400">{formatFileSize(pf.size)}</p>
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => downloadFileSafely(previewFile.url, previewFile.name, undefined, [previewFile.id])}
+                onClick={() => downloadFileSafely(pf.url, pf.name, undefined, [pf.id])}
                 className="p-2 rounded-xl bg-slate-800/90 text-emerald-400 hover:text-white flex items-center gap-1 text-xs font-semibold border border-slate-700 shadow-md active:scale-95"
                 title={pick('Tải về máy', 'Download', '下载')}
               >
@@ -733,41 +768,70 @@ export const MobileCloudView: React.FC = () => {
           </div>
 
           {/* Media Content */}
-          <div className="w-full flex-1 flex items-center justify-center p-2" onClick={(e) => e.stopPropagation()}>
-            {previewFile.category === 'video' || (previewFile.type && previewFile.type.startsWith('video/')) || previewFile.name.match(/\.(mp4|webm|mov|mkv|avi|m4v|3gp)$/i) ? (
+          <div
+            className={`w-full flex-1 flex items-center justify-center p-2 ${
+              previewAnim.isClosing ? 'clsend-modal-exit' : 'clsend-modal-enter'
+            }`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {isVidPf ? (
               <VideoPreviewPlayer
-                src={previewFile.viewUrl || previewFile.url}
-                fallbackUrl={previewFile.url}
-                fileId={previewFile.id}
-                fileName={previewFile.name}
-                fileSize={previewFile.size}
-                onDownload={() => downloadFileSafely(previewFile.url, previewFile.name, undefined, [previewFile.id])}
+                src={pf.viewUrl || pf.url}
+                fallbackUrl={pf.url}
+                fileId={pf.id}
+                fileName={pf.name}
+                fileSize={pf.size}
+                onDownload={() => downloadFileSafely(pf.url, pf.name, undefined, [pf.id])}
               />
-            ) : previewFile.category === 'audio' || (previewFile.type && previewFile.type.startsWith('audio/')) || previewFile.name.match(/\.(mp3|wav|ogg|m4a|aac|flac)$/i) ? (
+            ) : isAudPf ? (
               <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col items-center gap-4 w-full max-w-sm shadow-2xl">
                 <Music className="w-12 h-12 text-emerald-400 animate-pulse" />
-                <p className="text-sm font-bold text-white text-center truncate w-full">{previewFile.name}</p>
+                <p className="text-sm font-bold text-white text-center truncate w-full">{pf.name}</p>
                 <audio
-                  src={resolveApiUrl(previewFile.viewUrl || previewFile.url)}
+                  src={resolveApiUrl(pf.viewUrl || pf.url)}
                   controls
                   autoPlay
                   className="w-full"
                 />
               </div>
-            ) : previewFile.category === 'image' || (previewFile.type && previewFile.type.startsWith('image/')) || previewFile.name.match(/\.(jpg|jpeg|png|webp|gif|heic|heif)$/i) ? (
+            ) : isImgPf ? (
               <img
-                src={resolveApiUrl(previewFile.viewUrl || previewFile.url || previewFile.thumbnail || '')}
-                alt={previewFile.name}
+                src={resolveApiUrl(pf.viewUrl || pf.url || pf.thumbnail || '')}
+                alt={pf.name}
                 className="max-w-full max-h-[75vh] object-contain rounded-2xl shadow-2xl"
               />
+            ) : isPptPf && (pf.url || pf.viewUrl || pf.id) ? (
+              <div className="w-full max-w-2xl mt-12">
+                <PresentationFilePreview
+                  src={pf.viewUrl || pf.url}
+                  fileId={pf.id}
+                  fileName={pf.name}
+                  fileSize={pf.size}
+                  mimeType={pf.type}
+                  maxHeightClass="max-h-[68dvh]"
+                  onDownload={() => downloadFileSafely(pf.url, pf.name, undefined, [pf.id])}
+                />
+              </div>
+            ) : isTxtPf && (pf.url || pf.viewUrl) ? (
+              <div className="w-full max-w-2xl mt-12">
+                <TextFilePreview
+                  src={pf.viewUrl || pf.url}
+                  fileId={pf.id}
+                  fileName={pf.name}
+                  fileSize={pf.size}
+                  mimeType={pf.type}
+                  maxHeightClass="max-h-[72dvh]"
+                  onDownload={() => downloadFileSafely(pf.url, pf.name, undefined, [pf.id])}
+                />
+              </div>
             ) : (
               <div className="p-8 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col items-center gap-3 text-center max-w-sm">
-                <FileDocIcon fileName={previewFile.name} mimeType={previewFile.type} size="hero" />
-                <p className="text-sm font-bold text-white truncate w-full">{previewFile.name}</p>
-                <p className="text-xs text-slate-400">{formatFileSize(previewFile.size)}</p>
+                <FileDocIcon fileName={pf.name} mimeType={pf.type} size="hero" />
+                <p className="text-sm font-bold text-white truncate w-full">{pf.name}</p>
+                <p className="text-xs text-slate-400">{formatFileSize(pf.size)}</p>
                 <button
                   type="button"
-                  onClick={() => downloadFileSafely(previewFile.url, previewFile.name, undefined, [previewFile.id])}
+                  onClick={() => downloadFileSafely(pf.url, pf.name, undefined, [pf.id])}
                   className="mt-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-2 shadow-lg"
                 >
                   <Download className="w-4 h-4" />
@@ -777,7 +841,8 @@ export const MobileCloudView: React.FC = () => {
             )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Khung Xem Video Trực Tiếp & IndexedDB Bền Vững trên Mobile */}
       {isPersistentVideoModalOpen && (

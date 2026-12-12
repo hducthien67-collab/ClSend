@@ -19,6 +19,7 @@ import { CloudDrivePickerModal } from '../CloudDrivePickerModal';
 import { VideoPreviewPlayer } from '../VideoPreviewPlayer';
 import { RichChatInput } from '../RichChatInput';
 import { useLanguage, pickLang } from '../../context/LanguageContext';
+import { useAnimatedUnmount, useAnimatedValue } from '../AnimatedPresence';
 
 interface SendModalsProps {
   isCloudPickerOpen: boolean;
@@ -84,6 +85,12 @@ export const SendModals: React.FC<SendModalsProps> = ({
   const { currentLang } = useLanguage();
   const pick = <T,>(vi: T, en: T, zh: T): T => pickLang(currentLang, vi, en, zh);
 
+  const imageAnim = useAnimatedValue(viewingImage, 175);
+  const videoAnim = useAnimatedValue(viewingVideo, 175);
+  const quickChoiceAnim = useAnimatedUnmount(Boolean(showQuickChoiceModal && targetDeviceForQuickChoice), 175);
+  const urlModalAnim = useAnimatedUnmount(isUrlModalOpen, 175);
+  const textModalAnim = useAnimatedUnmount(isTextModalOpen, 175);
+
   return (
     <>
       {/* Cloud Drive Picker Modal */}
@@ -95,14 +102,14 @@ export const SendModals: React.FC<SendModalsProps> = ({
       />
 
       {/* Image Preview Modal */}
-      {viewingImage && (
+      {imageAnim.renderedValue && (
         <ViewportModalPortal onClose={onCloseViewingImage}>
           <div
-            className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-sm overscroll-none"
+            className={`fixed inset-0 z-[90] flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-sm overscroll-none ${imageAnim.isClosing ? 'clsend-backdrop-exit' : 'clsend-backdrop-enter'}`}
             onClick={onCloseViewingImage}
           >
             <div
-              className="clsend-modal-enter relative max-w-2xl max-h-[85dvh] bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden p-2"
+              className={`${imageAnim.isClosing ? 'clsend-modal-exit' : 'clsend-modal-enter'} relative max-w-2xl max-h-[85dvh] bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden p-2`}
               onClick={(e) => e.stopPropagation()}
             >
               <button
@@ -112,7 +119,7 @@ export const SendModals: React.FC<SendModalsProps> = ({
                 <X className="w-5 h-5" />
               </button>
               <img
-                src={viewingImage}
+                src={imageAnim.renderedValue}
                 alt={pick('Xem trước', 'Preview', '预览')}
                 className="max-w-full max-h-[80dvh] rounded-xl object-contain mx-auto shadow-2xl"
               />
@@ -122,14 +129,14 @@ export const SendModals: React.FC<SendModalsProps> = ({
       )}
 
       {/* Video Preview Modal */}
-      {viewingVideo && (
+      {videoAnim.renderedValue && (
         <ViewportModalPortal onClose={onCloseViewingVideo}>
           <div
-            className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-4 bg-slate-950/90 backdrop-blur-md animate-in fade-in duration-200 overscroll-none"
+            className={`fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-4 bg-slate-950/90 backdrop-blur-md overscroll-none ${videoAnim.isClosing ? 'clsend-backdrop-exit' : 'clsend-backdrop-enter'}`}
             onClick={onCloseViewingVideo}
           >
             <div
-              className="clsend-modal-enter relative max-w-3xl w-full bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl flex flex-col"
+              className={`${videoAnim.isClosing ? 'clsend-modal-exit' : 'clsend-modal-enter'} relative max-w-3xl w-full bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl flex flex-col`}
               onClick={(e) => e.stopPropagation()}
             >
               {/* Header */}
@@ -139,11 +146,11 @@ export const SendModals: React.FC<SendModalsProps> = ({
                     <Film className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <h4 className="text-xs sm:text-sm font-bold text-white truncate max-w-[200px] sm:max-w-md" title={viewingVideo.name}>
-                      {viewingVideo.name}
+                    <h4 className="text-xs sm:text-sm font-bold text-white truncate max-w-[200px] sm:max-w-md" title={videoAnim.renderedValue.name}>
+                      {videoAnim.renderedValue.name}
                     </h4>
                     <p className="text-[10px] text-slate-400 font-mono">
-                      {formatFileSize(viewingVideo.size)} • {pick('Xem thử video trước khi gửi', 'Previewing before send', '发送前预览视频')}
+                      {formatFileSize(videoAnim.renderedValue.size)} • {pick('Xem thử video trước khi gửi', 'Previewing before send', '发送前预览视频')}
                     </p>
                   </div>
                 </div>
@@ -161,11 +168,11 @@ export const SendModals: React.FC<SendModalsProps> = ({
               {/* Video Player */}
               <div className="p-2 sm:p-4 bg-black flex items-center justify-center">
                 <VideoPreviewPlayer
-                  file={viewingVideo.file}
-                  src={viewingVideo.viewUrl || viewingVideo.cloudUrl}
-                  fallbackUrl={viewingVideo.cloudUrl}
-                  fileName={viewingVideo.name}
-                  fileSize={viewingVideo.size}
+                  file={videoAnim.renderedValue.file}
+                  src={videoAnim.renderedValue.viewUrl || videoAnim.renderedValue.cloudUrl}
+                  fallbackUrl={videoAnim.renderedValue.cloudUrl}
+                  fileName={videoAnim.renderedValue.name}
+                  fileSize={videoAnim.renderedValue.size}
                   autoPlay={true}
                 />
               </div>
@@ -175,14 +182,14 @@ export const SendModals: React.FC<SendModalsProps> = ({
       )}
 
       {/* Quick Choice Modal when clicking an online device without pre-selected content */}
-      {showQuickChoiceModal && targetDeviceForQuickChoice && (
+      {quickChoiceAnim.shouldRender && targetDeviceForQuickChoice && (
         <ViewportModalPortal onClose={onCloseQuickChoice}>
           <div
-            className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-[2px] animate-in fade-in duration-150 overscroll-none"
+            className={`fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-[2px] overscroll-none ${quickChoiceAnim.isClosing ? 'clsend-backdrop-exit' : 'clsend-backdrop-enter'}`}
             onClick={onCloseQuickChoice}
           >
             <div
-              className="clsend-modal-enter bg-slate-900 border border-slate-700/80 rounded-2xl p-4 sm:p-5 w-full max-w-sm shadow-2xl space-y-4 text-left"
+              className={`${quickChoiceAnim.isClosing ? 'clsend-modal-exit' : 'clsend-modal-enter'} bg-slate-900 border border-slate-700/80 rounded-2xl p-4 sm:p-5 w-full max-w-sm shadow-2xl space-y-4 text-left`}
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
@@ -298,14 +305,14 @@ export const SendModals: React.FC<SendModalsProps> = ({
       )}
 
       {/* TeraBox & Cloud Link Input Modal */}
-      {isUrlModalOpen && (
+      {urlModalAnim.shouldRender && (
         <ViewportModalPortal onClose={onCloseUrlModal}>
           <div
-            className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-[2px] animate-in fade-in duration-150 overscroll-none"
+            className={`fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-[2px] overscroll-none ${urlModalAnim.isClosing ? 'clsend-backdrop-exit' : 'clsend-backdrop-enter'}`}
             onClick={onCloseUrlModal}
           >
             <div
-              className="clsend-modal-enter bg-[#181e29] border border-slate-700/80 rounded-2xl sm:rounded-3xl p-4 sm:p-6 w-full max-w-sm sm:max-w-md shadow-2xl space-y-3.5 text-left my-auto"
+              className={`${urlModalAnim.isClosing ? 'clsend-modal-exit' : 'clsend-modal-enter'} bg-[#181e29] border border-slate-700/80 rounded-2xl sm:rounded-3xl p-4 sm:p-6 w-full max-w-sm sm:max-w-md shadow-2xl space-y-3.5 text-left my-auto`}
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between">
@@ -436,14 +443,14 @@ export const SendModals: React.FC<SendModalsProps> = ({
       )}
 
       {/* Text Message Input Modal */}
-      {isTextModalOpen && (
+      {textModalAnim.shouldRender && (
         <ViewportModalPortal onClose={onCloseTextModal}>
           <div
-            className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-[2px] animate-in fade-in duration-150 overscroll-none"
+            className={`fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-[2px] overscroll-none ${textModalAnim.isClosing ? 'clsend-backdrop-exit' : 'clsend-backdrop-enter'}`}
             onClick={onCloseTextModal}
           >
             <div
-              className="clsend-modal-enter bg-[#181e29] border border-slate-700/80 rounded-2xl sm:rounded-3xl p-4 sm:p-6 w-full max-w-sm sm:max-w-md shadow-2xl space-y-3.5 text-left my-auto"
+              className={`${textModalAnim.isClosing ? 'clsend-modal-exit' : 'clsend-modal-enter'} bg-[#181e29] border border-slate-700/80 rounded-2xl sm:rounded-3xl p-4 sm:p-6 w-full max-w-sm sm:max-w-md shadow-2xl space-y-3.5 text-left my-auto`}
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between">

@@ -872,6 +872,7 @@ export const COMMUNITY_RULES: RuleClause[] = COMMUNITY_RULES_VI;
 
 interface RulesModalProps {
   isOpen: boolean;
+  isClosing?: boolean;
   onClose: () => void;
   isMandatory?: boolean;
   onAccept?: () => void;
@@ -880,6 +881,7 @@ interface RulesModalProps {
 
 export const RulesModal: React.FC<RulesModalProps> = ({ 
   isOpen, 
+  isClosing = false,
   onClose,
   isMandatory = false,
   onAccept,
@@ -1064,9 +1066,9 @@ export const RulesModal: React.FC<RulesModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/90 md:backdrop-blur-md animate-fade-in">
+    <div className={`fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/90 md:backdrop-blur-md ${isClosing ? 'clsend-backdrop-exit' : 'clsend-backdrop-enter'}`}>
       <div 
-        className="clsend-modal-enter w-full max-w-4xl max-h-[92vh] bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-slate-100"
+        className={`${isClosing ? 'clsend-modal-exit' : 'clsend-modal-enter'} w-full max-w-4xl max-h-[92vh] bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-slate-100`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="rules-modal-title"
@@ -1276,7 +1278,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({
               <div
                 key={rule.id}
                 id={`rule-clause-${rule.id}`}
-                className="p-4 sm:p-5 rounded-2xl bg-slate-950/70 border border-slate-800 hover:border-slate-700 transition-all space-y-3 shadow-sm"
+                className="clsend-card-interactive clsend-enter p-4 sm:p-5 rounded-2xl bg-slate-950/70 border border-slate-800 hover:border-slate-700 space-y-3 shadow-sm"
               >
                 {/* Top Bar: Title on Left, Severity on Top-Right */}
                 <div className="flex items-start justify-between gap-3">

@@ -31,6 +31,7 @@ import { isDevUser } from '../utils/devModeration';
 import { useLogoDevUnlock } from '../utils/localDevMode';
 import { useLanguage, LanguageCode, pickLang } from '../context/LanguageContext';
 import { openSafeExternalTab } from '../utils/fileDownload';
+import { useAnimatedUnmount } from './AnimatedPresence';
 
 interface NavbarProps {
   activeTab: 'send' | 'receive' | 'chat' | 'drive';
@@ -68,6 +69,8 @@ const NavbarComponent: React.FC<NavbarProps> = ({
   const [isAvatarMenuOpen, setIsAvatarMenuOpen] = React.useState(false);
   const [isLangSubMenuOpen, setIsLangSubMenuOpen] = React.useState(false);
   const [isAccountSwitcherOpen, setIsAccountSwitcherOpen] = React.useState(false);
+  const avatarMenuAnim = useAnimatedUnmount(isAvatarMenuOpen, 150);
+  const langSubMenuAnim = useAnimatedUnmount(isLangSubMenuOpen, 145);
   const langHoverCloseTimerRef = React.useRef<number | null>(null);
   const langOpenedViaHoverRef = React.useRef(false);
   const isDev = isDevUser(currentUser?.email);
@@ -451,7 +454,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             </div>
 
             {/* Popup Dropdown Menu at bottom-left of avatar */}
-            {isAvatarMenuOpen && (
+            {avatarMenuAnim.shouldRender && (
               <>
                 <div 
                   className="fixed inset-0 z-40" 
@@ -461,7 +464,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                   }} 
                 />
                 
-                <div className="clsend-dropdown-enter absolute ltr:right-0 rtl:left-0 top-full mt-2 w-60 rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl z-50 p-2 space-y-1">
+                <div className={`${avatarMenuAnim.isClosing ? 'clsend-dropdown-exit' : 'clsend-dropdown-enter'} absolute ltr:right-0 rtl:left-0 top-full mt-2 w-60 rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl z-50 p-2 space-y-1`}>
                   <div className="px-3 py-2 border-b border-slate-800 mb-1">
                     <p className="text-xs font-bold text-white truncate">
                       {userProfile?.displayName || currentUser?.displayName || currentUser?.email?.split('@')[0] || pickLang(currentLang, 'Tài khoản', 'Account', '账号')}
@@ -557,14 +560,14 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                     </button>
 
                     {/* Bảng nhỏ bên cạnh chứa ngôn ngữ trên thế giới (pr-2 / pl-2 đóng vai trò cầu nối hover không có khoảng trống chết) */}
-                    {isLangSubMenuOpen && (
+                    {langSubMenuAnim.shouldRender && (
                       <div
                         translate="no"
                         onMouseEnter={handleLangMouseEnter}
                         onClick={(e) => e.stopPropagation()}
                         className="notranslate absolute ltr:right-full ltr:pr-2 rtl:left-full rtl:pl-2 top-0 z-50"
                       >
-                        <div className="clsend-dropdown-enter w-56 rounded-2xl bg-slate-900/98 backdrop-blur-xl border border-slate-700 shadow-2xl p-2 space-y-1">
+                        <div className={`${langSubMenuAnim.isClosing ? 'clsend-dropdown-exit' : 'clsend-dropdown-enter'} w-56 rounded-2xl bg-slate-900/98 backdrop-blur-xl border border-slate-700 shadow-2xl p-2 space-y-1`}>
                           <div className="px-2.5 py-1 text-[10.5px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-800 flex items-center justify-between mb-1">
                             <span className="flex items-center gap-1">
                               <Globe className="w-3 h-3 text-sky-400" />

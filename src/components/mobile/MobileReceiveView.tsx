@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../firebase/config';
 import {
@@ -34,6 +34,10 @@ import { downloadFileSafely, resolveMediaFallbackUrl } from '../../utils/fileDow
 import { resolveApiUrl } from '../../utils/apiOrigin';
 import { formatFileSize } from '../../utils/device';
 import { FileDocIcon } from '../FileDocIcon';
+import { TextFilePreview, isTextPreviewableFile } from '../TextFilePreview';
+import { PresentationFilePreview, isPresentationPreviewableFile } from '../PresentationFilePreview';
+import { useAnimatedUnmount } from '../AnimatedPresence';
+import { isImageFile, isVideoFile } from '../../utils/fileUpload';
 import { extractUrls, renderClickableText } from '../../utils/textFormat';
 import { useLanguage, pickLang, getLocaleTag } from '../../context/LanguageContext';
 import { openMediaInLargeViewer } from '../../utils/mediaViewerSession';
@@ -63,6 +67,24 @@ export const MobileReceiveView: React.FC = () => {
   const [filter, setFilter] = useState<MobileReceiveFilter>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [previewTextFile, setPreviewTextFile] = useState<{
+    kind?: 'text' | 'presentation';
+    url: string;
+    fileId?: string;
+    name: string;
+    size?: number;
+    mimeType?: string;
+  } | null>(null);
+  const imgPreviewAnim = useAnimatedUnmount(Boolean(previewImage), 180);
+  const lastPreviewImgRef = useRef<string | null>(null);
+  if (previewImage) lastPreviewImgRef.current = previewImage;
+  const displayPreviewImg = previewImage || lastPreviewImgRef.current;
+
+  const docPreviewAnim = useAnimatedUnmount(Boolean(previewTextFile), 180);
+  const lastPreviewDocRef = useRef<typeof previewTextFile>(null);
+  if (previewTextFile) lastPreviewDocRef.current = previewTextFile;
+  const displayPreviewDoc = previewTextFile || lastPreviewDocRef.current;
+
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -414,14 +436,12 @@ export const MobileReceiveView: React.FC = () => {
 
             const mediaSrc = resolveApiUrl(item.fileUrl || item.fileData || '');
             const isImg = Boolean(
-              (item.fileType && item.fileType.startsWith('image/')) ||
-                /\.(jpg|jpeg|png|webp|gif|svg|bmp|heic|heif|avif)([?#&]|$)/i.test(item.fileName || '') ||
+              isImageFile({ name: item.fileName, type: item.fileType, url: item.fileUrl }) ||
                 item.fileData?.startsWith('data:image')
             );
-            const isVid = Boolean(
-              (item.fileType && item.fileType.startsWith('video/')) ||
-                /\.(mp4|webm|mov|mkv|avi|m4v|3gp|flv|wmv|ts|ogv|mts)([?#&]|$)/i.test(item.fileName || '')
-            );
+            const isVid = !isImg && isVideoFile({ name: item.fileName, type: item.fileType, url: item.fileUrl });
+            const isPptDoc = !isImg && !isVid && Boolean(item.fileUrl || item.fileData || item.id) && isPresentationPreviewableFile(item.fileName, item.fileType);
+            const isTextDoc = !isImg && !isVid && !isPptDoc && Boolean(item.fileUrl || item.fileData) && isTextPreviewableFile(item.fileName, item.fileType);
 
             const openReceivedMedia = () => {
               if (!mediaSrc || (!isImg && !isVid)) return;
@@ -564,9 +584,21 @@ export const MobileReceiveView: React.FC = () => {
                         />
                       ) : (
                         <div
-                          onClick={() => (isVid || isImg) && openReceivedMedia()}
+                          onClick={() => {
+                            if (isVid || isImg) openReceivedMedia();
+                            else if ((isPptDoc || isTextDoc) && !isUnsafeFile) {
+                              setPreviewTextFile({
+                                kind: isPptDoc ? 'presentation' : 'text',
+                                url: mediaSrc,
+                                fileId: item.id,
+                                name: item.fileName || (isPptDoc ? 'presentation.pptx' : 'document.txt'),
+                                size: item.fileSize,
+                                mimeType: item.fileType,
+                              });
+                            }
+                          }}
                           className={`w-12 h-12 rounded-xl bg-slate-800/90 border border-slate-700/80 flex items-center justify-center shrink-0 ${
-                            isVid || isImg ? 'cursor-pointer' : ''
+                            isVid || isImg || isPptDoc || isTextDoc ? 'cursor-pointer' : ''
                           }`}
                         >
                           <FileDocIcon fileName={item.fileName} mimeType={item.fileType} size="sm" />
@@ -643,10 +675,22 @@ export const MobileReceiveView: React.FC = () => {
                         </>
                       ) : (
                         <>
-                          {(isVid || isImg) && mediaSrc && (
+                          {(isVid || isImg || isPptDoc || isTextDoc) && mediaSrc && (
                             <button
                               type="button"
-                              onClick={openReceivedMedia}
+                              onClick={() => {
+                                if (isVid || isImg) openReceivedMedia();
+                                else {
+                                  setPreviewTextFile({
+                                    kind: isPptDoc ? 'presentation' : 'text',
+                                    url: mediaSrc,
+                                    fileId: item.id,
+                                    name: item.fileName || (isPptDoc ? 'presentation.pptx' : 'document.txt'),
+                                    size: item.fileSize,
+                                    mimeType: item.fileType,
+                                  });
+                                }
+                              }}
                               className="min-h-[40px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all"
                             >
                               <Eye className="w-3.5 h-3.5" />
@@ -675,15 +719,19 @@ export const MobileReceiveView: React.FC = () => {
       </div>
 
       {/* Fullscreen Image Preview */}
-      {previewImage && (
+      {imgPreviewAnim.shouldRender && displayPreviewImg && (
         <div
           onClick={() => setPreviewImage(null)}
-          className="fixed inset-0 z-50 bg-black/95 flex items-center justify-center p-4 animate-in fade-in"
+          className={`fixed inset-0 z-50 bg-black/95 flex items-center justify-center p-4 ${
+            imgPreviewAnim.isClosing ? 'clsend-backdrop-exit pointer-events-none' : 'clsend-backdrop-enter'
+          }`}
         >
           <img
-            src={previewImage}
+            src={displayPreviewImg}
             alt="Preview"
-            className="max-w-full max-h-[85vh] object-contain rounded-2xl shadow-2xl"
+            className={`max-w-full max-h-[85vh] object-contain rounded-2xl shadow-2xl ${
+              imgPreviewAnim.isClosing ? 'clsend-modal-exit' : 'clsend-modal-enter'
+            }`}
           />
           <button
             type="button"
@@ -692,6 +740,59 @@ export const MobileReceiveView: React.FC = () => {
           >
             {pick('Đóng', 'Close', '关闭')} ✕
           </button>
+        </div>
+      )}
+
+      {/* Fullscreen Document & Presentation Preview */}
+      {docPreviewAnim.shouldRender && displayPreviewDoc && (
+        <div
+          onClick={() => setPreviewTextFile(null)}
+          className={`fixed inset-0 z-50 bg-slate-950/96 flex flex-col p-3.5 sm:p-5 ${
+            docPreviewAnim.isClosing ? 'clsend-backdrop-exit pointer-events-none' : 'clsend-backdrop-enter'
+          }`}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-2xl mx-auto my-auto bg-slate-900 border border-slate-700/80 rounded-2xl p-3.5 sm:p-4 flex flex-col gap-3 shadow-2xl max-h-[90dvh] ${
+              docPreviewAnim.isClosing ? 'clsend-modal-exit' : 'clsend-modal-enter'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
+              <div className="flex items-center gap-2 min-w-0">
+                <FileDocIcon fileName={displayPreviewDoc.name} mimeType={displayPreviewDoc.mimeType} size="sm" />
+                <span className="text-xs sm:text-sm font-bold text-white truncate">{displayPreviewDoc.name}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewTextFile(null)}
+                className="p-1.5 rounded-xl bg-slate-800 text-slate-300 hover:text-white shrink-0"
+                title={pick('Đóng', 'Close', '关闭')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {displayPreviewDoc.kind === 'presentation' ? (
+              <PresentationFilePreview
+                src={displayPreviewDoc.url}
+                fileId={displayPreviewDoc.fileId}
+                fileName={displayPreviewDoc.name}
+                fileSize={displayPreviewDoc.size}
+                mimeType={displayPreviewDoc.mimeType}
+                maxHeightClass="max-h-[65dvh]"
+                onDownload={() => downloadFileSafely(displayPreviewDoc.url, displayPreviewDoc.name)}
+              />
+            ) : (
+              <TextFilePreview
+                src={displayPreviewDoc.url}
+                fileId={displayPreviewDoc.fileId}
+                fileName={displayPreviewDoc.name}
+                fileSize={displayPreviewDoc.size}
+                mimeType={displayPreviewDoc.mimeType}
+                maxHeightClass="max-h-[68dvh]"
+                onDownload={() => downloadFileSafely(displayPreviewDoc.url, displayPreviewDoc.name)}
+              />
+            )}
+          </div>
         </div>
       )}
     </div>

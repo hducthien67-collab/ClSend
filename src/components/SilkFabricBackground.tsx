@@ -129,11 +129,7 @@ export const SilkFabricBackgroundComponent: React.FC<SilkFabricBackgroundProps> 
     let currentMouseX = targetMouseX;
     let currentMouseY = targetMouseY;
 
-    const reducedMotionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    let isSystemReducedMotion = Boolean(reducedMotionQuery?.matches);
-
     const shouldPauseLoop = () =>
-      isSystemReducedMotion ||
       document.hidden ||
       document.body.classList.contains('modal-open') ||
       document.body.classList.contains('is-scrolling') ||
@@ -352,13 +348,7 @@ export const SilkFabricBackgroundComponent: React.FC<SilkFabricBackgroundProps> 
       }
     };
 
-    const handleReducedMotionChange = (e: MediaQueryListEvent) => {
-      isSystemReducedMotion = e.matches;
-      handleStateSync();
-    };
-
     document.addEventListener('visibilitychange', handleStateSync);
-    reducedMotionQuery?.addEventListener?.('change', handleReducedMotionChange);
     const classObserver = new MutationObserver(handleStateSync);
     classObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
     classObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
@@ -375,7 +365,6 @@ export const SilkFabricBackgroundComponent: React.FC<SilkFabricBackgroundProps> 
       window.removeEventListener('resize', resizeCanvas);
       window.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('visibilitychange', handleStateSync);
-      reducedMotionQuery?.removeEventListener?.('change', handleReducedMotionChange);
       classObserver.disconnect();
       cancelScheduled();
     };

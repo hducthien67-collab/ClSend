@@ -23,6 +23,7 @@ import { FileDocIcon, getDocumentTypeInfo } from './FileDocIcon';
 import { formatFileSize, isImageFile } from '../utils/fileUpload';
 import { resolveApiUrl } from '../utils/apiOrigin';
 import { ViewportModalPortal } from './ViewportModalPortal';
+import { useAnimatedUnmount } from './AnimatedPresence';
 
 interface CloudDrivePickerModalProps {
   isOpen: boolean;
@@ -85,6 +86,8 @@ export const CloudDrivePickerModal: React.FC<CloudDrivePickerModalProps> = ({
     };
   }, [isOpen, currentUser?.uid, currentUser?.email, currentUser?.linkedEmail, (currentUser?.linkedUids || []).join(','), userProfile?.linkedEmail, (userProfile?.linkedUids || []).join(',')]);
 
+  const { shouldRender, isClosing } = useAnimatedUnmount(isOpen, 185);
+
   // Reset selection when modal opens
   useEffect(() => {
     if (isOpen) {
@@ -94,7 +97,7 @@ export const CloudDrivePickerModal: React.FC<CloudDrivePickerModalProps> = ({
     }
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  if (!shouldRender) return null;
 
   // Filter files by search & category
   const filteredFiles = cloudFiles.filter((file) => {
@@ -143,9 +146,9 @@ export const CloudDrivePickerModal: React.FC<CloudDrivePickerModalProps> = ({
 
   return (
     <ViewportModalPortal onClose={onClose}>
-      <div className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-5 bg-black/85 md:backdrop-blur-sm animate-in fade-in duration-150 overscroll-none" onClick={onClose}>
+      <div className={`fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-5 bg-black/85 md:backdrop-blur-sm overscroll-none ${isClosing ? 'clsend-backdrop-exit' : 'clsend-backdrop-enter'}`} onClick={onClose}>
       <div 
-        className="clsend-modal-enter w-full max-w-3xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden"
+        className={`${isClosing ? 'clsend-modal-exit' : 'clsend-modal-enter'} w-full max-w-3xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

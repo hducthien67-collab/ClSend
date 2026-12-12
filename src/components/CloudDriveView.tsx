@@ -50,6 +50,10 @@ import {
 import { uploadFileToServer, isImageFile, isVideoFile, generateImageThumbnail, generateVideoThumbnail, createClientFallbackFileInfo } from '../utils/fileUpload';
 import { VideoPreviewPlayer } from './VideoPreviewPlayer';
 import { FileDocIcon, getDocumentTypeInfo } from './FileDocIcon';
+import { TextFilePreview, isTextPreviewableFile } from './TextFilePreview';
+import { PresentationFilePreview, isPresentationPreviewableFile } from './PresentationFilePreview';
+import { CloudMediaThumb } from './CloudMediaThumb';
+import { useAnimatedUnmount } from './AnimatedPresence';
 import { downloadFileSafely, resolveMediaFallbackUrl } from '../utils/fileDownload';
 import { resolveApiUrl } from '../utils/apiOrigin';
 import { cacheFileInCommunitySwarm, getFileFromCommunitySwarm } from '../utils/p2pCommunitySwarm';
@@ -161,6 +165,24 @@ const CloudDriveViewComponent: React.FC = () => {
   const reuploadInputRef = useRef<HTMLInputElement>(null);
   const [reuploadingFile, setReuploadingFile] = useState<CloudDriveFile | null>(null);
 
+  // Smooth exit animation wrappers for modals
+  const previewAnim = useAnimatedUnmount(Boolean(previewFile), 180);
+  const activePreviewRef = useRef<CloudDriveFile | null>(null);
+  if (previewFile) activePreviewRef.current = previewFile;
+  const displayPreviewFile = previewFile || activePreviewRef.current;
+
+  const deleteModalAnim = useAnimatedUnmount(Boolean(filePendingDelete), 180);
+  const activeDeleteRef = useRef<CloudDriveFile | null>(null);
+  if (filePendingDelete) activeDeleteRef.current = filePendingDelete;
+  const displayDeleteFile = filePendingDelete || activeDeleteRef.current;
+
+  const bulkDeleteAnim = useAnimatedUnmount(Boolean(bulkPendingDelete), 180);
+  const activeBulkRef = useRef<{ count: number; catLabel: string; targetFiles: CloudDriveFile[] } | null>(null);
+  if (bulkPendingDelete) activeBulkRef.current = bulkPendingDelete;
+  const displayBulkDelete = bulkPendingDelete || activeBulkRef.current;
+
+  const cloudUrlAnim = useAnimatedUnmount(isCloudUrlModalOpen, 180);
+
   const showBottomToast = (message: string, isError = false) => {
     showGlobalToast(message, isError ? 'error' : 'success');
   };
@@ -226,9 +248,11 @@ const CloudDriveViewComponent: React.FC = () => {
     for (let i = 0; i < files.length; i++) {
       const f = files[i];
       totalBytes += f.size || 0;
-      if (f.category === 'image') image++;
-      else if (f.category === 'document') document++;
-      else if (f.category === 'video') video++;
+      const isImg = f.category === 'image' || isImageFile(f);
+      const isVid = !isImg && (f.category === 'video' || isVideoFile(f));
+      if (isImg) image++;
+      else if (isVid) video++;
+      else if (f.category === 'document' || isPresentationPreviewableFile(f.name, f.type) || isTextPreviewableFile(f.name, f.type)) document++;
       else if (f.category === 'audio') audio++;
       if (f.isFavorite) favorite++;
       if (!broken && (!f.url || !f.url.trim())) broken = true;
@@ -251,13 +275,13 @@ const CloudDriveViewComponent: React.FC = () => {
 
   const getFileCategory = (mime: string, name: string): 'image' | 'video' | 'audio' | 'document' | 'other' => {
     const ext = name.split('.').pop()?.toLowerCase() || '';
-    if (mime.startsWith('image/') || ['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'heif', 'bmp', 'svg'].includes(ext)) {
+    if (isImageFile({ name, type: mime })) {
       return 'image';
     }
-    if (mime.startsWith('video/') || ['mp4', 'mov', 'webm', 'mkv', 'avi'].includes(ext)) {
+    if (isVideoFile({ name, type: mime })) {
       return 'video';
     }
-    if (mime.startsWith('audio/') || ['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac'].includes(ext)) {
+    if (mime.startsWith('audio/') || ['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac', 'opus', 'wma'].includes(ext)) {
       return 'audio';
     }
     if (
@@ -266,7 +290,10 @@ const CloudDriveViewComponent: React.FC = () => {
       mime.includes('document') ||
       mime.includes('sheet') ||
       mime.includes('presentation') ||
-      ['pdf', 'docx', 'doc', 'xlsx', 'xls', 'pptx', 'ppt', 'txt', 'csv', 'md'].includes(ext)
+      mime.includes('powerpoint') ||
+      isPresentationPreviewableFile(name, mime) ||
+      isTextPreviewableFile(name, mime) ||
+      ['pdf', 'docx', 'doc', 'xlsx', 'xls', 'pptx', 'ppt', 'pps', 'ppsx', 'odp', 'ods', 'odt', 'rtf', 'key', 'pages', 'txt', 'csv', 'md'].includes(ext)
     ) {
       return 'document';
     }
@@ -664,11 +691,11 @@ const CloudDriveViewComponent: React.FC = () => {
 
   const handleFileCardClick = (file: CloudDriveFile) => {
     void recordFileOpenedSqlite(file.id);
-    const isVideo = file.category === 'video' || (file.type && file.type.startsWith('video/')) || file.name.match(/\.(mp4|webm|mov|mkv|avi|m4v|3gp)$/i);
+    const isImage = file.category === 'image' || isImageFile(file);
+    const isVideo = !isImage && (file.category === 'video' || isVideoFile(file));
     if (isVideo) {
       prewarmTelegramMediaOnServer(file);
     }
-    const isImage = file.category === 'image' || (file.type && file.type.startsWith('image/')) || file.name.match(/\.(jpg|jpeg|png|webp|gif|svg|bmp)$/i);
     const mediaSrc = file.viewUrl || file.url;
 
     if ((isVideo || isImage) && mediaSrc) {
@@ -686,6 +713,11 @@ const CloudDriveViewComponent: React.FC = () => {
           createdAt: file.createdAt,
         },
       });
+      return;
+    }
+
+    if ((isPresentationPreviewableFile(file.name, file.type) || isTextPreviewableFile(file.name, file.type)) && (mediaSrc || file.id)) {
+      setPreviewFile(file);
       return;
     }
 
@@ -813,6 +845,11 @@ const CloudDriveViewComponent: React.FC = () => {
       if (q && !f.name.toLowerCase().includes(q)) return false;
       if (selectedCategory === 'all') return true;
       if (selectedCategory === 'favorite') return f.isFavorite;
+      if (selectedCategory === 'image') return f.category === 'image' || isImageFile(f);
+      if (selectedCategory === 'video') return !isImageFile(f) && (f.category === 'video' || isVideoFile(f));
+      if (selectedCategory === 'document') {
+        return f.category === 'document' || isPresentationPreviewableFile(f.name, f.type) || isTextPreviewableFile(f.name, f.type);
+      }
       return f.category === selectedCategory;
     });
   }, [files, searchQuery, selectedCategory]);
@@ -1145,56 +1182,7 @@ const CloudDriveViewComponent: React.FC = () => {
               {/* Card Header & Preview Thumbnail */}
               <div>
                 <div className="relative aspect-video w-full rounded-xl bg-slate-950/80 border border-slate-800/60 overflow-hidden mb-3 flex items-center justify-center group-hover:border-emerald-500/40 transition-colors">
-                  {file.category === 'image' ? (
-                    <img
-                      src={resolveApiUrl(file.thumbnail || file.viewUrl || file.url)}
-                      alt={file.name}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      loading="lazy"
-                      decoding="async"
-                      onError={(e) => {
-                        const img = e.currentTarget;
-                        if (img.dataset.fbTried) return;
-                        img.dataset.fbTried = '1';
-                        void resolveMediaFallbackUrl(img.currentSrc || img.src, file.id).then((fb) => {
-                          if (fb?.url) img.src = fb.url;
-                        });
-                      }}
-                    />
-                  ) : file.category === 'video' ? (
-                    file.thumbnail ? (
-                      <div className="relative w-full h-full flex items-center justify-center">
-                        <img
-                          src={resolveApiUrl(file.thumbnail)}
-                          alt={file.name}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                          loading="lazy"
-                          decoding="async"
-                        />
-                        <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
-                          <div className="w-10 h-10 rounded-full bg-emerald-500/90 text-slate-950 flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
-                            <Play className="w-5 h-5 fill-current ml-0.5" />
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex flex-col items-center gap-1.5 text-slate-400">
-                        <FileDocIcon fileName={file.name} mimeType={file.type || 'video/mp4'} size="md" />
-                      </div>
-                    )
-                  ) : file.category === 'audio' ? (
-                    <div className="flex flex-col items-center gap-1.5 text-slate-400">
-                      <FileDocIcon fileName={file.name} mimeType={file.type} size="md" />
-                      <span className="text-[10px] text-slate-400">{pick('Nghe nhạc', 'Play Audio', '播放音频')}</span>
-                    </div>
-                  ) : (
-                    <div className="flex flex-col items-center gap-1.5">
-                      <FileDocIcon fileName={file.name} mimeType={file.type} size="md" />
-                      <span className="text-[10px] text-slate-400">
-                        {getDocumentTypeInfo(file.name, file.type, currentLang).label}
-                      </span>
-                    </div>
-                  )}
+                  <CloudMediaThumb file={file} iconSize="md" />
 
                   {/* Favorite star badge */}
                   <button
@@ -1368,33 +1356,44 @@ const CloudDriveViewComponent: React.FC = () => {
       </div>
 
       {/* Preview Modal */}
-      {previewFile && (() => {
+      {previewAnim.shouldRender && displayPreviewFile && (() => {
+        const pf = displayPreviewFile;
+        const isImgPreview = pf.category === 'image' || isImageFile(pf);
+        const isVidPreview = !isImgPreview && (pf.category === 'video' || isVideoFile(pf));
+        const isTextPreview = !isImgPreview && !isVidPreview && isTextPreviewableFile(pf.name, pf.type);
+        const isPresentationPreview = !isImgPreview && !isVidPreview && isPresentationPreviewableFile(pf.name, pf.type);
         const isMediaPreview =
-          previewFile.category === 'image' ||
-          previewFile.category === 'video' ||
-          previewFile.category === 'audio';
+          isImgPreview ||
+          isVidPreview ||
+          pf.category === 'audio' ||
+          isTextPreview ||
+          isPresentationPreview;
         return (
           <ViewportModalPortal onClose={() => setPreviewFile(null)}>
             <div
               onClick={() => setPreviewFile(null)}
-              className="fixed inset-0 z-[90] bg-slate-950/92 flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-150 overscroll-none"
+              className={`fixed inset-0 z-[90] bg-slate-950/92 flex items-center justify-center p-3 sm:p-6 overscroll-none ${
+                previewAnim.isClosing ? 'clsend-backdrop-exit pointer-events-none' : 'clsend-backdrop-enter'
+              }`}
             >
               <div
                 onClick={(e) => e.stopPropagation()}
                 className={`bg-[#0b1120] border border-slate-700/80 rounded-2xl sm:rounded-3xl ${
                   isMediaPreview ? 'max-w-4xl' : 'max-w-lg'
-                } w-full max-h-[88dvh] flex flex-col shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150`}
+                } w-full max-h-[88dvh] flex flex-col shadow-2xl overflow-hidden ${
+                  previewAnim.isClosing ? 'clsend-modal-exit' : 'clsend-modal-enter'
+                }`}
               >
                 {/* Modal Header */}
                 <div className="px-4 py-3 sm:px-5 sm:py-3.5 border-b border-slate-800/90 flex items-center justify-between gap-3 bg-[#0f172a]/95 shrink-0">
                   <div className="flex items-center gap-3 min-w-0">
-                    <FileDocIcon fileName={previewFile.name} mimeType={previewFile.type} size="sm" />
+                    <FileDocIcon fileName={pf.name} mimeType={pf.type} size="sm" />
                     <div className="min-w-0">
-                      <h3 className="text-xs sm:text-sm font-bold text-white truncate max-w-[170px] sm:max-w-md" title={previewFile.name}>
-                        {previewFile.name}
+                      <h3 className="text-xs sm:text-sm font-bold text-white truncate max-w-[170px] sm:max-w-md" title={pf.name}>
+                        {pf.name}
                       </h3>
                       <p className="text-[11px] text-slate-400 font-mono truncate">
-                        {formatFileSize(previewFile.size)} • {new Date(previewFile.createdAt).toLocaleTimeString(getLocaleTag(currentLang))} {new Date(previewFile.createdAt).toLocaleDateString(getLocaleTag(currentLang))}
+                        {formatFileSize(pf.size)} • {new Date(pf.createdAt).toLocaleTimeString(getLocaleTag(currentLang))} {new Date(pf.createdAt).toLocaleDateString(getLocaleTag(currentLang))}
                       </p>
                     </div>
                   </div>
@@ -1403,20 +1402,20 @@ const CloudDriveViewComponent: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => {
-                        if (!previewFile.url) {
-                          showBottomToast(pick('Tệp "{name}" không có dữ liệu do lần tải trước bị gián đoạn. Bạn hãy tải lại nhé!', 'File "{name}" has no data due to interrupted upload. Please re-upload it!', '文件“{name}”因上次上传中断而无数据，请重新上传！').replace('{name}', previewFile.name), true);
+                        if (!pf.url) {
+                          showBottomToast(pick('Tệp "{name}" không có dữ liệu do lần tải trước bị gián đoạn. Bạn hãy tải lại nhé!', 'File "{name}" has no data due to interrupted upload. Please re-upload it!', '文件“{name}”因上次上传中断而无数据，请重新上传！').replace('{name}', pf.name), true);
                           return;
                         }
-                        downloadFileSafely(previewFile.url, previewFile.name, undefined, [previewFile.id]);
+                        downloadFileSafely(pf.url, pf.name, undefined, [pf.id]);
                       }}
                       className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-md"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span className="hidden sm:inline">{pick('Tải về', 'Download', '下载')}</span>
                     </button>
-                    {previewFile.category === 'video' && (
+                    {isVidPreview && (
                       <a
-                        href={getVideoWebWatchUrl(previewFile)}
+                        href={getVideoWebWatchUrl(pf)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-md"
@@ -1429,7 +1428,7 @@ const CloudDriveViewComponent: React.FC = () => {
                     <button
                       type="button"
                       title={pick('Xóa tệp này khỏi Cloud', 'Delete this file from Cloud', '从云端删除此文件')}
-                      onClick={() => handleDeleteFile(previewFile)}
+                      onClick={() => handleDeleteFile(pf)}
                       className="p-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -1447,16 +1446,16 @@ const CloudDriveViewComponent: React.FC = () => {
 
                 {/* Modal Body / Media Viewer */}
                 <div className={`overflow-auto flex-1 flex items-center justify-center bg-[#070b14]/80 modal-scrollable ${isMediaPreview ? 'p-4 sm:p-6 min-h-[280px]' : 'p-6 sm:p-8'}`}>
-                  {previewFile.category === 'image' ? (
+                  {isImgPreview ? (
                     <img
-                      src={resolveApiUrl(previewFile.viewUrl || previewFile.url)}
-                      alt={previewFile.name}
+                      src={resolveApiUrl(pf.viewUrl || pf.url)}
+                      alt={pf.name}
                       className="max-h-[65dvh] max-w-full object-contain rounded-xl shadow-lg"
                       onError={(e) => {
                         const img = e.currentTarget;
                         if (img.dataset.fbTried) return;
                         img.dataset.fbTried = '1';
-                        void resolveMediaFallbackUrl(img.currentSrc || img.src, previewFile.id, {
+                        void resolveMediaFallbackUrl(img.currentSrc || img.src, pf.id, {
                           allowManifestAssembly: true,
                           maxManifestBytes: 80 * 1024 * 1024
                         }).then((fb) => {
@@ -1464,36 +1463,54 @@ const CloudDriveViewComponent: React.FC = () => {
                         });
                       }}
                     />
-                  ) : previewFile.category === 'video' ? (
+                  ) : isVidPreview ? (
                     <VideoPreviewPlayer
-                      src={previewFile.viewUrl || previewFile.url}
-                      fallbackUrl={previewFile.url}
-                      fileId={previewFile.id}
-                      fileName={previewFile.name}
-                      fileSize={previewFile.size}
-                      onDownload={() => downloadFileSafely(previewFile.url, previewFile.name, undefined, [previewFile.id])}
+                      src={pf.viewUrl || pf.url}
+                      fallbackUrl={pf.url}
+                      fileId={pf.id}
+                      fileName={pf.name}
+                      fileSize={pf.size}
+                      onDownload={() => downloadFileSafely(pf.url, pf.name, undefined, [pf.id])}
                       onReupload={() => {
-                        const target = previewFile;
+                        const target = pf;
                         setPreviewFile(null);
                         handleTriggerReupload(target);
                       }}
-                      onFileSelected={(file) => performDirectReupload(previewFile, file)}
+                      onFileSelected={(file) => performDirectReupload(pf, file)}
                     />
-                  ) : previewFile.category === 'audio' ? (
+                  ) : pf.category === 'audio' ? (
                     <AudioPreviewPlayer
-                      src={previewFile.viewUrl || previewFile.url}
-                      fileName={previewFile.name}
+                      src={pf.viewUrl || pf.url}
+                      fileName={pf.name}
+                    />
+                  ) : isPresentationPreview && (pf.url || pf.viewUrl || pf.id) ? (
+                    <PresentationFilePreview
+                      src={pf.viewUrl || pf.url}
+                      fileId={pf.id}
+                      fileName={pf.name}
+                      fileSize={pf.size}
+                      mimeType={pf.type}
+                      onDownload={() => downloadFileSafely(pf.url, pf.name, undefined, [pf.id])}
+                    />
+                  ) : isTextPreview && (pf.url || pf.viewUrl) ? (
+                    <TextFilePreview
+                      src={pf.viewUrl || pf.url}
+                      fileId={pf.id}
+                      fileName={pf.name}
+                      fileSize={pf.size}
+                      mimeType={pf.type}
+                      onDownload={() => downloadFileSafely(pf.url, pf.name, undefined, [pf.id])}
                     />
                   ) : (
                     <div className="text-center py-4 px-2 flex flex-col items-center w-full">
                       <div className="mb-4">
-                        <FileDocIcon fileName={previewFile.name} mimeType={previewFile.type} size="hero" />
+                        <FileDocIcon fileName={pf.name} mimeType={pf.type} size="hero" />
                       </div>
-                      <p className="text-base text-white font-bold mb-1 break-all">{previewFile.name}</p>
+                      <p className="text-base text-white font-bold mb-1 break-all">{pf.name}</p>
                       <p className="text-xs text-slate-400 mb-5">
-                        {getDocumentTypeInfo(previewFile.name, previewFile.type, currentLang).label} • {formatFileSize(previewFile.size)}
+                        {getDocumentTypeInfo(pf.name, pf.type, currentLang).label} • {formatFileSize(pf.size)}
                       </p>
-                      {!previewFile.url ? (
+                      {!pf.url ? (
                         <div className="flex flex-col items-center gap-3">
                           <span className="text-amber-400 text-xs font-semibold">
                             {pick('Tệp này bị gián đoạn dữ liệu (từ lần tải trước khi nâng cấp phân mảnh).', 'This file has interrupted data (from upload before chunked upgrade).', '此文件数据中断（来自升级分片上传前的上传）。')}
@@ -1502,7 +1519,7 @@ const CloudDriveViewComponent: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => {
-                                const target = previewFile;
+                                const target = pf;
                                 setPreviewFile(null);
                                 handleTriggerReupload(target);
                               }}
@@ -1514,7 +1531,7 @@ const CloudDriveViewComponent: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => {
-                                const target = previewFile;
+                                const target = pf;
                                 setPreviewFile(null);
                                 handleDeleteFile(target);
                               }}
@@ -1528,7 +1545,7 @@ const CloudDriveViewComponent: React.FC = () => {
                       ) : (
                         <button
                           type="button"
-                          onClick={() => downloadFileSafely(previewFile.url, previewFile.name, undefined, [previewFile.id])}
+                          onClick={() => downloadFileSafely(pf.url, pf.name, undefined, [pf.id])}
                           className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs inline-flex items-center gap-2 shadow-lg hover:shadow-emerald-600/20 transition-all cursor-pointer"
                         >
                           <Download className="w-4 h-4" />
@@ -1547,14 +1564,18 @@ const CloudDriveViewComponent: React.FC = () => {
       {/* ============================================================ */}
       {/* 1. BẢNG XÁC NHẬN XÓA TỆP TÙY CHỈNH (IN-APP DELETE MODAL)      */}
       {/* ============================================================ */}
-      {filePendingDelete && (
+      {deleteModalAnim.shouldRender && displayDeleteFile && (
         <ViewportModalPortal onClose={() => setFilePendingDelete(null)}>
           <div
-            className="fixed inset-0 z-[100] bg-slate-950/92 flex items-center justify-center p-4 animate-in fade-in duration-150 select-none overscroll-none"
+            className={`fixed inset-0 z-[100] bg-slate-950/92 flex items-center justify-center p-4 select-none overscroll-none ${
+              deleteModalAnim.isClosing ? 'clsend-backdrop-exit pointer-events-none' : 'clsend-backdrop-enter'
+            }`}
             onClick={() => setFilePendingDelete(null)}
           >
             <div
-              className="w-full max-w-sm sm:max-w-md bg-slate-900 border border-rose-500/40 rounded-3xl p-5 sm:p-6 shadow-2xl shadow-rose-950/40 space-y-4 animate-in zoom-in-95 text-slate-100 relative overflow-hidden"
+              className={`w-full max-w-sm sm:max-w-md bg-slate-900 border border-rose-500/40 rounded-3xl p-5 sm:p-6 shadow-2xl shadow-rose-950/40 space-y-4 text-slate-100 relative overflow-hidden ${
+                deleteModalAnim.isClosing ? 'clsend-modal-exit' : 'clsend-modal-enter'
+              }`}
               onClick={(e) => e.stopPropagation()}
             >
               {/* Glow trang trí */}
@@ -1566,14 +1587,14 @@ const CloudDriveViewComponent: React.FC = () => {
               {/* Header: Icon tệp lớn & Tiêu đề */}
               <div className="text-center space-y-3 relative z-10">
                 <div className="w-16 h-16 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto shadow-lg shadow-rose-950/50 overflow-hidden">
-                  {filePendingDelete.thumbnail ? (
+                  {displayDeleteFile.thumbnail ? (
                     <img
-                      src={filePendingDelete.thumbnail}
-                      alt={filePendingDelete.name}
+                      src={displayDeleteFile.thumbnail}
+                      alt={displayDeleteFile.name}
                       className="w-full h-full object-cover rounded-2xl"
                     />
                   ) : (
-                    <FileDocIcon fileName={filePendingDelete.name} mimeType={filePendingDelete.type} size="hero" />
+                    <FileDocIcon fileName={displayDeleteFile.name} mimeType={displayDeleteFile.type} size="hero" />
                   )}
                 </div>
 
@@ -1589,11 +1610,11 @@ const CloudDriveViewComponent: React.FC = () => {
 
               {/* Khung chi tiết tệp */}
               <div className="p-3 rounded-2xl bg-slate-950/85 border border-slate-800 space-y-1 text-center relative z-10">
-                <div className="text-xs font-bold text-white truncate max-w-full px-2" title={filePendingDelete.name}>
-                  {filePendingDelete.name}
+                <div className="text-xs font-bold text-white truncate max-w-full px-2" title={displayDeleteFile.name}>
+                  {displayDeleteFile.name}
                 </div>
                 <div className="text-[11px] text-slate-400 font-mono">
-                  {formatFileSize(filePendingDelete.size)} • {getDocumentTypeInfo(filePendingDelete.name, filePendingDelete.type, currentLang).label}
+                  {formatFileSize(displayDeleteFile.size)} • {getDocumentTypeInfo(displayDeleteFile.name, displayDeleteFile.type, currentLang).label}
                 </div>
               </div>
 
@@ -1636,14 +1657,18 @@ const CloudDriveViewComponent: React.FC = () => {
       {/* ============================================================ */}
       {/* 2. BẢNG XÁC NHẬN XÓA NHIỀU TỆP (BULK DELETE MODAL)            */}
       {/* ============================================================ */}
-      {bulkPendingDelete && (
+      {bulkDeleteAnim.shouldRender && displayBulkDelete && (
         <ViewportModalPortal onClose={() => setBulkPendingDelete(null)}>
           <div
-            className="fixed inset-0 z-[100] bg-slate-950/92 flex items-center justify-center p-4 animate-in fade-in duration-150 select-none overscroll-none"
+            className={`fixed inset-0 z-[100] bg-slate-950/92 flex items-center justify-center p-4 select-none overscroll-none ${
+              bulkDeleteAnim.isClosing ? 'clsend-backdrop-exit pointer-events-none' : 'clsend-backdrop-enter'
+            }`}
             onClick={() => setBulkPendingDelete(null)}
           >
             <div
-              className="clsend-modal-enter w-full max-w-sm sm:max-w-md bg-slate-900/98 border border-rose-500/40 rounded-3xl p-5 sm:p-6 shadow-2xl shadow-rose-950/40 space-y-4 text-slate-100 relative overflow-hidden"
+              className={`w-full max-w-sm sm:max-w-md bg-slate-900/98 border border-rose-500/40 rounded-3xl p-5 sm:p-6 shadow-2xl shadow-rose-950/40 space-y-4 text-slate-100 relative overflow-hidden ${
+                bulkDeleteAnim.isClosing ? 'clsend-modal-exit' : 'clsend-modal-enter'
+              }`}
               onClick={(e) => e.stopPropagation()}
             >
               <div className="text-center space-y-3">
@@ -1653,8 +1678,8 @@ const CloudDriveViewComponent: React.FC = () => {
                 <div className="space-y-1">
                   <h3 className="text-base sm:text-lg font-bold text-white">
                     {pick('Xác nhận xóa {count} {label}?', 'Confirm deletion of {count} {label}?', '确认删除 {count} 个{label}？')
-                      .replace('{count}', String(bulkPendingDelete.count))
-                      .replace('{label}', bulkPendingDelete.catLabel)}
+                      .replace('{count}', String(displayBulkDelete.count))
+                      .replace('{label}', displayBulkDelete.catLabel)}
                   </h3>
                   <p className="text-xs text-slate-300">
                     {pick('Bạn có chắc chắn muốn xóa vĩnh viễn không? Hành động này sẽ giải phóng dung lượng và không thể hoàn tác.', 'Are you sure you want to permanently delete? This will free up space and cannot be undone.', '您确定要永久删除吗？此操作将释放空间且无法撤销。')}
@@ -1687,14 +1712,18 @@ const CloudDriveViewComponent: React.FC = () => {
     </div>
 
       {/* Cloud URL Modal */}
-      {isCloudUrlModalOpen && (
+      {cloudUrlAnim.shouldRender && (
         <ViewportModalPortal onClose={() => setIsCloudUrlModalOpen(false)}>
           <div 
-            className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-4 bg-slate-950/92 animate-in fade-in duration-150 overscroll-none"
+            className={`fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-4 bg-slate-950/92 overscroll-none ${
+              cloudUrlAnim.isClosing ? 'clsend-backdrop-exit pointer-events-none' : 'clsend-backdrop-enter'
+            }`}
             onClick={() => setIsCloudUrlModalOpen(false)}
           >
             <div 
-              className="clsend-modal-enter bg-[#181e29] border border-slate-700/80 rounded-2xl sm:rounded-3xl p-4 sm:p-6 w-full max-w-sm sm:max-w-md shadow-2xl space-y-3.5 text-left my-auto"
+              className={`bg-[#181e29] border border-slate-700/80 rounded-2xl sm:rounded-3xl p-4 sm:p-6 w-full max-w-sm sm:max-w-md shadow-2xl space-y-3.5 text-left my-auto ${
+                cloudUrlAnim.isClosing ? 'clsend-modal-exit' : 'clsend-modal-enter'
+              }`}
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between">

@@ -26,6 +26,7 @@ import { pushPageRoute } from '../utils/urlRoute';
 
 interface DesktopInstallModalProps {
   isOpen: boolean;
+  isClosing?: boolean;
   onClose: () => void;
   deferredPrompt: any;
   onPwaInstalled?: () => void;
@@ -35,6 +36,7 @@ interface DesktopInstallModalProps {
 
 export const DesktopInstallModal: React.FC<DesktopInstallModalProps> = ({
   isOpen,
+  isClosing = false,
   onClose,
   deferredPrompt,
   onPwaInstalled,
@@ -161,9 +163,12 @@ export const DesktopInstallModal: React.FC<DesktopInstallModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/88 md:backdrop-blur-md animate-in fade-in duration-150">
+    <div
+      className={`fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/88 md:backdrop-blur-md ${isClosing ? 'clsend-backdrop-exit' : 'clsend-backdrop-enter'}`}
+      onClick={onClose}
+    >
       <div 
-        className="clsend-modal-enter w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+        className={`${isClosing ? 'clsend-modal-exit' : 'clsend-modal-enter'} w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}

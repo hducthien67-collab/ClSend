@@ -55,7 +55,7 @@ interface VideoPlayerPageProps {
 }
 
 const isImageFileExt = (nameOrSrc: string) =>
-  /\.(jpg|jpeg|png|webp|gif|svg|bmp|heic|heif|avif)([?#&]|$)/i.test(nameOrSrc);
+  /\.(jpe?g|jpe|jfif|pjpeg|pjp|png|apng|webp|gif|svgz?|bmp|dib|ico|cur|heic|heif|avif|tiff?|dng|raw|cr2|cr3|nef|nrw|arw|orf|rw2|raf|pef|srw|x3f)([?#&]|$)/i.test(nameOrSrc);
 
 function getExternalReferrerPolicy(url?: string): 'no-referrer' | undefined {
   if (!url || !/^https?:\/\//i.test(url)) return undefined;

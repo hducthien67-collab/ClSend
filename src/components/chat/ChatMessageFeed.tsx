@@ -22,6 +22,8 @@ import {
   Phone,
   PhoneMissed,
   Video,
+  Eye,
+  X,
 } from 'lucide-react';
 import { ChatRoom, ChatMessage, ChatAttachment } from '../types';
 import { useLanguage, pickLang } from '../../context/LanguageContext';
@@ -29,6 +31,8 @@ import { useCall } from '../../context/CallContext';
 import { ChatInlineVideoPlayer } from '../ChatInlineVideoPlayer';
 import { ChatMediaImage } from '../ChatMediaImage';
 import { FileDocIcon } from '../FileDocIcon';
+import { TextFilePreview, isTextPreviewableFile } from '../TextFilePreview';
+import { ViewportModalPortal } from '../ViewportModalPortal';
 import { AutoTranslatedAnnouncementText } from '../AutoTranslatedAnnouncementText';
 import { formatFileSize } from '../../utils/device';
 import { censorProfanity } from '../../utils/moderation';
@@ -203,6 +207,7 @@ interface ChatMessageItemProps {
   onReportMessage: (msg: ChatMessage) => void;
   onOpenSelfDestruct: (msg: ChatMessage) => void;
   onOpenUserProfile: (anchor: any, profileUser: any) => void;
+  onPreviewTextFile?: (file: { url: string; name: string; size?: number; mimeType?: string }) => void;
   roomName?: string;
   isDirectRoom?: boolean;
   dmPeerTarget?: { uid: string; displayName: string; avatarUrl?: string | null; avatarColor?: string } | null;
@@ -237,6 +242,7 @@ const ChatMessageItem = React.memo<ChatMessageItemProps>(({
   onReportMessage,
   onOpenSelfDestruct,
   onOpenUserProfile,
+  onPreviewTextFile,
   roomName,
   isDirectRoom,
   dmPeerTarget,
@@ -760,14 +766,33 @@ const ChatMessageItem = React.memo<ChatMessageItemProps>(({
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
                         </span>
                       ) : (
-                        <button
-                          type="button"
-                          onClick={() => downloadFileSafely(fileHref, file.name)}
-                          className="p-1.5 rounded-lg bg-black/25 hover:bg-emerald-600 text-white transition-colors shrink-0 cursor-pointer"
-                          title={pick("Tải tệp", "Download file", "下载文件")}
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {isTextPreviewableFile(file.name, file.type) && fileHref && onPreviewTextFile && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onPreviewTextFile({
+                                  url: fileHref,
+                                  name: file.name,
+                                  size: file.size,
+                                  mimeType: file.type,
+                                })
+                              }
+                              className="p-1.5 rounded-lg bg-black/25 hover:bg-sky-600 text-white transition-colors shrink-0 cursor-pointer"
+                              title={pick('Xem trực tiếp văn bản', 'View text directly', '直接查看文本')}
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => downloadFileSafely(fileHref, file.name)}
+                            className="p-1.5 rounded-lg bg-black/25 hover:bg-emerald-600 text-white transition-colors shrink-0 cursor-pointer"
+                            title={pick("Tải tệp", "Download file", "下载文件")}
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       )}
                     </div>
                     {isFileUploading && (
@@ -930,6 +955,12 @@ export const ChatMessageFeed = React.memo<ChatMessageFeedProps>(({
   dmFriendship,
   isDmFriend = false,
 }) => {
+  const [previewTextDoc, setPreviewTextDoc] = useState<{
+    url: string;
+    name: string;
+    size?: number;
+    mimeType?: string;
+  } | null>(null);
   const pick = (vi: string, en: string, zh?: string) => pickLang(currentLang, vi, en, zh);
   const isCurrentUserDev = isDevUser(currentUserEmail);
   const isCurrentWebAdmin = Boolean(userProfileIsWebAdmin && !isCurrentUserDev);
@@ -1109,6 +1140,7 @@ export const ChatMessageFeed = React.memo<ChatMessageFeedProps>(({
               onReportMessage={onReportMessage}
               onOpenSelfDestruct={onOpenSelfDestruct}
               onOpenUserProfile={onOpenUserProfile}
+              onPreviewTextFile={setPreviewTextDoc}
               roomName={activeRoom?.name}
               isDirectRoom={Boolean(activeRoom?.isDirect)}
               dmPeerTarget={dmPeerTarget}
@@ -1120,6 +1152,54 @@ export const ChatMessageFeed = React.memo<ChatMessageFeedProps>(({
         visibleMessages.length > 0 &&
         acceptedDividerInsertIndex >= visibleMessages.length &&
         acceptedFriendDividerEl}
+
+      {previewTextDoc && (
+        <ViewportModalPortal onClose={() => setPreviewTextDoc(null)}>
+          <div
+            onClick={() => setPreviewTextDoc(null)}
+            className="fixed inset-0 z-[95] bg-slate-950/92 flex items-center justify-center p-3 sm:p-6 overscroll-none animate-in fade-in duration-150"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-4xl max-h-[88dvh] bg-[#0b1120] border border-slate-700/80 rounded-2xl sm:rounded-3xl overflow-hidden flex flex-col shadow-2xl"
+            >
+              <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-3 bg-[#0f172a]">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <FileDocIcon fileName={previewTextDoc.name} mimeType={previewTextDoc.mimeType} size="sm" />
+                  <span className="text-xs sm:text-sm font-bold text-white truncate">{previewTextDoc.name}</span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => downloadFileSafely(previewTextDoc.url, previewTextDoc.name)}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">{pick('Tải về', 'Download', '下载')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewTextDoc(null)}
+                    className="p-2 rounded-xl bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+                    title={pick('Đóng', 'Close', '关闭')}
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+              <div className="p-4 sm:p-5 overflow-auto">
+                <TextFilePreview
+                  src={previewTextDoc.url}
+                  fileName={previewTextDoc.name}
+                  fileSize={previewTextDoc.size}
+                  mimeType={previewTextDoc.mimeType}
+                  onDownload={() => downloadFileSafely(previewTextDoc.url, previewTextDoc.name)}
+                />
+              </div>
+            </div>
+          </div>
+        </ViewportModalPortal>
+      )}
     </>
   );
 });

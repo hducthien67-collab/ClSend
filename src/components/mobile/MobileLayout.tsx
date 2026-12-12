@@ -13,6 +13,7 @@ import { SilkFabricBackground } from '../SilkFabricBackground';
 import { db } from '../../firebase/config';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { notifyScrolling } from '../../utils/scrollPerformance';
+import { useAnimatedUnmount } from '../AnimatedPresence';
 
 const MemoMobileSendView = React.memo(MobileSendView);
 const MemoMobileReceiveView = React.memo(MobileReceiveView);
@@ -66,6 +67,7 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
   const prevTabRef = React.useRef<'send' | 'receive' | 'chat' | 'drive'>(activeTab);
   const [internalSettingsOpen, setInternalSettingsOpen] = useState(false);
   const isSettingsOpen = controlledSettingsOpen ?? internalSettingsOpen;
+  const mobileSettingsAnim = useAnimatedUnmount(isSettingsOpen, 180);
   const [incomingCount, setIncomingCount] = useState(0);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
 
@@ -229,9 +231,10 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
       />
 
       {/* Settings Modal */}
-      {isSettingsOpen && (
+      {mobileSettingsAnim.shouldRender && (
         <SettingsModal
-          isOpen={isSettingsOpen}
+          isOpen={mobileSettingsAnim.shouldRender}
+          isClosing={mobileSettingsAnim.isClosing}
           onClose={handleCloseSettings}
           onOpenRules={onOpenRules}
           onOpenDevConsole={onOpenDevConsole || (() => {})}

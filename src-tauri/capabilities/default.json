@@ -1,10 +1,11 @@
 {
   "identifier": "default",
-  "description": "Default desktop permissions for ClSend",
+  "description": "Default cross-platform permissions for ClSend (Windows & Android)",
   "windows": ["main"],
   "permissions": [
     "core:default",
     "opener:default",
-    "notification:default"
+    "notification:default",
+    "fs:default"
   ]
 }

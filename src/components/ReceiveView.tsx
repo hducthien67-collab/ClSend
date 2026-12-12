@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage, pickLang } from '../context/LanguageContext';
 import { db } from '../firebase/config';
@@ -68,6 +68,9 @@ import { downloadFileSafely, openSafeExternalTab, resolveMediaFallbackUrl } from
 import { resolveApiUrl } from '../utils/apiOrigin';
 import { showGlobalToast } from '../utils/toast';
 import { VideoPreviewPlayer } from './VideoPreviewPlayer';
+import { TextFilePreview, isTextPreviewableFile } from './TextFilePreview';
+import { PresentationFilePreview, isPresentationPreviewableFile } from './PresentationFilePreview';
+import { useAnimatedUnmount } from './AnimatedPresence';
 import { inspectFileSecurity } from '../utils/fileSecurity';
 import { usePeerSafety } from '../utils/peerSafety';
 import { ViewportModalPortal } from './ViewportModalPortal';
@@ -120,7 +123,18 @@ const ReceiveViewComponent: React.FC = () => {
     return merged;
   }, [p2pTransfers, transfers, blockedSet, guardMode]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [previewMedia, setPreviewMedia] = useState<{ type: 'image' | 'video'; url: string; name?: string } | null>(null);
+  const [previewMedia, setPreviewMedia] = useState<{
+    type: 'image' | 'video' | 'text' | 'presentation';
+    url: string;
+    name?: string;
+    fileId?: string;
+    size?: number;
+    mimeType?: string;
+  } | null>(null);
+  const previewAnim = useAnimatedUnmount(Boolean(previewMedia), 180);
+  const activePreviewRef = useRef<typeof previewMedia>(null);
+  if (previewMedia) activePreviewRef.current = previewMedia;
+  const displayPreviewMedia = previewMedia || activePreviewRef.current;
   const setPreviewImage = (url: string | null) => setPreviewMedia(url ? { type: 'image', url } : null);
   const previewImage = previewMedia?.type === 'image' ? previewMedia.url : null;
   const [downloadingIds, setDownloadingIds] = useState<Record<string, 'downloading' | 'done'>>({});
@@ -1062,7 +1076,9 @@ const ReceiveViewComponent: React.FC = () => {
               const hasFile = !!(item.fileData || item.fileUrl);
               const isTextOnly = Boolean(item.textContent) && !hasFile && !item.fileName;
               const isImage = (item.fileType?.startsWith('image/') || isImageFile({ name: item.fileName, type: item.fileType })) && hasFile;
-              const isVideo = (item.fileType?.startsWith('video/') || isVideoFile({ name: item.fileName, type: item.fileType })) && hasFile;
+              const isVideo = !isImage && (item.fileType?.startsWith('video/') || isVideoFile({ name: item.fileName, type: item.fileType })) && hasFile;
+              const isPresentationDoc = !isImage && !isVideo && hasFile && isPresentationPreviewableFile(item.fileName, item.fileType);
+              const isTextDoc = !isImage && !isVideo && !isPresentationDoc && hasFile && isTextPreviewableFile(item.fileName, item.fileType);
               const viewUrl = item.fileUrl
                 ? item.fileUrl.replace('/api/files/download/', '/api/files/view/').replace('/api/storage/download/', '/api/storage/view/')
                 : '';
@@ -1125,7 +1141,31 @@ const ReceiveViewComponent: React.FC = () => {
                         <Play className="w-5 h-5 text-emerald-400 fill-current" />
                       </button>
                     ) : item.fileName ? (
-                      <FileDocIcon fileName={item.fileName} mimeType={item.fileType} size="md" />
+                      (isPresentationDoc || isTextDoc) && (mediaSrc || item.id) && !isUnsafeFile ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPreviewMedia({
+                              type: isPresentationDoc ? 'presentation' : 'text',
+                              url: mediaSrc,
+                              name: item.fileName,
+                              fileId: item.id,
+                              size: item.fileSize,
+                              mimeType: item.fileType,
+                            })
+                          }
+                          className="shrink-0 cursor-pointer hover:ring-2 hover:ring-emerald-500/60 rounded-xl transition-all"
+                          title={
+                            isPresentationDoc
+                              ? pick('Xem bài trình chiếu trực tiếp', 'View presentation slides', '直接查看演示文稿')
+                              : pick('Xem trực tiếp văn bản', 'View text file directly', '直接查看文本文件')
+                          }
+                        >
+                          <FileDocIcon fileName={item.fileName} mimeType={item.fileType} size="md" />
+                        </button>
+                      ) : (
+                        <FileDocIcon fileName={item.fileName} mimeType={item.fileType} size="md" />
+                      )
                     ) : (
                       <div className="w-10 h-10 rounded-xl bg-teal-500/12 border border-teal-500/25 text-teal-400 flex items-center justify-center shrink-0">
                         {firstUrl ? <LinkIcon className="w-4 h-4" /> : <FileText className="w-4 h-4" />}
@@ -1301,12 +1341,29 @@ const ReceiveViewComponent: React.FC = () => {
                         {/* File Primary Actions */}
                         {hasFile && !isUnsafeFile && (
                           <>
-                            {(isImage || isVideo) && mediaSrc && (
+                            {(isImage || isVideo || isPresentationDoc || isTextDoc) && mediaSrc && (
                               <button
                                 type="button"
-                                onClick={() => setPreviewMedia({ type: isVideo ? 'video' : 'image', url: mediaSrc, name: item.fileName })}
+                                onClick={() =>
+                                  setPreviewMedia({
+                                    type: isVideo ? 'video' : isImage ? 'image' : isPresentationDoc ? 'presentation' : 'text',
+                                    url: mediaSrc,
+                                    name: item.fileName,
+                                    fileId: item.id,
+                                    size: item.fileSize,
+                                    mimeType: item.fileType,
+                                  })
+                                }
                                 className="p-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors cursor-pointer"
-                                title={isVideo ? pick('Xem video', 'Watch video', '观看视频') : t('receive.preview')}
+                                title={
+                                  isVideo
+                                    ? pick('Xem video', 'Watch video', '观看视频')
+                                    : isPresentationDoc
+                                    ? pick('Xem bài trình chiếu', 'View presentation', '查看演示文稿')
+                                    : isTextDoc
+                                    ? pick('Xem trực tiếp nội dung văn bản', 'View text content directly', '直接查看文本内容')
+                                    : t('receive.preview')
+                                }
                               >
                                 {isVideo ? <Play className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                               </button>
@@ -1399,20 +1456,24 @@ const ReceiveViewComponent: React.FC = () => {
         </div>
       </div>
 
-      {/* Media Preview Modal (Image & Video) */}
-      {previewMedia && (
+      {/* Media & Document Preview Modal (Image, Video, Presentation, Text) */}
+      {previewAnim.shouldRender && displayPreviewMedia && (
         <ViewportModalPortal onClose={() => setPreviewMedia(null)}>
           <div 
-            className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-6 bg-slate-950/94 overscroll-none"
+            className={`fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-6 bg-slate-950/94 overscroll-none ${
+              previewAnim.isClosing ? 'clsend-backdrop-exit pointer-events-none' : 'clsend-backdrop-enter'
+            }`}
             onClick={() => setPreviewMedia(null)}
           >
             <div 
               onClick={(e) => e.stopPropagation()}
-              className="relative max-w-4xl w-full max-h-[88dvh] bg-slate-900 border border-slate-700/80 rounded-2xl overflow-hidden p-3 sm:p-4 flex flex-col items-center shadow-2xl"
+              className={`relative max-w-4xl w-full max-h-[88dvh] bg-slate-900 border border-slate-700/80 rounded-2xl overflow-hidden p-3 sm:p-4 flex flex-col items-center shadow-2xl ${
+                previewAnim.isClosing ? 'clsend-modal-exit' : 'clsend-modal-enter'
+              }`}
             >
               <div className="w-full flex items-center justify-between pb-2 mb-2 border-b border-slate-800">
                 <span className="text-xs sm:text-sm font-semibold text-white truncate max-w-[80%]">
-                  {previewMedia.name || (previewMedia.type === 'video' ? pick('Phát video', 'Play video', '播放视频') : pick('Xem trước hình ảnh', 'Image preview', '图片预览'))}
+                  {displayPreviewMedia.name || (displayPreviewMedia.type === 'video' ? pick('Phát video', 'Play video', '播放视频') : pick('Xem trước hình ảnh', 'Image preview', '图片预览'))}
                 </span>
                 <button
                   onClick={() => setPreviewMedia(null)}
@@ -1422,15 +1483,33 @@ const ReceiveViewComponent: React.FC = () => {
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              {previewMedia.type === 'video' ? (
+              {displayPreviewMedia.type === 'video' ? (
                 <VideoPreviewPlayer 
-                  src={resolveApiUrl(previewMedia.url)} 
-                  fileName={previewMedia.name || 'Video'}
-                  onDownload={() => downloadFileSafely(previewMedia.url, previewMedia.name || 'video.mp4')}
+                  src={resolveApiUrl(displayPreviewMedia.url)} 
+                  fileName={displayPreviewMedia.name || 'Video'}
+                  onDownload={() => downloadFileSafely(displayPreviewMedia.url, displayPreviewMedia.name || 'video.mp4')}
+                />
+              ) : displayPreviewMedia.type === 'presentation' ? (
+                <PresentationFilePreview
+                  src={displayPreviewMedia.url}
+                  fileId={displayPreviewMedia.fileId}
+                  fileName={displayPreviewMedia.name || 'presentation.pptx'}
+                  fileSize={displayPreviewMedia.size}
+                  mimeType={displayPreviewMedia.mimeType}
+                  onDownload={() => downloadFileSafely(displayPreviewMedia.url, displayPreviewMedia.name || 'presentation.pptx', undefined, displayPreviewMedia.fileId ? [displayPreviewMedia.fileId] : undefined)}
+                />
+              ) : displayPreviewMedia.type === 'text' ? (
+                <TextFilePreview
+                  src={displayPreviewMedia.url}
+                  fileId={displayPreviewMedia.fileId}
+                  fileName={displayPreviewMedia.name || 'document.txt'}
+                  fileSize={displayPreviewMedia.size}
+                  mimeType={displayPreviewMedia.mimeType}
+                  onDownload={() => downloadFileSafely(displayPreviewMedia.url, displayPreviewMedia.name || 'document.txt', undefined, displayPreviewMedia.fileId ? [displayPreviewMedia.fileId] : undefined)}
                 />
               ) : (
                 <img 
-                  src={resolveApiUrl(previewMedia.url)} 
+                  src={resolveApiUrl(displayPreviewMedia.url)} 
                   alt={pick('Xem trước', 'Preview', '预览')} 
                   className="max-w-full max-h-[75dvh] rounded-xl object-contain mx-auto shadow-lg" 
                   onError={(e) => {
