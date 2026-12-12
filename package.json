@@ -14,13 +14,17 @@
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
     "tauri:android": "tauri android build --apk --debug",
-    "tauri:icon": "tauri icon public/pwa-512x512.png"
+    "tauri:icon": "tauri icon logo.png"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1175.0",
     "@aws-sdk/s3-request-presigner": "^3.1175.0",
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-fs": "^2.8.0",
+    "@tauri-apps/plugin-notification": "^2.8.1",
+    "@tauri-apps/plugin-opener": "^2.7.3",
     "@types/nodemailer": "^8.0.2",
     "@types/sharp": "^0.32.0",
     "@types/sql.js": "^1.16.1",

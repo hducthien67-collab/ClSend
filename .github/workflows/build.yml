@@ -35,6 +35,9 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Generate app icons from logo.png
+        run: npx tauri icon logo.png
+
       - name: Build web assets into dist/
         run: npm run build
 
@@ -76,11 +79,11 @@ jobs:
           node-version: '22'
           cache: 'npm'
 
-      - name: Setup Java 17
+      - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
@@ -88,7 +91,7 @@ jobs:
       - name: Install Android NDK & Build Tools
         run: |
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973"
+          sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973" || sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973"
           echo "NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
 
       - name: Setup Rust stable with Android targets
@@ -107,6 +110,9 @@ jobs:
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+
+      - name: Generate app icons from logo.png
+        run: npx tauri icon logo.png
 
       - name: Build web assets into dist/
         run: npm run build
