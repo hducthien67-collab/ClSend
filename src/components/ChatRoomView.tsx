@@ -2999,7 +2999,7 @@ const ChatRoomViewComponent: React.FC = () => {
 
         {/* Room / DM Header (Aligned 54px height with Sidebar & Details Panel Header) */}
         {activeRoom && (
-          <div className="h-[54px] px-3 sm:px-4 border-b border-slate-800/90 bg-slate-950/80 flex items-center justify-between gap-3 shrink-0">
+          <div className="clsend-enter h-[54px] px-3 sm:px-4 border-b border-slate-800/90 bg-slate-950/80 flex items-center justify-between gap-3 shrink-0">
             <div className="min-w-0 flex items-center gap-2.5">
               <button
                 type="button"

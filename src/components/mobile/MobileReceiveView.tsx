@@ -29,6 +29,7 @@ import {
   Link as LinkIcon,
   Zap,
   Cloud,
+  Play,
 } from 'lucide-react';
 import { downloadFileSafely, resolveMediaFallbackUrl } from '../../utils/fileDownload';
 import { resolveApiUrl } from '../../utils/apiOrigin';
@@ -36,6 +37,9 @@ import { formatFileSize } from '../../utils/device';
 import { FileDocIcon } from '../FileDocIcon';
 import { TextFilePreview, isTextPreviewableFile } from '../TextFilePreview';
 import { PresentationFilePreview, isPresentationPreviewableFile } from '../PresentationFilePreview';
+import { WordFilePreview, isWordPreviewableFile } from '../WordFilePreview';
+import { SpreadsheetFilePreview, isSpreadsheetPreviewableFile } from '../SpreadsheetFilePreview';
+import { deriveMediaPosterUrl } from '../CloudMediaThumb';
 import { useAnimatedUnmount } from '../AnimatedPresence';
 import { isImageFile, isVideoFile } from '../../utils/fileUpload';
 import { extractUrls, renderClickableText } from '../../utils/textFormat';
@@ -68,7 +72,7 @@ export const MobileReceiveView: React.FC = () => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [previewTextFile, setPreviewTextFile] = useState<{
-    kind?: 'text' | 'presentation';
+    kind?: 'text' | 'presentation' | 'word' | 'spreadsheet';
     url: string;
     fileId?: string;
     name: string;
@@ -435,13 +439,18 @@ export const MobileReceiveView: React.FC = () => {
             const firstUrl = item.textContent ? extractUrls(item.textContent)[0] : undefined;
 
             const mediaSrc = resolveApiUrl(item.fileUrl || item.fileData || '');
+            const posterUrl = deriveMediaPosterUrl(item.fileUrl);
             const isImg = Boolean(
               isImageFile({ name: item.fileName, type: item.fileType, url: item.fileUrl }) ||
                 item.fileData?.startsWith('data:image')
             );
             const isVid = !isImg && isVideoFile({ name: item.fileName, type: item.fileType, url: item.fileUrl });
             const isPptDoc = !isImg && !isVid && Boolean(item.fileUrl || item.fileData || item.id) && isPresentationPreviewableFile(item.fileName, item.fileType);
-            const isTextDoc = !isImg && !isVid && !isPptDoc && Boolean(item.fileUrl || item.fileData) && isTextPreviewableFile(item.fileName, item.fileType);
+            const isWordDoc = !isImg && !isVid && !isPptDoc && Boolean(item.fileUrl || item.fileData || item.id) && isWordPreviewableFile(item.fileName, item.fileType);
+            const isSheetDoc = !isImg && !isVid && !isPptDoc && !isWordDoc && Boolean(item.fileUrl || item.fileData || item.id) && isSpreadsheetPreviewableFile(item.fileName, item.fileType);
+            const isTextDoc = !isImg && !isVid && !isPptDoc && !isWordDoc && !isSheetDoc && Boolean(item.fileUrl || item.fileData) && isTextPreviewableFile(item.fileName, item.fileType);
+            const mobileDocKind: 'presentation' | 'word' | 'spreadsheet' | 'text' =
+              isPptDoc ? 'presentation' : isWordDoc ? 'word' : isSheetDoc ? 'spreadsheet' : 'text';
 
             const openReceivedMedia = () => {
               if (!mediaSrc || (!isImg && !isVid)) return;
@@ -560,21 +569,19 @@ export const MobileReceiveView: React.FC = () => {
                   <>
                     {/* Simplified Mobile File Card */}
                     <div className="flex items-center gap-3">
-                      {item.fileData && item.fileData.startsWith('data:image') ? (
+                      {isImg && (item.fileData?.startsWith('data:image') || mediaSrc || posterUrl) ? (
                         <img
-                          src={item.fileData}
-                          alt={item.fileName}
-                          onClick={() => (isVid || item.fileUrl ? openReceivedMedia() : setPreviewImage(item.fileData || null))}
-                          className="w-12 h-12 rounded-xl object-cover border border-slate-700 shrink-0 cursor-pointer"
-                        />
-                      ) : isImg && mediaSrc ? (
-                        <img
-                          src={mediaSrc}
+                          src={item.fileData?.startsWith('data:image') ? item.fileData : mediaSrc || posterUrl}
                           alt={item.fileName}
                           onClick={openReceivedMedia}
                           className="w-12 h-12 rounded-xl object-cover border border-slate-700 shrink-0 cursor-pointer"
                           onError={(e) => {
                             const img = e.currentTarget;
+                            if (posterUrl && img.dataset.posterTried !== '1' && img.currentSrc !== posterUrl) {
+                              img.dataset.posterTried = '1';
+                              img.src = posterUrl;
+                              return;
+                            }
                             if (img.dataset.fbTried) return;
                             img.dataset.fbTried = '1';
                             void resolveMediaFallbackUrl(img.currentSrc || img.src, item.id).then((fb) => {
@@ -582,23 +589,58 @@ export const MobileReceiveView: React.FC = () => {
                             });
                           }}
                         />
+                      ) : isVid ? (
+                        <button
+                          type="button"
+                          onClick={openReceivedMedia}
+                          className="relative w-12 h-12 rounded-xl overflow-hidden bg-slate-950 border border-emerald-500/35 shrink-0 cursor-pointer flex items-center justify-center"
+                          title={pick('Phát video', 'Play video', '播放视频')}
+                        >
+                          {item.fileData?.startsWith('data:image') || posterUrl ? (
+                            <img
+                              src={item.fileData?.startsWith('data:image') ? item.fileData : posterUrl}
+                              alt={item.fileName || 'Video'}
+                              className="w-full h-full object-cover"
+                              onError={(e) => {
+                                e.currentTarget.style.display = 'none';
+                              }}
+                            />
+                          ) : mediaSrc ? (
+                            <video
+                              src={mediaSrc.includes('#') ? mediaSrc : `${mediaSrc}#t=0.1`}
+                              muted
+                              playsInline
+                              preload="metadata"
+                              onLoadedMetadata={(e) => {
+                                const el = e.currentTarget;
+                                try {
+                                  const dur = Number.isFinite(el.duration) ? el.duration : 0;
+                                  el.currentTime = dur > 0.25 ? 0.1 : 0;
+                                } catch {}
+                              }}
+                              className="w-full h-full object-cover pointer-events-none"
+                            />
+                          ) : null}
+                          <span className="absolute inset-0 bg-black/35 flex items-center justify-center">
+                            <Play className="w-4 h-4 text-emerald-400 fill-current" />
+                          </span>
+                        </button>
                       ) : (
                         <div
                           onClick={() => {
-                            if (isVid || isImg) openReceivedMedia();
-                            else if ((isPptDoc || isTextDoc) && !isUnsafeFile) {
+                            if ((isPptDoc || isWordDoc || isSheetDoc || isTextDoc) && !isUnsafeFile) {
                               setPreviewTextFile({
-                                kind: isPptDoc ? 'presentation' : 'text',
+                                kind: mobileDocKind,
                                 url: mediaSrc,
                                 fileId: item.id,
-                                name: item.fileName || (isPptDoc ? 'presentation.pptx' : 'document.txt'),
+                                name: item.fileName || 'document',
                                 size: item.fileSize,
                                 mimeType: item.fileType,
                               });
                             }
                           }}
                           className={`w-12 h-12 rounded-xl bg-slate-800/90 border border-slate-700/80 flex items-center justify-center shrink-0 ${
-                            isVid || isImg || isPptDoc || isTextDoc ? 'cursor-pointer' : ''
+                            isPptDoc || isWordDoc || isSheetDoc || isTextDoc ? 'cursor-pointer' : ''
                           }`}
                         >
                           <FileDocIcon fileName={item.fileName} mimeType={item.fileType} size="sm" />
@@ -675,17 +717,17 @@ export const MobileReceiveView: React.FC = () => {
                         </>
                       ) : (
                         <>
-                          {(isVid || isImg || isPptDoc || isTextDoc) && mediaSrc && (
+                          {(isVid || isImg || isPptDoc || isWordDoc || isSheetDoc || isTextDoc) && mediaSrc && (
                             <button
                               type="button"
                               onClick={() => {
                                 if (isVid || isImg) openReceivedMedia();
                                 else {
                                   setPreviewTextFile({
-                                    kind: isPptDoc ? 'presentation' : 'text',
+                                    kind: mobileDocKind,
                                     url: mediaSrc,
                                     fileId: item.id,
-                                    name: item.fileName || (isPptDoc ? 'presentation.pptx' : 'document.txt'),
+                                    name: item.fileName || 'document',
                                     size: item.fileSize,
                                     mimeType: item.fileType,
                                   });
@@ -773,6 +815,26 @@ export const MobileReceiveView: React.FC = () => {
             </div>
             {displayPreviewDoc.kind === 'presentation' ? (
               <PresentationFilePreview
+                src={displayPreviewDoc.url}
+                fileId={displayPreviewDoc.fileId}
+                fileName={displayPreviewDoc.name}
+                fileSize={displayPreviewDoc.size}
+                mimeType={displayPreviewDoc.mimeType}
+                maxHeightClass="max-h-[65dvh]"
+                onDownload={() => downloadFileSafely(displayPreviewDoc.url, displayPreviewDoc.name)}
+              />
+            ) : displayPreviewDoc.kind === 'word' ? (
+              <WordFilePreview
+                src={displayPreviewDoc.url}
+                fileId={displayPreviewDoc.fileId}
+                fileName={displayPreviewDoc.name}
+                fileSize={displayPreviewDoc.size}
+                mimeType={displayPreviewDoc.mimeType}
+                maxHeightClass="max-h-[65dvh]"
+                onDownload={() => downloadFileSafely(displayPreviewDoc.url, displayPreviewDoc.name)}
+              />
+            ) : displayPreviewDoc.kind === 'spreadsheet' ? (
+              <SpreadsheetFilePreview
                 src={displayPreviewDoc.url}
                 fileId={displayPreviewDoc.fileId}
                 fileName={displayPreviewDoc.name}

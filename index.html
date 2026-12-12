@@ -193,12 +193,8 @@
     <style id="clsend-ai-chat-styles">
       .clsend-ai-widget {
         position: fixed;
-        right: 20px;
-        bottom: 20px;
+        inset: 0;
         z-index: 970;
-        display: flex;
-        flex-direction: column;
-        align-items: flex-end;
         font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         pointer-events: none;
         transition: opacity 180ms ease;
@@ -209,10 +205,32 @@
         pointer-events: none;
       }
 
+      .clsend-ai-fab-slot {
+        position: fixed;
+        left: 0;
+        top: 0;
+        z-index: 2;
+        pointer-events: auto;
+        will-change: transform;
+        touch-action: none;
+        opacity: 0;
+      }
+
+      .clsend-ai-fab-slot.is-ready {
+        opacity: 1;
+      }
+
+      .clsend-ai-fab-slot.is-animating {
+        transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
       .clsend-ai-panel {
+        position: fixed;
+        left: 0;
+        top: 0;
+        z-index: 1;
         width: min(372px, calc(100vw - 24px));
         height: min(500px, calc(100dvh - 108px));
-        margin-bottom: 12px;
         border-radius: 20px;
         background: rgba(11, 17, 30, 0.96);
         border: 1px solid rgba(51, 65, 85, 0.72);
@@ -226,11 +244,11 @@
         opacity: 0;
         visibility: hidden;
         pointer-events: none;
-        transform: translate3d(0, 18px, 0) scale(0.95);
+        transform: translate3d(0, 14px, 0) scale(0.95);
         transition:
-          transform 240ms cubic-bezier(0.16, 1, 0.3, 1),
-          opacity 200ms ease,
-          visibility 240ms;
+          transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+          opacity 180ms ease,
+          visibility 220ms;
       }
 
       .clsend-ai-panel.is-open {
@@ -730,10 +748,13 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        cursor: pointer;
+        cursor: grab;
         pointer-events: auto;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
         box-shadow: 0 12px 28px rgba(2, 6, 23, 0.58), 0 4px 14px rgba(16, 185, 129, 0.28);
-        transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 200ms ease, filter 180ms ease;
+        transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms ease, filter 160ms ease;
       }
 
       .clsend-ai-fab:hover {
@@ -742,7 +763,14 @@
       }
 
       .clsend-ai-fab:active {
-        transform: scale(0.94);
+        transform: scale(0.95);
+      }
+
+      .clsend-ai-fab.is-dragging {
+        cursor: grabbing;
+        transform: scale(1.08);
+        filter: brightness(1.08);
+        box-shadow: 0 18px 36px rgba(2, 6, 23, 0.72), 0 6px 20px rgba(16, 185, 129, 0.42);
       }
 
       .clsend-ai-fab:focus-visible {
@@ -793,15 +821,6 @@
       }
 
       @media (max-width: 767px) {
-        .clsend-ai-widget {
-          right: 14px;
-          bottom: calc(68px + env(safe-area-inset-bottom, 0px));
-        }
-
-        .clsend-ai-widget.clsend-ai-lift {
-          bottom: calc(138px + env(safe-area-inset-bottom, 0px));
-        }
-
         .clsend-ai-fab {
           width: 46px;
           height: 46px;
@@ -816,6 +835,7 @@
       }
 
       html.clsend-reduce-motion .clsend-ai-panel,
+      html.clsend-reduce-motion .clsend-ai-fab-slot,
       html.clsend-reduce-motion .clsend-ai-fab,
       html.clsend-reduce-motion .clsend-ai-fab-icon,
       html.clsend-reduce-motion .clsend-ai-row,
@@ -989,31 +1009,34 @@
         </div>
       </section>
 
-      <button
-        type="button"
-        id="clsend-ai-toggle"
-        class="clsend-ai-fab"
-        aria-expanded="false"
-        aria-controls="clsend-ai-panel"
-        aria-label="Mở khung chat Trợ lý AI"
-        title="Hỏi Trợ lý AI"
-      >
-        <svg class="clsend-ai-fab-icon is-chat" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-          <path d="M8 10h.01" />
-          <path d="M12 10h.01" />
-          <path d="M16 10h.01" />
-        </svg>
-        <svg class="clsend-ai-fab-icon is-close" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M18 6 6 18" />
-          <path d="m6 6 12 12" />
-        </svg>
-      </button>
+      <div id="clsend-ai-fab-slot" class="clsend-ai-fab-slot">
+        <button
+          type="button"
+          id="clsend-ai-toggle"
+          class="clsend-ai-fab"
+          aria-expanded="false"
+          aria-controls="clsend-ai-panel"
+          aria-label="Mở khung chat Trợ lý AI"
+          title="Hỏi Trợ lý AI (kéo thả để di chuyển)"
+        >
+          <svg class="clsend-ai-fab-icon is-chat" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            <path d="M8 10h.01" />
+            <path d="M12 10h.01" />
+            <path d="M16 10h.01" />
+          </svg>
+          <svg class="clsend-ai-fab-icon is-close" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
+        </button>
+      </div>
     </div>
 
     <script>
       (function () {
         var root = document.getElementById('clsend-ai-chat-widget');
+        var fabSlot = document.getElementById('clsend-ai-fab-slot');
         var panel = document.getElementById('clsend-ai-panel');
         var subtitleEl = document.getElementById('clsend-ai-subtitle');
         var modeChatBtn = document.getElementById('clsend-ai-mode-chat');
@@ -1033,8 +1056,117 @@
         var diagRescanBtn = document.getElementById('clsend-diag-rescan');
         var diagCopyBtn = document.getElementById('clsend-diag-copy');
 
-        if (!root || !panel || !toggleBtn || !messagesEl || !formEl || !inputEl || !sendBtn) {
+        if (!root || !fabSlot || !panel || !toggleBtn || !messagesEl || !formEl || !inputEl || !sendBtn) {
           return;
+        }
+
+        var FAB_POS_STORAGE_KEY = 'clsend_ai_fab_pos_v1';
+        var currentFabPos = { x: 0, y: 0 };
+        var hasCustomFabPos = false;
+        var suppressNextToggleClick = false;
+        var suppressResetTimer = null;
+
+        function getFabDimensions() {
+          var w = fabSlot.offsetWidth || (window.innerWidth <= 767 ? 46 : 52);
+          var h = fabSlot.offsetHeight || (window.innerWidth <= 767 ? 46 : 52);
+          return { w: w, h: h };
+        }
+
+        function clampFabPosition(x, y) {
+          var margin = window.innerWidth <= 767 ? 10 : 12;
+          var dims = getFabDimensions();
+          var maxX = Math.max(margin, window.innerWidth - dims.w - margin);
+          var maxY = Math.max(margin, window.innerHeight - dims.h - margin);
+          return {
+            x: Math.round(Math.min(maxX, Math.max(margin, x))),
+            y: Math.round(Math.min(maxY, Math.max(margin, y)))
+          };
+        }
+
+        function getDefaultFabPosition() {
+          var isMobile = window.innerWidth <= 767;
+          var dims = getFabDimensions();
+          if (isMobile) {
+            var needsLift = root.classList.contains('clsend-ai-lift');
+            return clampFabPosition(
+              window.innerWidth - dims.w - 14,
+              window.innerHeight - dims.h - (needsLift ? 138 : 68)
+            );
+          }
+          return clampFabPosition(
+            window.innerWidth - dims.w - 20,
+            window.innerHeight - dims.h - 20
+          );
+        }
+
+        function positionPanelRelativeToFab() {
+          var margin = 12;
+          var gap = 12;
+          var dims = getFabDimensions();
+          var panelW = panel.offsetWidth || Math.min(372, Math.max(240, window.innerWidth - 24));
+          var panelH = panel.offsetHeight || Math.min(500, Math.max(260, window.innerHeight - 108));
+
+          var left = currentFabPos.x + dims.w - panelW;
+          var maxLeft = Math.max(margin, window.innerWidth - panelW - margin);
+          if (left < margin) {
+            left = Math.min(maxLeft, currentFabPos.x);
+          }
+          left = Math.max(margin, Math.min(maxLeft, left));
+
+          var spaceAbove = currentFabPos.y - margin;
+          var spaceBelow = window.innerHeight - (currentFabPos.y + dims.h) - margin;
+          var placeAbove = spaceAbove >= panelH + gap || spaceAbove >= spaceBelow;
+
+          var top;
+          if (placeAbove) {
+            top = Math.max(margin, currentFabPos.y - panelH - gap);
+          } else {
+            var maxTop = Math.max(margin, window.innerHeight - panelH - margin);
+            top = Math.min(maxTop, currentFabPos.y + dims.h + gap);
+          }
+
+          panel.style.left = Math.round(left) + 'px';
+          panel.style.top = Math.round(top) + 'px';
+          var fabCenterX = currentFabPos.x + dims.w / 2;
+          var originX = fabCenterX >= left + panelW / 2 ? 'right' : 'left';
+          var originY = placeAbove ? 'bottom' : 'top';
+          panel.style.transformOrigin = originY + ' ' + originX;
+        }
+
+        function applyFabPosition(x, y, persist) {
+          var clamped = clampFabPosition(x, y);
+          currentFabPos = clamped;
+          fabSlot.style.transform = 'translate3d(' + clamped.x + 'px, ' + clamped.y + 'px, 0)';
+          positionPanelRelativeToFab();
+          if (persist) {
+            try {
+              localStorage.setItem(FAB_POS_STORAGE_KEY, JSON.stringify({
+                x: clamped.x,
+                y: clamped.y,
+                rx: window.innerWidth > 0 ? clamped.x / window.innerWidth : 0,
+                ry: window.innerHeight > 0 ? clamped.y / window.innerHeight : 0
+              }));
+            } catch (e) {}
+          }
+        }
+
+        function loadInitialFabPosition() {
+          try {
+            var raw = localStorage.getItem(FAB_POS_STORAGE_KEY);
+            if (raw) {
+              var parsed = JSON.parse(raw);
+              if (parsed && typeof parsed.x === 'number' && typeof parsed.y === 'number' && Number.isFinite(parsed.x) && Number.isFinite(parsed.y)) {
+                hasCustomFabPos = true;
+                applyFabPosition(parsed.x, parsed.y, false);
+                fabSlot.classList.add('is-ready');
+                return;
+              }
+            }
+          } catch (e) {}
+          hasCustomFabPos = false;
+          var def = getDefaultFabPosition();
+          applyFabPosition(def.x, def.y, false);
+          fabSlot.classList.add('is-ready');
         }
 
         var MODE_STORAGE_KEY = 'clsend_widget_tab_v2';
@@ -1486,6 +1618,9 @@
 
         function setOpenState(nextOpen) {
           isOpen = Boolean(nextOpen);
+          if (isOpen) {
+            positionPanelRelativeToFab();
+          }
           panel.classList.toggle('is-open', isOpen);
           panel.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
           toggleBtn.classList.toggle('is-open', isOpen);
@@ -1640,6 +1775,12 @@
               pathLower.indexOf('/drive') !== -1 ||
               pathLower.indexOf('/chat') !== -1;
             root.classList.toggle('clsend-ai-lift', needsLift);
+            if (!hasCustomFabPos) {
+              var def = getDefaultFabPosition();
+              applyFabPosition(def.x, def.y, false);
+            } else {
+              applyFabPosition(currentFabPos.x, currentFabPos.y, false);
+            }
           } catch (e) {}
         }
 
@@ -1704,7 +1845,76 @@
           });
         }
 
-        toggleBtn.addEventListener('click', function () {
+        // Drag-and-drop controller for the floating AI button (mouse + touch)
+        (function setupFabDragging() {
+          var dragState = null;
+
+          function onPointerMove(e) {
+            if (!dragState || e.pointerId !== dragState.pointerId) return;
+            var dx = e.clientX - dragState.startX;
+            var dy = e.clientY - dragState.startY;
+            if (!dragState.moved && Math.hypot(dx, dy) > 6) {
+              dragState.moved = true;
+              suppressNextToggleClick = true;
+              fabSlot.classList.remove('is-animating');
+              toggleBtn.classList.add('is-dragging');
+            }
+            if (dragState.moved) {
+              hasCustomFabPos = true;
+              applyFabPosition(dragState.originX + dx, dragState.originY + dy, false);
+            }
+          }
+
+          function endDrag(e) {
+            if (!dragState || e.pointerId !== dragState.pointerId) return;
+            var didMove = dragState.moved;
+            dragState = null;
+            window.removeEventListener('pointermove', onPointerMove);
+            window.removeEventListener('pointerup', endDrag);
+            window.removeEventListener('pointercancel', endDrag);
+            toggleBtn.classList.remove('is-dragging');
+            if (didMove) {
+              hasCustomFabPos = true;
+              applyFabPosition(currentFabPos.x, currentFabPos.y, true);
+              if (suppressResetTimer) window.clearTimeout(suppressResetTimer);
+              suppressResetTimer = window.setTimeout(function () {
+                suppressNextToggleClick = false;
+              }, 80);
+            }
+          }
+
+          toggleBtn.addEventListener('pointerdown', function (e) {
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+            dragState = {
+              pointerId: e.pointerId,
+              startX: e.clientX,
+              startY: e.clientY,
+              originX: currentFabPos.x,
+              originY: currentFabPos.y,
+              moved: false
+            };
+            window.addEventListener('pointermove', onPointerMove);
+            window.addEventListener('pointerup', endDrag);
+            window.addEventListener('pointercancel', endDrag);
+          });
+        })();
+
+        window.addEventListener('resize', function () {
+          if (!hasCustomFabPos) {
+            var def = getDefaultFabPosition();
+            applyFabPosition(def.x, def.y, false);
+          } else {
+            applyFabPosition(currentFabPos.x, currentFabPos.y, false);
+          }
+        });
+
+        toggleBtn.addEventListener('click', function (e) {
+          if (suppressNextToggleClick) {
+            e.preventDefault();
+            e.stopPropagation();
+            suppressNextToggleClick = false;
+            return;
+          }
           setOpenState(!isOpen);
         });
 
@@ -1737,6 +1947,7 @@
           }
         });
 
+        loadInitialFabPosition();
         updateDiagBadge();
         resetConversation();
         setTabMode(activeTabMode);

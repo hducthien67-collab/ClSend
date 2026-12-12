@@ -192,17 +192,105 @@ async function startServer() {
   const distIndex = path.join(distPath, 'index.html');
   const isProduction = process.env.NODE_ENV === 'production' && fs.existsSync(distIndex);
 
-  // Stream cache directory for browser-compatible MP4 faststart / container remux
+  // Stream & poster cache directories for browser-compatible MP4 faststart / thumbnails
   const STREAM_CACHE_DIR = path.join(UPLOADS_DIR, '_stream_cache');
+  const POSTERS_DIR = path.join(UPLOADS_DIR, '_posters');
   try {
     if (!fs.existsSync(STREAM_CACHE_DIR)) {
       fs.mkdirSync(STREAM_CACHE_DIR, { recursive: true });
+    }
+    if (!fs.existsSync(POSTERS_DIR)) {
+      fs.mkdirSync(POSTERS_DIR, { recursive: true });
     }
   } catch {}
 
   const fastStartInFlight = new Map<string, Promise<void>>();
   const fastStartDone = new Map<string, number>();
   const playableRemuxInFlight = new Map<string, Promise<string | null>>();
+  const posterInFlight = new Map<string, Promise<Buffer | null>>();
+
+  const SERVER_VIDEO_EXT_RE = /\.(mp4|m4v|webm|mov|qt|mkv|avi|wmv|flv|f4v|3gp|3g2|ts|mts|m2ts|m2t|ogv|mpe?g|mpe|mpv|m2v|vob|divx|xvid|asf|rmvb?|dat|dv|mxf)$/i;
+  const SERVER_IMAGE_EXT_RE = /\.(jpe?g|jpe|jfif|pjpeg|pjp|png|apng|gif|webp|avif|svgz?|bmp|dib|ico|cur|heic|heif|tiff?|dng|raw|cr2|cr3|nef|nrw|arw|orf|rw2|raf|pef|srw|tga|psd|pcx)$/i;
+
+  const generateMediaPosterBuffer = async (filePath: string, originalNameOrExt: string, mimeType = ''): Promise<Buffer | null> => {
+    const ext = path.extname(originalNameOrExt).toLowerCase() || path.extname(filePath).toLowerCase();
+    const lowerMime = (mimeType || '').toLowerCase();
+    const isVid = lowerMime.startsWith('video/') || SERVER_VIDEO_EXT_RE.test(ext);
+    const isImg = lowerMime.startsWith('image/') || SERVER_IMAGE_EXT_RE.test(ext);
+
+    if (isVid) {
+      for (const seekSec of ['0.1', '0']) {
+        try {
+          const { stdout } = await execFileAsync(
+            'ffmpeg',
+            [
+              '-y',
+              '-ss',
+              seekSec,
+              '-i',
+              filePath,
+              '-frames:v',
+              '1',
+              '-vf',
+              'scale=480:-2:force_original_aspect_ratio=decrease',
+              '-q:v',
+              '4',
+              '-f',
+              'image2',
+              'pipe:1',
+            ],
+            { encoding: 'buffer', timeout: 15000, maxBuffer: 6 * 1024 * 1024 } as any
+          );
+          if (stdout && Buffer.isBuffer(stdout) && stdout.length > 64) {
+            return stdout;
+          }
+        } catch {
+          // Try next seek position
+        }
+      }
+      return null;
+    }
+
+    if (isImg) {
+      try {
+        const thumbBuffer = await sharp(filePath)
+          .rotate()
+          .resize({ width: 480, height: 480, fit: 'inside', withoutEnlargement: true })
+          .jpeg({ quality: 82 })
+          .toBuffer();
+        if (thumbBuffer && thumbBuffer.length > 64) {
+          return thumbBuffer;
+        }
+      } catch {
+        // Fallback to ffmpeg for uncommon formats (e.g. BMP, ICO, TIFF variants)
+        try {
+          const { stdout } = await execFileAsync(
+            'ffmpeg',
+            [
+              '-y',
+              '-i',
+              filePath,
+              '-frames:v',
+              '1',
+              '-vf',
+              'scale=480:-2:force_original_aspect_ratio=decrease',
+              '-q:v',
+              '4',
+              '-f',
+              'image2',
+              'pipe:1',
+            ],
+            { encoding: 'buffer', timeout: 12000, maxBuffer: 6 * 1024 * 1024 } as any
+          );
+          if (stdout && Buffer.isBuffer(stdout) && stdout.length > 64) {
+            return stdout;
+          }
+        } catch {}
+      }
+    }
+
+    return null;
+  };
 
   const isAlreadyFastStart = (filePath: string): boolean => {
     try {
@@ -457,23 +545,23 @@ async function startServer() {
 
       const isHeic = ext === '.heic' || ext === '.heif' || file.mimetype === 'image/heic' || file.mimetype === 'image/heif';
       const isGif = ext === '.gif' || file.mimetype === 'image/gif';
-      const isImage = file.mimetype?.startsWith('image/') || isHeic || /\.(jpe?g|png|gif|webp|heic|heif|bmp|tiff?|avif)$/i.test(ext);
+      const isImage = file.mimetype?.startsWith('image/') || isHeic || SERVER_IMAGE_EXT_RE.test(ext);
+      const isVideo = file.mimetype?.startsWith('video/') || SERVER_VIDEO_EXT_RE.test(ext);
 
       // Optimize MP4/MOV moov atom asynchronously in the background so upload finishes immediately
       if (['.mp4', '.m4v', '.mov'].includes(ext) && file.size <= 150 * 1024 * 1024) {
         void ensureFastStartVideo(file.path).catch(() => {});
       }
 
-      // Generate lightweight server thumbnail for static photos (keep animated GIFs intact)
+      // Generate lightweight server thumbnail for static photos AND opening video frame (keep animated GIFs intact)
       let thumbnailBase64: string | undefined = undefined;
-      if (isImage && !isGif) {
+      if ((isImage && !isGif) || isVideo) {
         try {
-          const thumbBuffer = await sharp(file.path)
-            .rotate() // auto-orient based on EXIF camera orientation
-            .resize({ width: 480, height: 480, fit: 'inside', withoutEnlargement: true })
-            .jpeg({ quality: 80 })
-            .toBuffer();
-          thumbnailBase64 = `data:image/jpeg;base64,${thumbBuffer.toString('base64')}`;
+          const thumbBuffer = await generateMediaPosterBuffer(file.path, originalName, file.mimetype || '');
+          if (thumbBuffer && thumbBuffer.length > 64) {
+            thumbnailBase64 = `data:image/jpeg;base64,${thumbBuffer.toString('base64')}`;
+            void fs.promises.writeFile(path.join(POSTERS_DIR, `${file.filename}.jpg`), thumbBuffer).catch(() => {});
+          }
         } catch (thumbErr) {
           console.warn('Could not generate server thumbnail:', thumbErr);
         }
@@ -724,21 +812,21 @@ async function startServer() {
 
         const isHeic = ext === '.heic' || ext === '.heif' || fileType === 'image/heic' || fileType === 'image/heif';
         const isGif = ext === '.gif' || fileType === 'image/gif';
-        const isImage = fileType.startsWith('image/') || isHeic || /\.(jpe?g|png|gif|webp|heic|heif|bmp|tiff?|avif)$/i.test(ext);
+        const isImage = fileType.startsWith('image/') || isHeic || SERVER_IMAGE_EXT_RE.test(ext);
+        const isVideo = fileType.startsWith('video/') || SERVER_VIDEO_EXT_RE.test(ext);
 
         if (['.mp4', '.m4v', '.mov'].includes(ext) && totalBytesWritten <= 250 * 1024 * 1024) {
           void ensureFastStartVideo(finalFilePath).catch(() => {});
         }
 
         let thumbnailBase64: string | undefined = undefined;
-        if (isImage && !isGif) {
+        if ((isImage && !isGif) || isVideo) {
           try {
-            const thumbBuffer = await sharp(finalFilePath)
-              .rotate()
-              .resize({ width: 480, height: 480, fit: 'inside', withoutEnlargement: true })
-              .jpeg({ quality: 80 })
-              .toBuffer();
-            thumbnailBase64 = `data:image/jpeg;base64,${thumbBuffer.toString('base64')}`;
+            const thumbBuffer = await generateMediaPosterBuffer(finalFilePath, safeName, fileType);
+            if (thumbBuffer && thumbBuffer.length > 64) {
+              thumbnailBase64 = `data:image/jpeg;base64,${thumbBuffer.toString('base64')}`;
+              void fs.promises.writeFile(path.join(POSTERS_DIR, `${uniqueId}.jpg`), thumbBuffer).catch(() => {});
+            }
           } catch (thumbErr) {
             console.warn('Could not generate server thumbnail for assembled file:', thumbErr);
           }
@@ -848,17 +936,18 @@ async function startServer() {
       fs.writeFileSync(filePath, buffer);
 
       const isHeic = ext === '.heic' || ext === '.heif' || detectedMime === 'image/heic' || detectedMime === 'image/heif';
-      const isImage = detectedMime?.startsWith('image/') || isHeic || /\.(jpe?g|png|gif|webp|heic|heif|bmp|tiff?|avif)$/i.test(ext);
+      const isGif = ext === '.gif' || detectedMime === 'image/gif';
+      const isImage = detectedMime?.startsWith('image/') || isHeic || SERVER_IMAGE_EXT_RE.test(ext);
+      const isVideo = detectedMime?.startsWith('video/') || SERVER_VIDEO_EXT_RE.test(ext);
 
       let thumbnailBase64: string | undefined = undefined;
-      if (isImage) {
+      if ((isImage && !isGif) || isVideo) {
         try {
-          const thumbBuffer = await sharp(filePath)
-            .rotate()
-            .resize({ width: 480, height: 480, fit: 'inside', withoutEnlargement: true })
-            .jpeg({ quality: 80 })
-            .toBuffer();
-          thumbnailBase64 = `data:image/jpeg;base64,${thumbBuffer.toString('base64')}`;
+          const thumbBuffer = await generateMediaPosterBuffer(filePath, safeName, detectedMime);
+          if (thumbBuffer && thumbBuffer.length > 64) {
+            thumbnailBase64 = `data:image/jpeg;base64,${thumbBuffer.toString('base64')}`;
+            void fs.promises.writeFile(path.join(POSTERS_DIR, `${uniqueId}.jpg`), thumbBuffer).catch(() => {});
+          }
         } catch (thumbErr) {
           console.warn('Could not generate server thumbnail:', thumbErr);
         }
@@ -1381,19 +1470,37 @@ async function startServer() {
     if (['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac', 'opus'].includes(ext)) {
       return ext === 'mp3' ? 'audio/mpeg' : ext === 'wav' ? 'audio/wav' : ext === 'ogg' ? 'audio/ogg' : ext === 'm4a' ? 'audio/mp4' : `audio/${ext}`;
     }
-    if (['mp4', 'mov', 'm4v'].includes(ext)) return 'video/mp4';
+    if (['mp4', 'mov', 'm4v', 'qt'].includes(ext)) return 'video/mp4';
     if (ext === 'webm') return 'video/webm';
     if (ext === 'mkv') return 'video/x-matroska';
     if (ext === 'avi') return 'video/x-msvideo';
-    if (ext === '3gp') return 'video/3gpp';
+    if (ext === 'wmv') return 'video/x-ms-wmv';
+    if (ext === 'flv' || ext === 'f4v') return 'video/x-flv';
+    if (ext === 'ts' || ext === 'mts' || ext === 'm2ts') return 'video/mp2t';
+    if (ext === 'mpeg' || ext === 'mpg') return 'video/mpeg';
+    if (ext === '3gp' || ext === '3g2') return 'video/3gpp';
     if (ext === 'ogv') return 'video/ogg';
     if (ext === 'gif') return 'image/gif';
-    if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg';
-    if (ext === 'png') return 'image/png';
+    if (ext === 'jpg' || ext === 'jpeg' || ext === 'jfif' || ext === 'jpe') return 'image/jpeg';
+    if (ext === 'png' || ext === 'apng') return 'image/png';
     if (ext === 'webp') return 'image/webp';
-    if (ext === 'svg') return 'image/svg+xml';
+    if (ext === 'avif') return 'image/avif';
+    if (ext === 'bmp' || ext === 'dib') return 'image/bmp';
+    if (ext === 'ico' || ext === 'cur') return 'image/x-icon';
+    if (ext === 'tif' || ext === 'tiff') return 'image/tiff';
+    if (ext === 'heic' || ext === 'heif') return 'image/heic';
+    if (ext === 'svg' || ext === 'svgz') return 'image/svg+xml';
     if (ext === 'zip') return 'application/zip';
     if (ext === 'pdf') return 'application/pdf';
+    if (ext === 'docx') return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    if (ext === 'xlsx') return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    if (ext === 'pptx') return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+    if (ext === 'odt') return 'application/vnd.oasis.opendocument.text';
+    if (ext === 'ods') return 'application/vnd.oasis.opendocument.spreadsheet';
+    if (ext === 'odp') return 'application/vnd.oasis.opendocument.presentation';
+    if (ext === 'rtf') return 'application/rtf';
+    if (ext === 'csv') return 'text/csv';
+    if (ext === 'tsv') return 'text/tab-separated-values';
     return fallbackMime;
   };
 
@@ -2922,6 +3029,57 @@ async function startServer() {
     }
   });
 
+  // Cached JPEG Poster Endpoint for ALL uploaded images (EXIF rotated, HEIC/TIFF/BMP converted) and ALL videos (opening frame)
+  app.get('/api/files/poster/:id', async (req, res) => {
+    try {
+      const rawId = path.basename(req.params.id);
+      const filePath = path.join(UPLOADS_DIR, rawId);
+      if (!path.resolve(filePath).startsWith(path.resolve(UPLOADS_DIR))) {
+        return res.status(403).send('Forbidden');
+      }
+      if (!fs.existsSync(filePath)) {
+        return res.status(404).send('Not found');
+      }
+
+      const cachedPosterPath = path.join(POSTERS_DIR, `${rawId}.jpg`);
+      if (fs.existsSync(cachedPosterPath) && fs.statSync(cachedPosterPath).size > 64) {
+        res.setHeader('Content-Type', 'image/jpeg');
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        return res.sendFile(cachedPosterPath);
+      }
+
+      let task = posterInFlight.get(rawId);
+      if (!task) {
+        const meta = fileMetaMap[rawId];
+        task = generateMediaPosterBuffer(filePath, meta?.originalName || rawId, meta?.mimeType || '')
+          .then(async (buf) => {
+            if (buf && buf.length > 64) {
+              await fs.promises.writeFile(cachedPosterPath, buf).catch(() => {});
+              return buf;
+            }
+            return null;
+          })
+          .finally(() => {
+            posterInFlight.delete(rawId);
+          });
+        posterInFlight.set(rawId, task);
+      }
+
+      const posterBuf = await task;
+      if (!posterBuf) {
+        return res.status(404).send('Poster unavailable');
+      }
+
+      res.setHeader('Content-Type', 'image/jpeg');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      return res.send(posterBuf);
+    } catch {
+      return res.status(404).send('Poster error');
+    }
+  });
+
   // File Inline View Endpoint (For image/video/GIF preview in browser with faststart Range streaming & caching)
   app.get('/api/files/view/:id', async (req, res) => {
     try {
@@ -2999,13 +3157,7 @@ async function startServer() {
       if (videoMimeMap[ext]) {
         mimeType = videoMimeMap[ext];
       } else if (!mimeType || mimeType === 'application/octet-stream') {
-        if (ext === '.jpg' || ext === '.jpeg') mimeType = 'image/jpeg';
-        else if (ext === '.png') mimeType = 'image/png';
-        else if (ext === '.gif') mimeType = 'image/gif';
-        else if (ext === '.webp') mimeType = 'image/webp';
-        else if (ext === '.svg') mimeType = 'image/svg+xml';
-        else if (ext === '.pdf') mimeType = 'application/pdf';
-        else mimeType = 'application/octet-stream';
+        mimeType = resolveMimeFromFilename(meta?.originalName || rawId, 'application/octet-stream');
       }
 
       // Security: For SVGs and other active content, enforce sandbox CSP to prevent XSS

@@ -38,7 +38,9 @@ import {
   Share2,
   Zap,
   Phone,
-  Video
+  Video,
+  Wifi,
+  Globe
 } from 'lucide-react';
 import { useCall } from '../../context/CallContext';
 import { MobileBottomSheet } from './MobileBottomSheet';
@@ -66,6 +68,19 @@ export const MobileSendView: React.FC = () => {
   const [onlineDevices, setOnlineDevices] = useState<PresenceDevice[]>([]);
   const [searchFilter, setSearchFilter] = useState('');
   const [peerFilter, setPeerFilter] = useState<'all' | 'verified' | 'blocked'>('all');
+  const [routeMode, setRouteMode] = useState<'auto' | 'lan_only' | 'p2p_only'>(() => {
+    try {
+      const saved = localStorage.getItem('clsend_transfer_route_mode');
+      if (saved === 'lan_only' || saved === 'p2p_only' || saved === 'auto') return saved;
+    } catch {}
+    return 'auto';
+  });
+  const handleChangeRouteMode = (nextMode: 'auto' | 'lan_only' | 'p2p_only') => {
+    setRouteMode(nextMode);
+    try {
+      localStorage.setItem('clsend_transfer_route_mode', nextMode);
+    } catch {}
+  };
   const [networkReady, setNetworkReady] = useState(false);
   const [p2pWarmTick, setP2pWarmTick] = useState(0);
   const [selectedTargetDevice, setSelectedTargetDevice] = useState<PresenceDevice | null>(null);
@@ -310,10 +325,20 @@ export const MobileSendView: React.FC = () => {
         filePercents.fill(0);
       }
 
-      // Strategy 2: Parallel Cloud Relay Fallback for remaining files
+      // Strategy 2: Parallel Cloud Relay Fallback (disabled in lan_only / p2p_only modes)
       const remainingIndices = readableFiles
         .map((_, idx) => idx)
         .filter((idx) => !p2pSucceeded.has(idx));
+
+      if (remainingIndices.length > 0 && routeMode !== 'auto') {
+        showToast(
+          routeMode === 'lan_only'
+            ? pick('Chế độ Chỉ LAN: Không kết nối được trực tiếp cùng Wi-Fi, đã tắt Cloud Relay.', 'LAN Only: Direct Wi-Fi unavailable & Cloud Relay disabled.', '仅局域网：直连未建立且已禁用云端中继。')
+            : pick('Chế độ Chỉ P2P: Không tạo được kênh P2P trực tiếp, đã tắt Cloud Relay.', 'P2P Only: Direct P2P failed & Cloud Relay disabled.', '仅 P2P：P2P 直传失败且已禁用云端中继。'),
+          'error'
+        );
+        return;
+      }
 
       if (remainingIndices.length > 0) {
         let cursor = 0;
@@ -448,6 +473,16 @@ export const MobileSendView: React.FC = () => {
         return;
       }
 
+      if (routeMode !== 'auto') {
+        showToast(
+          routeMode === 'lan_only'
+            ? pick('Chế độ Chỉ LAN: Không thể gửi văn bản vì chưa kết nối trực tiếp cùng Wi-Fi.', 'LAN Only: Direct LAN text delivery unavailable.', '仅局域网：无法通过局域网直传文本。')
+            : pick('Chế độ Chỉ P2P: Không thể gửi văn bản vì không có kênh P2P trực tiếp.', 'P2P Only: Direct P2P text delivery unavailable.', '仅 P2P：无法通过 P2P 直传文本。'),
+          'error'
+        );
+        return;
+      }
+
       await addDoc(collection(db, 'transfers'), {
         senderId: currentUser.uid,
         senderName: senderDisplay,
@@ -526,11 +561,19 @@ export const MobileSendView: React.FC = () => {
 
   const visibleOnlineDevices = onlineDevices.filter((d) => !blockedSet.has(d.uid));
 
+  const isPeerOnLan = (device: PresenceDevice) =>
+    isSameNetworkAsClient(device).sameNetwork ||
+    clsendWebRtcClient.getPeerLinkState(device.uid, device.deviceId) === 'ready_lan';
+
   const filteredDevices = (() => {
     const q = searchFilter.toLowerCase().trim();
-    const source = peerFilter === 'verified'
+    const verifiedScoped = peerFilter === 'verified'
       ? visibleOnlineDevices.filter((d) => isDeviceVerified(d))
       : visibleOnlineDevices;
+
+    const source = routeMode === 'lan_only'
+      ? verifiedScoped.filter((d) => isPeerOnLan(d))
+      : verifiedScoped;
 
     const base = source.filter((d) => {
       const name = (d.displayName || d.deviceName || '').toLowerCase();
@@ -538,12 +581,12 @@ export const MobileSendView: React.FC = () => {
     });
 
     const sorted = [...base].sort((a, b) => {
-      const aLan = isSameNetworkAsClient(a).sameNetwork ? 1 : 0;
-      const bLan = isSameNetworkAsClient(b).sameNetwork ? 1 : 0;
+      const aLan = isPeerOnLan(a) ? 1 : 0;
+      const bLan = isPeerOnLan(b) ? 1 : 0;
       return bLan - aLan;
     });
     const wantsClsend = q.includes('clsend') || q.includes('cl') || q.includes('cloudsend');
-    if (peerFilter !== 'blocked' && wantsClsend && !sorted.some(d => d.connectCode === 'CLSEND')) {
+    if (peerFilter !== 'blocked' && routeMode !== 'lan_only' && wantsClsend && !sorted.some(d => d.connectCode === 'CLSEND')) {
       return [CLSEND_DEMO_DEVICE, ...sorted];
     }
     return sorted;
@@ -730,6 +773,40 @@ export const MobileSendView: React.FC = () => {
           </div>
         </div>
 
+        {/* Route selector strip: Auto (LAN + Online) / LAN Only / P2P Only */}
+        <div className="grid grid-cols-3 gap-1 p-1 bg-slate-900 border border-slate-800 rounded-xl">
+          <button
+            type="button"
+            onClick={() => handleChangeRouteMode('auto')}
+            className={`min-h-[34px] px-2 rounded-lg text-[11px] font-semibold whitespace-nowrap flex items-center justify-center gap-1 ${
+              routeMode === 'auto' ? 'bg-emerald-500 text-slate-950 font-bold' : 'text-slate-400'
+            }`}
+          >
+            <Globe className="w-3 h-3 shrink-0" />
+            <span>{pick('Tự động', 'Auto', '自动')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleChangeRouteMode('lan_only')}
+            className={`min-h-[34px] px-2 rounded-lg text-[11px] font-semibold whitespace-nowrap flex items-center justify-center gap-1 ${
+              routeMode === 'lan_only' ? 'bg-cyan-500 text-slate-950 font-bold' : 'text-slate-400'
+            }`}
+          >
+            <Wifi className="w-3 h-3 shrink-0" />
+            <span>{pick('Chỉ LAN', 'LAN Only', '仅局域网')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleChangeRouteMode('p2p_only')}
+            className={`min-h-[34px] px-2 rounded-lg text-[11px] font-semibold whitespace-nowrap flex items-center justify-center gap-1 ${
+              routeMode === 'p2p_only' ? 'bg-amber-400 text-slate-950 font-bold' : 'text-slate-400'
+            }`}
+          >
+            <Zap className="w-3 h-3 shrink-0" />
+            <span>{pick('Chỉ P2P', 'P2P Only', '仅 P2P')}</span>
+          </button>
+        </div>
+
         <div className="relative">
           <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -775,8 +852,24 @@ export const MobileSendView: React.FC = () => {
           )
         ) : filteredDevices.length === 0 ? (
           <div className="flex-1 min-h-[150px] rounded-2xl border border-dashed border-slate-800 bg-slate-900/40 flex flex-col items-center justify-center p-6 text-center space-y-2">
-            <RefreshCw className="w-6 h-6 text-slate-500 animate-spin duration-3000" />
-            <p className="text-xs font-semibold text-slate-300">{pick('Đang dò thiết bị...', 'Scanning devices...', '正在搜索设备...')}</p>
+            {routeMode === 'lan_only' ? (
+              <>
+                <Wifi className="w-6 h-6 text-cyan-400" />
+                <p className="text-xs font-semibold text-slate-200">{pick('Chưa thấy thiết bị cùng Wi-Fi / LAN', 'No same-LAN devices found', '未检测到同局域网设备')}</p>
+                <button
+                  type="button"
+                  onClick={() => handleChangeRouteMode('auto')}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-bold text-[11px]"
+                >
+                  {pick('Bật Tự động (LAN + Online)', 'Switch to Auto', '切换自动模式')}
+                </button>
+              </>
+            ) : (
+              <>
+                <RefreshCw className="w-6 h-6 text-slate-500 animate-spin duration-3000" />
+                <p className="text-xs font-semibold text-slate-300">{pick('Đang dò thiết bị...', 'Scanning devices...', '正在搜索设备...')}</p>
+              </>
+            )}
           </div>
         ) : (
           <div className="space-y-2">

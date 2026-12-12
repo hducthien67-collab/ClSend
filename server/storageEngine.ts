@@ -3,6 +3,9 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { Readable } from 'stream';
+import { promisify } from 'util';
+import { execFile } from 'child_process';
+import sharp from 'sharp';
 import {
   S3Client,
   PutObjectCommand,
@@ -17,6 +20,8 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { getSqliteStorageEngine } from './sqliteRegistry.ts';
+
+const execFileAsync = promisify(execFile);
 
 export interface BlobRecord {
   sha256: string;
@@ -1470,6 +1475,167 @@ export function registerStorageEngineRoutes(app: express.Express, opts: StorageE
       }
     }
   };
+
+  const postersDir = path.join(uploadsDir, '_posters');
+  try {
+    if (!fs.existsSync(postersDir)) fs.mkdirSync(postersDir, { recursive: true });
+  } catch {}
+  const storagePosterInFlight = new Map<string, Promise<Buffer | null>>();
+
+  app.get('/api/storage/poster/:objectId', async (req, res) => {
+    try {
+      const objectId = sanitizeSafeId(req.params.objectId);
+      const obj = registry.objects[objectId];
+      if (!obj) {
+        return res.status(404).send('Not found');
+      }
+
+      const cachedPath = path.join(postersDir, `st_${objectId}.jpg`);
+      if (fs.existsSync(cachedPath) && fs.statSync(cachedPath).size > 64) {
+        res.setHeader('Content-Type', 'image/jpeg');
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        return res.sendFile(cachedPath);
+      }
+
+      let task = storagePosterInFlight.get(objectId);
+      if (!task) {
+        task = (async (): Promise<Buffer | null> => {
+          const ext = path.extname(obj.originalName || '').toLowerCase();
+          const lowerMime = (obj.mimeType || '').toLowerCase();
+          const isVid =
+            lowerMime.startsWith('video/') ||
+            /\.(mp4|m4v|webm|mov|qt|mkv|avi|wmv|flv|f4v|3gp|3g2|ts|mts|m2ts|ogv|mpe?g|vob)$/i.test(ext);
+          const isImg =
+            lowerMime.startsWith('image/') ||
+            /\.(jpe?g|jpe|jfif|png|apng|gif|webp|avif|svgz?|bmp|dib|ico|heic|heif|tiff?)$/i.test(ext);
+
+          if (!isVid && !isImg) return null;
+
+          let inputSource: string | null = null;
+          let rawBuffer: Buffer | null = null;
+
+          if (obj.storageType === 'b2_s3') {
+            const client = getS3Client();
+            if (!client) return null;
+            if (isVid) {
+              inputSource = await getSignedUrl(
+                client,
+                new GetObjectCommand({ Bucket: B2_BUCKET, Key: obj.objectKey }),
+                { expiresIn: 300 }
+              );
+            } else {
+              const out = await client.send(
+                new GetObjectCommand({ Bucket: B2_BUCKET, Key: obj.objectKey })
+              );
+              if (out.Body) {
+                const chunks: Buffer[] = [];
+                const stream = out.Body instanceof Readable ? out.Body : Readable.fromWeb(out.Body as any);
+                for await (const c of stream) {
+                  chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c));
+                }
+                rawBuffer = Buffer.concat(chunks);
+              }
+            }
+          } else {
+            const resolved = path.resolve(uploadsDir, path.basename(obj.objectKey));
+            if (resolved.startsWith(path.resolve(uploadsDir) + path.sep) && fs.existsSync(resolved)) {
+              inputSource = resolved;
+            }
+          }
+
+          if (isVid && inputSource) {
+            for (const seekSec of ['0.1', '0']) {
+              try {
+                const { stdout } = await execFileAsync(
+                  'ffmpeg',
+                  [
+                    '-y',
+                    '-ss',
+                    seekSec,
+                    '-i',
+                    inputSource,
+                    '-frames:v',
+                    '1',
+                    '-vf',
+                    'scale=480:-2:force_original_aspect_ratio=decrease',
+                    '-q:v',
+                    '4',
+                    '-f',
+                    'image2',
+                    'pipe:1',
+                  ],
+                  { encoding: 'buffer', timeout: 15000, maxBuffer: 6 * 1024 * 1024 } as any
+                );
+                if (stdout && Buffer.isBuffer(stdout) && stdout.length > 64) {
+                  await fs.promises.writeFile(cachedPath, stdout).catch(() => {});
+                  return stdout;
+                }
+              } catch {}
+            }
+          }
+
+          if (isImg) {
+            try {
+              const sharpInput = rawBuffer || inputSource;
+              if (sharpInput) {
+                const buf = await sharp(sharpInput)
+                  .rotate()
+                  .resize({ width: 480, height: 480, fit: 'inside', withoutEnlargement: true })
+                  .jpeg({ quality: 82 })
+                  .toBuffer();
+                if (buf && buf.length > 64) {
+                  await fs.promises.writeFile(cachedPath, buf).catch(() => {});
+                  return buf;
+                }
+              }
+            } catch {
+              if (inputSource) {
+                try {
+                  const { stdout } = await execFileAsync(
+                    'ffmpeg',
+                    [
+                      '-y',
+                      '-i',
+                      inputSource,
+                      '-frames:v',
+                      '1',
+                      '-vf',
+                      'scale=480:-2:force_original_aspect_ratio=decrease',
+                      '-q:v',
+                      '4',
+                      '-f',
+                      'image2',
+                      'pipe:1',
+                    ],
+                    { encoding: 'buffer', timeout: 12000, maxBuffer: 6 * 1024 * 1024 } as any
+                  );
+                  if (stdout && Buffer.isBuffer(stdout) && stdout.length > 64) {
+                    await fs.promises.writeFile(cachedPath, stdout).catch(() => {});
+                    return stdout;
+                  }
+                } catch {}
+              }
+            }
+          }
+
+          return null;
+        })().finally(() => {
+          storagePosterInFlight.delete(objectId);
+        });
+        storagePosterInFlight.set(objectId, task);
+      }
+
+      const buf = await task;
+      if (!buf) return res.status(404).send('Poster unavailable');
+      res.setHeader('Content-Type', 'image/jpeg');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      return res.send(buf);
+    } catch {
+      return res.status(404).send('Poster error');
+    }
+  });
 
   app.get('/api/storage/download/:objectId', (req, res) => handleStorageServe(req, res, 'attachment'));
   app.head('/api/storage/download/:objectId', (req, res) => handleStorageServe(req, res, 'attachment'));

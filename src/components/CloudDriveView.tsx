@@ -52,6 +52,8 @@ import { VideoPreviewPlayer } from './VideoPreviewPlayer';
 import { FileDocIcon, getDocumentTypeInfo } from './FileDocIcon';
 import { TextFilePreview, isTextPreviewableFile } from './TextFilePreview';
 import { PresentationFilePreview, isPresentationPreviewableFile } from './PresentationFilePreview';
+import { WordFilePreview, isWordPreviewableFile } from './WordFilePreview';
+import { SpreadsheetFilePreview, isSpreadsheetPreviewableFile } from './SpreadsheetFilePreview';
 import { CloudMediaThumb } from './CloudMediaThumb';
 import { useAnimatedUnmount } from './AnimatedPresence';
 import { downloadFileSafely, resolveMediaFallbackUrl } from '../utils/fileDownload';
@@ -252,7 +254,13 @@ const CloudDriveViewComponent: React.FC = () => {
       const isVid = !isImg && (f.category === 'video' || isVideoFile(f));
       if (isImg) image++;
       else if (isVid) video++;
-      else if (f.category === 'document' || isPresentationPreviewableFile(f.name, f.type) || isTextPreviewableFile(f.name, f.type)) document++;
+      else if (
+        f.category === 'document' ||
+        isPresentationPreviewableFile(f.name, f.type) ||
+        isWordPreviewableFile(f.name, f.type) ||
+        isSpreadsheetPreviewableFile(f.name, f.type) ||
+        isTextPreviewableFile(f.name, f.type)
+      ) document++;
       else if (f.category === 'audio') audio++;
       if (f.isFavorite) favorite++;
       if (!broken && (!f.url || !f.url.trim())) broken = true;
@@ -292,6 +300,8 @@ const CloudDriveViewComponent: React.FC = () => {
       mime.includes('presentation') ||
       mime.includes('powerpoint') ||
       isPresentationPreviewableFile(name, mime) ||
+      isWordPreviewableFile(name, mime) ||
+      isSpreadsheetPreviewableFile(name, mime) ||
       isTextPreviewableFile(name, mime) ||
       ['pdf', 'docx', 'doc', 'xlsx', 'xls', 'pptx', 'ppt', 'pps', 'ppsx', 'odp', 'ods', 'odt', 'rtf', 'key', 'pages', 'txt', 'csv', 'md'].includes(ext)
     ) {
@@ -716,7 +726,13 @@ const CloudDriveViewComponent: React.FC = () => {
       return;
     }
 
-    if ((isPresentationPreviewableFile(file.name, file.type) || isTextPreviewableFile(file.name, file.type)) && (mediaSrc || file.id)) {
+    if (
+      (isPresentationPreviewableFile(file.name, file.type) ||
+        isWordPreviewableFile(file.name, file.type) ||
+        isSpreadsheetPreviewableFile(file.name, file.type) ||
+        isTextPreviewableFile(file.name, file.type)) &&
+      (mediaSrc || file.id)
+    ) {
       setPreviewFile(file);
       return;
     }
@@ -848,7 +864,13 @@ const CloudDriveViewComponent: React.FC = () => {
       if (selectedCategory === 'image') return f.category === 'image' || isImageFile(f);
       if (selectedCategory === 'video') return !isImageFile(f) && (f.category === 'video' || isVideoFile(f));
       if (selectedCategory === 'document') {
-        return f.category === 'document' || isPresentationPreviewableFile(f.name, f.type) || isTextPreviewableFile(f.name, f.type);
+        return (
+          f.category === 'document' ||
+          isPresentationPreviewableFile(f.name, f.type) ||
+          isWordPreviewableFile(f.name, f.type) ||
+          isSpreadsheetPreviewableFile(f.name, f.type) ||
+          isTextPreviewableFile(f.name, f.type)
+        );
       }
       return f.category === selectedCategory;
     });
@@ -1023,7 +1045,7 @@ const CloudDriveViewComponent: React.FC = () => {
       </div>
 
       {/* Filter Categories, Actions and Search Bar */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+      <div className="clsend-enter flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         {/* Category Pills with Icons matching Image 1 */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 scrollbar-none text-xs">
           {[
@@ -1360,14 +1382,18 @@ const CloudDriveViewComponent: React.FC = () => {
         const pf = displayPreviewFile;
         const isImgPreview = pf.category === 'image' || isImageFile(pf);
         const isVidPreview = !isImgPreview && (pf.category === 'video' || isVideoFile(pf));
-        const isTextPreview = !isImgPreview && !isVidPreview && isTextPreviewableFile(pf.name, pf.type);
         const isPresentationPreview = !isImgPreview && !isVidPreview && isPresentationPreviewableFile(pf.name, pf.type);
+        const isWordPreview = !isImgPreview && !isVidPreview && !isPresentationPreview && isWordPreviewableFile(pf.name, pf.type);
+        const isSpreadsheetPreview = !isImgPreview && !isVidPreview && !isPresentationPreview && !isWordPreview && isSpreadsheetPreviewableFile(pf.name, pf.type);
+        const isTextPreview = !isImgPreview && !isVidPreview && !isPresentationPreview && !isWordPreview && !isSpreadsheetPreview && isTextPreviewableFile(pf.name, pf.type);
         const isMediaPreview =
           isImgPreview ||
           isVidPreview ||
           pf.category === 'audio' ||
-          isTextPreview ||
-          isPresentationPreview;
+          isPresentationPreview ||
+          isWordPreview ||
+          isSpreadsheetPreview ||
+          isTextPreview;
         return (
           <ViewportModalPortal onClose={() => setPreviewFile(null)}>
             <div
@@ -1485,6 +1511,24 @@ const CloudDriveViewComponent: React.FC = () => {
                     />
                   ) : isPresentationPreview && (pf.url || pf.viewUrl || pf.id) ? (
                     <PresentationFilePreview
+                      src={pf.viewUrl || pf.url}
+                      fileId={pf.id}
+                      fileName={pf.name}
+                      fileSize={pf.size}
+                      mimeType={pf.type}
+                      onDownload={() => downloadFileSafely(pf.url, pf.name, undefined, [pf.id])}
+                    />
+                  ) : isWordPreview && (pf.url || pf.viewUrl || pf.id) ? (
+                    <WordFilePreview
+                      src={pf.viewUrl || pf.url}
+                      fileId={pf.id}
+                      fileName={pf.name}
+                      fileSize={pf.size}
+                      mimeType={pf.type}
+                      onDownload={() => downloadFileSafely(pf.url, pf.name, undefined, [pf.id])}
+                    />
+                  ) : isSpreadsheetPreview && (pf.url || pf.viewUrl || pf.id) ? (
+                    <SpreadsheetFilePreview
                       src={pf.viewUrl || pf.url}
                       fileId={pf.id}
                       fileName={pf.name}

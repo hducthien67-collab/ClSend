@@ -46,6 +46,8 @@ import { formatFileSize } from '../../utils/device';
 import { FileDocIcon } from '../FileDocIcon';
 import { TextFilePreview, isTextPreviewableFile } from '../TextFilePreview';
 import { PresentationFilePreview, isPresentationPreviewableFile } from '../PresentationFilePreview';
+import { WordFilePreview, isWordPreviewableFile } from '../WordFilePreview';
+import { SpreadsheetFilePreview, isSpreadsheetPreviewableFile } from '../SpreadsheetFilePreview';
 import { CloudMediaThumb } from '../CloudMediaThumb';
 import { useAnimatedUnmount } from '../AnimatedPresence';
 import { MobileBottomSheet } from './MobileBottomSheet';
@@ -194,6 +196,8 @@ export const MobileCloudView: React.FC = () => {
         else if (file.type.startsWith('audio/') || ['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg', 'opus', 'wma'].includes(ext)) category = 'audio';
         else if (
           isPresentationPreviewableFile(file.name, file.type) ||
+          isWordPreviewableFile(file.name, file.type) ||
+          isSpreadsheetPreviewableFile(file.name, file.type) ||
           isTextPreviewableFile(file.name, file.type) ||
           ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'pps', 'ppsx', 'odp', 'ods', 'odt', 'rtf', 'key', 'pages', 'txt', 'zip'].includes(ext)
         ) category = 'document';
@@ -325,7 +329,13 @@ export const MobileCloudView: React.FC = () => {
       return;
     }
 
-    if ((isPresentationPreviewableFile(file.name, file.type) || isTextPreviewableFile(file.name, file.type)) && (mediaSrc || file.id)) {
+    if (
+      (isPresentationPreviewableFile(file.name, file.type) ||
+        isWordPreviewableFile(file.name, file.type) ||
+        isSpreadsheetPreviewableFile(file.name, file.type) ||
+        isTextPreviewableFile(file.name, file.type)) &&
+      (mediaSrc || file.id)
+    ) {
       setPreviewFile(file);
       return;
     }
@@ -341,7 +351,13 @@ export const MobileCloudView: React.FC = () => {
     if (selectedCategory === 'image') return f.category === 'image' || isImageFile(f);
     if (selectedCategory === 'video') return !isImageFile(f) && (f.category === 'video' || isVideoFile(f));
     if (selectedCategory === 'document') {
-      return f.category === 'document' || isPresentationPreviewableFile(f.name, f.type) || isTextPreviewableFile(f.name, f.type);
+      return (
+        f.category === 'document' ||
+        isPresentationPreviewableFile(f.name, f.type) ||
+        isWordPreviewableFile(f.name, f.type) ||
+        isSpreadsheetPreviewableFile(f.name, f.type) ||
+        isTextPreviewableFile(f.name, f.type)
+      );
     }
     return f.category === selectedCategory;
   });
@@ -415,12 +431,23 @@ export const MobileCloudView: React.FC = () => {
       </div>
 
       {/* Category Filter Pills (Horizontal Scroll) */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar text-xs">
+      <div className="clsend-enter flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar text-xs">
         {[
           { id: 'all' as const, label: t('drive.filter_all'), count: files.length },
           { id: 'image' as const, label: t('drive.filter_image'), count: files.filter(f => f.category === 'image' || isImageFile(f)).length },
           { id: 'video' as const, label: t('drive.filter_video'), count: files.filter(f => !isImageFile(f) && (f.category === 'video' || isVideoFile(f))).length },
-          { id: 'document' as const, label: t('drive.filter_doc'), count: files.filter(f => f.category === 'document' || isPresentationPreviewableFile(f.name, f.type) || isTextPreviewableFile(f.name, f.type)).length },
+          {
+            id: 'document' as const,
+            label: t('drive.filter_doc'),
+            count: files.filter(
+              (f) =>
+                f.category === 'document' ||
+                isPresentationPreviewableFile(f.name, f.type) ||
+                isWordPreviewableFile(f.name, f.type) ||
+                isSpreadsheetPreviewableFile(f.name, f.type) ||
+                isTextPreviewableFile(f.name, f.type)
+            ).length,
+          },
           { id: 'favorite' as const, label: t('drive.filter_fav'), count: files.filter(f => f.isFavorite).length },
         ].map((cat) => (
           <button
@@ -680,8 +707,44 @@ export const MobileCloudView: React.FC = () => {
               </button>
             )}
 
+            {/* Preview if Word document */}
+            {isWordPreviewableFile(selectedFileAction.name, selectedFileAction.type) && (selectedFileAction.url || selectedFileAction.viewUrl || selectedFileAction.id) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = selectedFileAction;
+                  setSelectedFileAction(null);
+                  setPreviewFile(target);
+                }}
+                className="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 font-semibold text-xs flex items-center justify-center gap-2 border border-slate-700 active:scale-98 transition-all cursor-pointer"
+              >
+                <Eye className="w-4 h-4 text-sky-400" />
+                <span>{pick('Xem tài liệu Word trực tiếp', 'View Word document', '直接查看 Word 文档')}</span>
+              </button>
+            )}
+
+            {/* Preview if Excel / Spreadsheet */}
+            {isSpreadsheetPreviewableFile(selectedFileAction.name, selectedFileAction.type) && (selectedFileAction.url || selectedFileAction.viewUrl || selectedFileAction.id) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = selectedFileAction;
+                  setSelectedFileAction(null);
+                  setPreviewFile(target);
+                }}
+                className="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 font-semibold text-xs flex items-center justify-center gap-2 border border-slate-700 active:scale-98 transition-all cursor-pointer"
+              >
+                <Eye className="w-4 h-4 text-emerald-400" />
+                <span>{pick('Xem bảng tính Excel trực tiếp', 'View spreadsheet', '直接查看表格')}</span>
+              </button>
+            )}
+
             {/* Preview if text document */}
-            {isTextPreviewableFile(selectedFileAction.name, selectedFileAction.type) && (selectedFileAction.url || selectedFileAction.viewUrl) && (
+            {!isWordPreviewableFile(selectedFileAction.name, selectedFileAction.type) &&
+              !isSpreadsheetPreviewableFile(selectedFileAction.name, selectedFileAction.type) &&
+              !isPresentationPreviewableFile(selectedFileAction.name, selectedFileAction.type) &&
+              isTextPreviewableFile(selectedFileAction.name, selectedFileAction.type) &&
+              (selectedFileAction.url || selectedFileAction.viewUrl) && (
               <button
                 type="button"
                 onClick={() => {
@@ -729,7 +792,9 @@ export const MobileCloudView: React.FC = () => {
         const isVidPf = !isImgPf && (pf.category === 'video' || isVideoFile(pf));
         const isAudPf = !isImgPf && !isVidPf && (pf.category === 'audio' || (pf.type && pf.type.startsWith('audio/')) || /\.(mp3|wav|ogg|m4a|aac|flac|opus|wma)$/i.test(pf.name));
         const isPptPf = !isImgPf && !isVidPf && isPresentationPreviewableFile(pf.name, pf.type);
-        const isTxtPf = !isImgPf && !isVidPf && isTextPreviewableFile(pf.name, pf.type);
+        const isWordPf = !isImgPf && !isVidPf && !isPptPf && isWordPreviewableFile(pf.name, pf.type);
+        const isSheetPf = !isImgPf && !isVidPf && !isPptPf && !isWordPf && isSpreadsheetPreviewableFile(pf.name, pf.type);
+        const isTxtPf = !isImgPf && !isVidPf && !isPptPf && !isWordPf && !isSheetPf && isTextPreviewableFile(pf.name, pf.type);
         return (
         <div
           onClick={() => setPreviewFile(null)}
@@ -803,6 +868,30 @@ export const MobileCloudView: React.FC = () => {
             ) : isPptPf && (pf.url || pf.viewUrl || pf.id) ? (
               <div className="w-full max-w-2xl mt-12">
                 <PresentationFilePreview
+                  src={pf.viewUrl || pf.url}
+                  fileId={pf.id}
+                  fileName={pf.name}
+                  fileSize={pf.size}
+                  mimeType={pf.type}
+                  maxHeightClass="max-h-[68dvh]"
+                  onDownload={() => downloadFileSafely(pf.url, pf.name, undefined, [pf.id])}
+                />
+              </div>
+            ) : isWordPf && (pf.url || pf.viewUrl || pf.id) ? (
+              <div className="w-full max-w-2xl mt-12">
+                <WordFilePreview
+                  src={pf.viewUrl || pf.url}
+                  fileId={pf.id}
+                  fileName={pf.name}
+                  fileSize={pf.size}
+                  mimeType={pf.type}
+                  maxHeightClass="max-h-[68dvh]"
+                  onDownload={() => downloadFileSafely(pf.url, pf.name, undefined, [pf.id])}
+                />
+              </div>
+            ) : isSheetPf && (pf.url || pf.viewUrl || pf.id) ? (
+              <div className="w-full max-w-3xl mt-12">
+                <SpreadsheetFilePreview
                   src={pf.viewUrl || pf.url}
                   fileId={pf.id}
                   fileName={pf.name}

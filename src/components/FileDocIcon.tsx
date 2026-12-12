@@ -73,8 +73,8 @@ export function getDocumentTypeInfo(fileName?: string, mimeType?: string, lang: 
     };
   }
 
-  // Word Document (.doc / .docx / .dot / .dotx / .docc)
-  if (['docx', 'doc', 'dot', 'dotx', 'docc'].includes(ext) || mime.includes('word') || mime.includes('officedocument.wordprocessingml')) {
+  // Word Document (.doc / .docx / .docm / .dot / .dotx / .dotm / .docc)
+  if (['docx', 'doc', 'docm', 'dot', 'dotx', 'dotm', 'docc'].includes(ext) || mime.includes('word') || mime.includes('officedocument.wordprocessingml')) {
     const isDoc = ext === 'doc' || ext === 'dot';
     return {
       label: pick('Tài liệu Word', 'Word Document', 'Word 文档'),
@@ -87,8 +87,8 @@ export function getDocumentTypeInfo(fileName?: string, mimeType?: string, lang: 
     };
   }
 
-  // Spreadsheets & Tabular Data (.xls / .xlsx / .csv / .ods / .tsv)
-  if (['xlsx', 'xls', 'csv', 'ods', 'tsv'].includes(ext) || mime.includes('excel') || mime.includes('spreadsheetml') || mime.includes('csv') || mime.includes('tab-separated-values')) {
+  // Spreadsheets & Tabular Data (.xls / .xlsx / .xlsm / .xltx / .xltm / .csv / .ods / .tsv)
+  if (['xlsx', 'xls', 'xlsm', 'xltx', 'xltm', 'csv', 'ods', 'tsv'].includes(ext) || mime.includes('excel') || mime.includes('spreadsheetml') || mime.includes('opendocument.spreadsheet') || mime.includes('csv') || mime.includes('tab-separated-values')) {
     const badge = ext ? ext.toUpperCase() : 'XLSX';
     const label =
       ext === 'csv'
@@ -109,8 +109,8 @@ export function getDocumentTypeInfo(fileName?: string, mimeType?: string, lang: 
     };
   }
 
-  // Presentations (.ppt / .pptx / .odp / .key)
-  if (['pptx', 'ppt', 'odp', 'key'].includes(ext) || mime.includes('presentation') || mime.includes('powerpoint') || mime.includes('iwork.keynote')) {
+  // Presentations (.ppt / .pptx / .pptm / .pps / .ppsx / .ppsm / .potx / .potm / .odp / .key)
+  if (['pptx', 'ppt', 'pptm', 'pps', 'ppsx', 'ppsm', 'potx', 'potm', 'odp', 'key'].includes(ext) || mime.includes('presentation') || mime.includes('powerpoint') || mime.includes('opendocument.presentation') || mime.includes('iwork.keynote')) {
     const label =
       ext === 'key'
         ? pick('Bản trình chiếu Keynote', 'Keynote Presentation', 'Keynote 演示文稿')
@@ -285,7 +285,7 @@ export function getDocumentTypeInfo(fileName?: string, mimeType?: string, lang: 
   }
 
   // Video
-  if (mime.startsWith('video/') || ['mp4', 'mkv', 'mov', 'avi', 'wmv', 'webm', 'flv', '3gp', 'm4v'].includes(ext)) {
+  if (mime.startsWith('video/') || ['mp4', 'mkv', 'mov', 'avi', 'wmv', 'webm', 'flv', '3gp', 'm4v', 'ogv', 'mpeg', 'mpg', 'm2ts', 'mts'].includes(ext)) {
     return {
       label: pick('Tập tin Video', 'Video File', '视频文件'),
       badge: ext ? ext.toUpperCase() : 'MP4',
@@ -298,7 +298,7 @@ export function getDocumentTypeInfo(fileName?: string, mimeType?: string, lang: 
   }
 
   // Images & RAW Photography
-  if (mime.startsWith('image/') || ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'tiff', 'tif', 'heic', 'heif', 'ico', 'raw', 'cr2', 'nef', 'dng', 'avif'].includes(ext)) {
+  if (mime.startsWith('image/') || ['jpg', 'jpeg', 'jfif', 'png', 'apng', 'gif', 'webp', 'svg', 'bmp', 'dib', 'tiff', 'tif', 'heic', 'heif', 'ico', 'raw', 'cr2', 'nef', 'dng', 'avif'].includes(ext)) {
     return {
       label: ['raw', 'cr2', 'nef', 'dng'].includes(ext)
         ? pick('Ảnh RAW máy ảnh', 'RAW Camera Image', 'RAW 相机原图')
@@ -386,7 +386,7 @@ function getFormatVisualStyle(ext: string, mimeType?: string): FormatVisualStyle
   if (ext === 'doc' || ext === 'dot') {
     return { bannerColor: '#6bb5ef', accentColor: '#569cd6', bannerLabel: upperExt, borderColor: '#737373', variant: 'doc', kind: 'doc' };
   }
-  if (['docx', 'dotx', 'docc'].includes(ext) || mime.includes('word') || mime.includes('officedocument.wordprocessingml')) {
+  if (['docx', 'docm', 'dotx', 'dotm', 'docc'].includes(ext) || mime.includes('word') || mime.includes('officedocument.wordprocessingml')) {
     return { bannerColor: '#1546a8', accentColor: '#1546a8', bannerLabel: upperExt || 'DOCX', borderColor: '#737373', variant: 'doc', kind: 'docx' };
   }
   if (['txt', 'md', 'markdown', 'nfo'].includes(ext) || mime.startsWith('text/plain')) {
@@ -406,13 +406,13 @@ function getFormatVisualStyle(ext: string, mimeType?: string): FormatVisualStyle
   if (ext === 'xls') {
     return { bannerColor: '#8dc649', accentColor: '#8dc649', bannerLabel: 'XLS', borderColor: '#737373', variant: 'doc', kind: 'xls' };
   }
-  if (ext === 'xlsx' || mime.includes('excel') || mime.includes('spreadsheetml')) {
+  if (['xlsx', 'xlsm', 'xltx', 'xltm'].includes(ext) || mime.includes('excel') || mime.includes('spreadsheetml')) {
     return { bannerColor: '#145a32', accentColor: '#145a32', bannerLabel: upperExt || 'XLSX', borderColor: '#737373', variant: 'doc', kind: 'xlsx' };
   }
   if (ext === 'csv' || mime.includes('csv')) {
     return { bannerColor: '#1e787b', accentColor: '#1e787b', bannerLabel: 'CSV', borderColor: '#737373', variant: 'doc', kind: 'csv' };
   }
-  if (ext === 'ods') {
+  if (ext === 'ods' || mime.includes('opendocument.spreadsheet')) {
     return { bannerColor: '#00a36c', accentColor: '#00a36c', bannerLabel: 'ODS', borderColor: '#737373', variant: 'doc', kind: 'ods' };
   }
   if (ext === 'tsv' || mime.includes('tab-separated-values')) {
@@ -420,13 +420,13 @@ function getFormatVisualStyle(ext: string, mimeType?: string): FormatVisualStyle
   }
 
   // 3. Presentations
-  if (ext === 'ppt') {
-    return { bannerColor: '#f37052', accentColor: '#f37052', bannerLabel: 'PPT', borderColor: '#737373', variant: 'doc', kind: 'ppt' };
+  if (ext === 'ppt' || ext === 'pps') {
+    return { bannerColor: '#f37052', accentColor: '#f37052', bannerLabel: upperExt || 'PPT', borderColor: '#737373', variant: 'doc', kind: 'ppt' };
   }
-  if (ext === 'pptx' || mime.includes('presentation') || mime.includes('powerpoint')) {
+  if (['pptx', 'pptm', 'ppsx', 'ppsm', 'potx', 'potm'].includes(ext) || mime.includes('presentation') || mime.includes('powerpoint')) {
     return { bannerColor: '#c0391b', accentColor: '#c0391b', bannerLabel: upperExt || 'PPTX', borderColor: '#737373', variant: 'doc', kind: 'pptx' };
   }
-  if (ext === 'odp') {
+  if (ext === 'odp' || mime.includes('opendocument.presentation')) {
     return { bannerColor: '#e59417', accentColor: '#e59417', bannerLabel: 'ODP', borderColor: '#737373', variant: 'doc', kind: 'odp' };
   }
   if (ext === 'key' || mime.includes('iwork.keynote')) {
@@ -437,11 +437,11 @@ function getFormatVisualStyle(ext: string, mimeType?: string): FormatVisualStyle
   if (ext === 'jpg') {
     return { bannerColor: '#4aa8eb', accentColor: '#4aa8eb', bannerLabel: 'JPG', borderColor: '#374151', variant: 'coloredFold', kind: 'img_photo' };
   }
-  if (ext === 'jpeg') {
-    return { bannerColor: '#2f65d0', accentColor: '#2f65d0', bannerLabel: 'JPEG', borderColor: '#374151', variant: 'coloredFold', kind: 'img_photo' };
+  if (ext === 'jpeg' || ext === 'jfif') {
+    return { bannerColor: '#2f65d0', accentColor: '#2f65d0', bannerLabel: upperExt || 'JPEG', borderColor: '#374151', variant: 'coloredFold', kind: 'img_photo' };
   }
-  if (ext === 'png') {
-    return { bannerColor: '#14968c', accentColor: '#14968c', bannerLabel: 'PNG', borderColor: '#374151', variant: 'coloredFold', kind: 'png' };
+  if (ext === 'png' || ext === 'apng') {
+    return { bannerColor: '#14968c', accentColor: '#14968c', bannerLabel: upperExt || 'PNG', borderColor: '#374151', variant: 'coloredFold', kind: 'png' };
   }
   if (ext === 'gif') {
     return { bannerColor: '#8b409c', accentColor: '#8b409c', bannerLabel: 'GIF', borderColor: '#374151', variant: 'coloredFold', kind: 'gif' };
@@ -452,8 +452,8 @@ function getFormatVisualStyle(ext: string, mimeType?: string): FormatVisualStyle
   if (ext === 'svg') {
     return { bannerColor: '#f5841f', accentColor: '#f5841f', bannerLabel: 'SVG', borderColor: '#374151', variant: 'coloredFold', kind: 'svg' };
   }
-  if (ext === 'bmp') {
-    return { bannerColor: '#5c6e82', accentColor: '#5c6e82', bannerLabel: 'BMP', borderColor: '#374151', variant: 'coloredFold', kind: 'bmp' };
+  if (ext === 'bmp' || ext === 'dib') {
+    return { bannerColor: '#5c6e82', accentColor: '#5c6e82', bannerLabel: upperExt || 'BMP', borderColor: '#374151', variant: 'coloredFold', kind: 'bmp' };
   }
   if (ext === 'tiff') {
     return { bannerColor: '#008c62', accentColor: '#008c62', bannerLabel: 'TIFF', borderColor: '#374151', variant: 'coloredFold', kind: 'tiff' };
@@ -499,8 +499,8 @@ function getFormatVisualStyle(ext: string, mimeType?: string): FormatVisualStyle
   if (ext === 'wmv') {
     return { bannerColor: '#3c51b0', accentColor: '#3c51b0', bannerLabel: 'WMV', borderColor: '#3f3f46', variant: 'ribbon', kind: 'wmv' };
   }
-  if (ext === 'webm') {
-    return { bannerColor: '#068f68', accentColor: '#068f68', bannerLabel: 'WEBM', borderColor: '#3f3f46', variant: 'ribbon', kind: 'webm' };
+  if (ext === 'webm' || ext === 'ogv') {
+    return { bannerColor: '#068f68', accentColor: '#068f68', bannerLabel: upperExt || 'WEBM', borderColor: '#3f3f46', variant: 'ribbon', kind: 'webm' };
   }
   if (ext === 'flv') {
     return { bannerColor: '#c21b3d', accentColor: '#a61732', bannerLabel: 'FLV', borderColor: '#3f3f46', variant: 'ribbon', kind: 'flv' };
@@ -508,7 +508,7 @@ function getFormatVisualStyle(ext: string, mimeType?: string): FormatVisualStyle
   if (ext === '3gp') {
     return { bannerColor: '#eb9819', accentColor: '#d98311', bannerLabel: '3GP', borderColor: '#3f3f46', variant: 'ribbon', kind: '3gp' };
   }
-  if (mime.startsWith('video/')) {
+  if (['mpeg', 'mpg', 'm2ts', 'mts'].includes(ext) || mime.startsWith('video/')) {
     return { bannerColor: '#2c5ec7', accentColor: '#2c5ec7', bannerLabel: upperExt || 'VIDEO', borderColor: '#3f3f46', variant: 'ribbon', kind: 'mp4' };
   }
 

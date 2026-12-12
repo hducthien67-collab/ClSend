@@ -138,6 +138,19 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
   const [onlineDevices, setOnlineDevices] = useState<PresenceDevice[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [peerFilter, setPeerFilter] = useState<'all' | 'verified' | 'blocked'>('all');
+  const [routeMode, setRouteMode] = useState<'auto' | 'lan_only' | 'p2p_only'>(() => {
+    try {
+      const saved = localStorage.getItem('clsend_transfer_route_mode');
+      if (saved === 'lan_only' || saved === 'p2p_only' || saved === 'auto') return saved;
+    } catch {}
+    return 'auto';
+  });
+  const handleChangeRouteMode = (nextMode: 'auto' | 'lan_only' | 'p2p_only') => {
+    setRouteMode(nextMode);
+    try {
+      localStorage.setItem('clsend_transfer_route_mode', nextMode);
+    } catch {}
+  };
   const [lanAgentHealth, setLanAgentHealth] = useState<LanAgentHealth | null>(null);
   const [lanPeers, setLanPeers] = useState<LanDiscoveredPeer[]>([]);
   const [lanSignaledCount, setLanSignaledCount] = useState(0);
@@ -1061,6 +1074,24 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
         return;
       }
 
+      if (routeMode !== 'auto') {
+        setTransferStatus(prev => ({ ...prev, [target.uid]: 'error' }));
+        setStatusMessage(
+          routeMode === 'lan_only'
+            ? pick(
+                'Chế độ Chỉ cục bộ (LAN): Không kết nối được trực tiếp tới thiết bị này trên mạng LAN. Hãy kiểm tra cùng Wi-Fi hoặc chuyển sang Tự động.',
+                'Local LAN mode: Could not connect directly over LAN. Check same Wi-Fi or switch to Auto.',
+                '仅局域网模式：无法通过局域网直连此设备，请检查同一 Wi-Fi 或切换至自动模式。'
+              )
+            : pick(
+                'Chế độ Chỉ P2P: Không thiết lập được kênh P2P trực tiếp. Đã chặn gửi qua Cloud Relay.',
+                'P2P Only mode: Direct P2P channel unavailable. Cloud Relay fallback blocked.',
+                '仅 P2P 模式：无法建立 P2P 直连，已阻止通过云端中继发送。'
+              )
+        );
+        return;
+      }
+
       const payload: any = {
         senderId: currentUser.uid,
         senderName: senderDisplay,
@@ -1290,10 +1321,30 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
           }
         }
 
-        // Strategy 2: Parallel Cloud Relay & Cloud/URL items for anything not delivered directly via P2P
+        // Strategy 2: Parallel Cloud Relay & Cloud/URL items (blocked in lan_only / p2p_only modes)
         const remainingIndices = targetFiles
           .map((_, idx) => idx)
           .filter((idx) => !p2pSucceededIndices.has(idx));
+
+        if (remainingIndices.length > 0 && routeMode !== 'auto') {
+          setTransferStatus(prev => ({ ...prev, [target.uid]: 'error' }));
+          setUploadProgress(null);
+          setUploadProgressText(null);
+          setStatusMessage(
+            routeMode === 'lan_only'
+              ? pick(
+                  'Chế độ Chỉ cục bộ (LAN): Không kết nối được trực tiếp tới thiết bị cùng Wi-Fi/LAN và không tự đẩy lên Cloud. Chuyển về Tự động để gửi qua Internet.',
+                  'Local LAN mode: Direct Wi-Fi/LAN transfer unavailable and Cloud Relay is disabled. Switch to Auto for online transfer.',
+                  '仅局域网模式：局域网直传未连接且已禁用云端中继。请切回自动模式以在线发送。'
+                )
+              : pick(
+                  'Chế độ Chỉ P2P: Kết nối P2P trực tiếp không thành công và đã tắt Cloud Relay.',
+                  'P2P Only mode: Direct P2P failed and Cloud Relay fallback is disabled.',
+                  '仅 P2P 模式：P2P 直传失败且已禁用云端中继。'
+                )
+          );
+          return;
+        }
 
         if (remainingIndices.length > 0) {
           let cursor = 0;
@@ -1438,6 +1489,13 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
 
         if (p2pTextRes.ok) {
           trackAchievementActivity(currentUser.uid, 'p2p_transfer').catch(() => {});
+        } else if (routeMode !== 'auto') {
+          setStatusMessage(
+            routeMode === 'lan_only'
+              ? pick('Chế độ Chỉ LAN: Không thể gửi văn bản vì chưa kết nối trực tiếp cùng mạng.', 'Local LAN mode: Direct text delivery unavailable.', '仅局域网模式：局域网直传文本不可用。')
+              : pick('Chế độ Chỉ P2P: Không thể gửi văn bản vì chưa có kênh P2P trực tiếp.', 'P2P Only mode: Direct text delivery unavailable.', '仅 P2P 模式：P2P 直传文本不可用。')
+          );
+          return;
         } else {
           const payload: any = {
             senderId: currentUser.uid,
@@ -1683,11 +1741,23 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
   const visibleOnlineDevices = onlineDevices.filter((d) => !blockedSet.has(d.uid));
   const verifiedOnlineCount = visibleOnlineDevices.filter((d) => isDeviceVerified(d)).length;
 
+  const isPeerOnLan = (device: PresenceDevice) => {
+    if (isSameNetworkAsClient(device).sameNetwork) return true;
+    if (clsendWebRtcClient.getPeerLinkState(device.uid, device.deviceId) === 'ready_lan') return true;
+    return lanPeers.some(
+      (lp) => lp.deviceName && device.deviceName && lp.deviceName.toLowerCase() === device.deviceName.toLowerCase()
+    );
+  };
+
   const filteredDevices = (() => {
     const q = searchQuery.toLowerCase().trim();
-    const sourceList = peerFilter === 'verified'
+    const verifiedScoped = peerFilter === 'verified'
       ? visibleOnlineDevices.filter((d) => isDeviceVerified(d))
       : visibleOnlineDevices;
+
+    const sourceList = routeMode === 'lan_only'
+      ? verifiedScoped.filter((d) => isPeerOnLan(d))
+      : verifiedScoped;
 
     const baseFiltered = sourceList.filter(d => 
       d.deviceName.toLowerCase().includes(q) ||
@@ -1696,13 +1766,13 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
     );
 
     const sortedBase = [...baseFiltered].sort((a, b) => {
-      const aLan = isSameNetworkAsClient(a).sameNetwork ? 1 : 0;
-      const bLan = isSameNetworkAsClient(b).sameNetwork ? 1 : 0;
+      const aLan = isPeerOnLan(a) ? 1 : 0;
+      const bLan = isPeerOnLan(b) ? 1 : 0;
       return bLan - aLan;
     });
 
     const wantsClsend = q.includes('clsend') || q.includes('cl') || q.includes('cloudsend');
-    if (peerFilter !== 'blocked' && wantsClsend && !sortedBase.some(d => d.connectCode === 'CLSEND')) {
+    if (peerFilter !== 'blocked' && routeMode !== 'lan_only' && wantsClsend && !sortedBase.some(d => d.connectCode === 'CLSEND')) {
       return [CLSEND_DEMO_DEVICE, ...sortedBase];
     }
     return sortedBase;
@@ -1786,6 +1856,44 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
               <span>LAN Agent</span>
             </span>
           )}
+          <div
+            role="group"
+            aria-label={pick('Chế độ đường truyền', 'Transfer route mode', '传输路径模式')}
+            className="inline-flex items-center gap-0.5 p-1 bg-slate-950/90 border border-slate-800 rounded-xl"
+          >
+            <button
+              type="button"
+              onClick={() => handleChangeRouteMode('auto')}
+              title={pick('Ưu tiên truyền trực tiếp LAN/P2P, tự động chuyển Online nếu khác mạng', 'Prefer LAN/P2P, fallback to Online Cloud when needed', '优先局域网/P2P直传，跨网自动切换在线')}
+              className={`clsend-nav-item px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                routeMode === 'auto' ? 'bg-emerald-500 text-slate-950 font-bold' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              {pick('Tự động (LAN + Online)', 'Auto (LAN + Online)', '自动 (局域网 + 在线)')}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleChangeRouteMode('lan_only')}
+              title={pick('Chỉ hiện thiết bị cùng mạng Wi-Fi / LAN và truyền trực tiếp tốc độ tối đa', 'Show same-LAN Wi-Fi devices only for direct high-speed transfer', '仅显示同一 Wi-Fi/局域网设备，高速直传')}
+              className={`clsend-nav-item px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1 ${
+                routeMode === 'lan_only' ? 'bg-cyan-500 text-slate-950 font-bold' : 'text-slate-400 hover:text-cyan-300'
+              }`}
+            >
+              <Wifi className="w-3 h-3" />
+              <span>{pick('Chỉ cục bộ (LAN)', 'LAN Only', '仅局域网')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleChangeRouteMode('p2p_only')}
+              title={pick('Chỉ truyền trực tiếp ngang hàng P2P, không đẩy tệp qua Cloud Relay', 'Direct P2P only, disable Cloud Relay fallback', '仅 P2P 直传，不经云端中继')}
+              className={`clsend-nav-item px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1 ${
+                routeMode === 'p2p_only' ? 'bg-amber-400 text-slate-950 font-bold' : 'text-slate-400 hover:text-amber-300'
+              }`}
+            >
+              <Zap className="w-3 h-3" />
+              <span>{pick('Chỉ P2P', 'P2P Only', '仅 P2P')}</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -2398,16 +2506,42 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
             </div>
           )
         ) : filteredDevices.length === 0 ? (
-          <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-8 text-center space-y-2">
-            <Radio className="w-8 h-8 text-slate-500 mx-auto" />
-            <h3 className="text-sm font-semibold text-white">
-              {peerFilter === 'verified'
-                ? pick('Chưa thấy thiết bị đã xác minh', 'No verified devices online', '暂无已验证设备在线')
-                : pick('Đang dò thiết bị...', 'Scanning devices...', '正在搜索设备...')}
-            </h3>
-            <p className="text-xs text-slate-400 max-w-sm mx-auto">
-              {pick('Mở ClSend trên máy khác hoặc nhập mã 6 ký tự ở ô tìm kiếm.', 'Open ClSend on another device or enter a 6-digit code.', '在其他设备上打开 ClSend 或输入 6 位配对码。')}
-            </p>
+          <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-8 text-center space-y-2.5">
+            {routeMode === 'lan_only' ? (
+              <>
+                <Wifi className="w-8 h-8 text-cyan-400 mx-auto" />
+                <h3 className="text-sm font-semibold text-white">
+                  {pick('Chưa thấy thiết bị cùng mạng Wi-Fi / LAN', 'No devices detected on same Wi-Fi / LAN', '未检测到同一 Wi-Fi/局域网设备')}
+                </h3>
+                <p className="text-xs text-slate-400 max-w-md mx-auto">
+                  {pick(
+                    'Đảm bảo cả hai máy đang dùng chung mạng Wi-Fi / LAN, hoặc chuyển sang chế độ Tự động để truyền qua Online.',
+                    'Make sure both devices share the same Wi-Fi / LAN, or switch to Auto to send over Online.',
+                    '请确保两台设备连接到同一 Wi-Fi/局域网，或切换回自动模式进行在线传输。'
+                  )}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleChangeRouteMode('auto')}
+                  className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer"
+                >
+                  <Globe className="w-3.5 h-3.5" />
+                  <span>{pick('Chuyển sang Tự động (LAN + Online)', 'Switch to Auto (LAN + Online)', '切换到自动模式')}</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <Radio className="w-8 h-8 text-slate-500 mx-auto" />
+                <h3 className="text-sm font-semibold text-white">
+                  {peerFilter === 'verified'
+                    ? pick('Chưa thấy thiết bị đã xác minh', 'No verified devices online', '暂无已验证设备在线')
+                    : pick('Đang dò thiết bị...', 'Scanning devices...', '正在搜索设备...')}
+                </h3>
+                <p className="text-xs text-slate-400 max-w-sm mx-auto">
+                  {pick('Mở ClSend trên máy khác hoặc nhập mã 6 ký tự ở ô tìm kiếm.', 'Open ClSend on another device or enter a 6-digit code.', '在其他设备上打开 ClSend 或输入 6 位配对码。')}
+                </p>
+              </>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">

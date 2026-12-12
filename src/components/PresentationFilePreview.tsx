@@ -236,6 +236,19 @@ async function parsePptxArchive(
     );
 
     for (const sp of shapes) {
+      if (sp.localName === 'graphicFrame') {
+        const rows = Array.from(sp.getElementsByTagName('*')).filter((el) => el.localName === 'tr');
+        if (rows.length > 0) {
+          for (const tr of rows) {
+            const cells = Array.from(tr.children)
+              .filter((el) => el.localName === 'tc')
+              .map((tc) => extractXmlTextRuns(tc).join(' '))
+              .filter(Boolean);
+            if (cells.length > 0) paragraphs.push(cells.join('  |  '));
+          }
+          continue;
+        }
+      }
       const ph = Array.from(sp.getElementsByTagName('*')).find((el) => el.localName === 'ph');
       const phType = (ph?.getAttribute('type') || '').toLowerCase();
       const lines = extractXmlTextRuns(sp);

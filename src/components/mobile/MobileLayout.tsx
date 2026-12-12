@@ -4,11 +4,12 @@ import { MobileHeader } from './MobileHeader';
 import { MobileBottomNav } from './MobileBottomNav';
 import { MobileSendView } from './MobileSendView';
 
-// Lazy loaded secondary mobile views & modals to optimize mobile initial bundle and startup listeners
+import { SettingsModal } from '../SettingsModal';
+
+// Lazy loaded secondary mobile views to optimize mobile initial bundle and startup listeners
 const MobileReceiveView = React.lazy(() => import('./MobileReceiveView').then(m => ({ default: m.MobileReceiveView })));
 const MobileChatView = React.lazy(() => import('./MobileChatView').then(m => ({ default: m.MobileChatView })));
 const MobileCloudView = React.lazy(() => import('./MobileCloudView').then(m => ({ default: m.MobileCloudView })));
-const SettingsModal = React.lazy(() => import('../SettingsModal').then(m => ({ default: m.SettingsModal })));
 import { SilkFabricBackground } from '../SilkFabricBackground';
 import { db } from '../../firebase/config';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
@@ -64,6 +65,12 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
   const activeTab = controlledActiveTab ?? internalActiveTab;
   const [visitedTabs, setVisitedTabs] = useState<Set<'send' | 'receive' | 'chat' | 'drive'>>(() => new Set([activeTab]));
   const [tabDirection, setTabDirection] = useState<'right' | 'left'>('right');
+  const [tabVisitEpochs, setTabVisitEpochs] = useState<Record<'send' | 'receive' | 'chat' | 'drive', number>>(() => ({
+    send: activeTab === 'send' ? 1 : 0,
+    receive: activeTab === 'receive' ? 1 : 0,
+    chat: activeTab === 'chat' ? 1 : 0,
+    drive: activeTab === 'drive' ? 1 : 0,
+  }));
   const prevTabRef = React.useRef<'send' | 'receive' | 'chat' | 'drive'>(activeTab);
   const [internalSettingsOpen, setInternalSettingsOpen] = useState(false);
   const isSettingsOpen = controlledSettingsOpen ?? internalSettingsOpen;
@@ -77,6 +84,7 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
       const order: Record<'send' | 'receive' | 'chat' | 'drive', number> = { send: 0, receive: 1, chat: 2, drive: 3 };
       setTabDirection(order[activeTab] >= order[prevTab] ? 'right' : 'left');
       prevTabRef.current = activeTab;
+      setTabVisitEpochs((prev) => ({ ...prev, [activeTab]: prev[activeTab] + 1 }));
     }
     setVisitedTabs((prev) => {
       if (prev.has(activeTab)) return prev;
@@ -146,6 +154,8 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
                   contentVisibility: activeTab === 'send' ? 'visible' : 'hidden'
                 }}
                 className={`w-full h-full overflow-y-auto no-scrollbar smooth-scroll-pane ${
+                  tabVisitEpochs.send % 2 === 1 ? 'clsend-tab-phase-a' : 'clsend-tab-phase-b'
+                } ${
                   activeTab === 'send' 
                     ? `relative z-10 opacity-100 pointer-events-auto visible ${tabDirection === 'left' ? 'clsend-tab-from-left' : 'clsend-tab-from-right'}` 
                     : 'absolute inset-0 -z-10 opacity-0 pointer-events-none invisible'
@@ -163,6 +173,8 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
                   contentVisibility: activeTab === 'receive' ? 'visible' : 'hidden'
                 }}
                 className={`w-full h-full overflow-y-auto no-scrollbar smooth-scroll-pane ${
+                  tabVisitEpochs.receive % 2 === 1 ? 'clsend-tab-phase-a' : 'clsend-tab-phase-b'
+                } ${
                   activeTab === 'receive' 
                     ? `relative z-10 opacity-100 pointer-events-auto visible ${tabDirection === 'left' ? 'clsend-tab-from-left' : 'clsend-tab-from-right'}` 
                     : 'absolute inset-0 -z-10 opacity-0 pointer-events-none invisible'
@@ -179,6 +191,8 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
                   contentVisibility: activeTab === 'chat' ? 'visible' : 'hidden'
                 }}
                 className={`w-full h-full flex flex-col overflow-hidden ${
+                  tabVisitEpochs.chat % 2 === 1 ? 'clsend-tab-phase-a' : 'clsend-tab-phase-b'
+                } ${
                   activeTab === 'chat' 
                     ? `relative z-10 opacity-100 pointer-events-auto visible ${tabDirection === 'left' ? 'clsend-tab-from-left' : 'clsend-tab-from-right'}` 
                     : 'absolute inset-0 -z-10 opacity-0 pointer-events-none invisible'
@@ -196,6 +210,8 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
                   contentVisibility: activeTab === 'drive' ? 'visible' : 'hidden'
                 }}
                 className={`w-full h-full overflow-y-auto no-scrollbar smooth-scroll-pane ${
+                  tabVisitEpochs.drive % 2 === 1 ? 'clsend-tab-phase-a' : 'clsend-tab-phase-b'
+                } ${
                   activeTab === 'drive' 
                     ? `relative z-10 opacity-100 pointer-events-auto visible ${tabDirection === 'left' ? 'clsend-tab-from-left' : 'clsend-tab-from-right'}` 
                     : 'absolute inset-0 -z-10 opacity-0 pointer-events-none invisible'

@@ -31,6 +31,9 @@ import { ChatInlineVideoPlayer } from '../../ChatInlineVideoPlayer';
 import { ChatMediaImage } from '../../ChatMediaImage';
 import { FileDocIcon } from '../../FileDocIcon';
 import { TextFilePreview, isTextPreviewableFile } from '../../TextFilePreview';
+import { PresentationFilePreview, isPresentationPreviewableFile } from '../../PresentationFilePreview';
+import { WordFilePreview, isWordPreviewableFile } from '../../WordFilePreview';
+import { SpreadsheetFilePreview, isSpreadsheetPreviewableFile } from '../../SpreadsheetFilePreview';
 import { ViewportModalPortal } from '../../ViewportModalPortal';
 import { AutoTranslatedAnnouncementText } from '../../AutoTranslatedAnnouncementText';
 import { isGifFile } from '../../../utils/fileUpload';
@@ -646,7 +649,12 @@ const MobileChatMessageItem = React.memo<MobileChatMessageItemProps>(({
                       </span>
                     ) : (
                       <div className="flex items-center gap-1 shrink-0">
-                        {isTextPreviewableFile(media.name) && (media.mediaDownloadUrl || media.rawUrl) && onPreviewTextFile && (
+                        {(isPresentationPreviewableFile(media.name) ||
+                          isWordPreviewableFile(media.name) ||
+                          isSpreadsheetPreviewableFile(media.name) ||
+                          isTextPreviewableFile(media.name)) &&
+                          (media.mediaDownloadUrl || media.rawUrl) &&
+                          onPreviewTextFile && (
                           <button
                             type="button"
                             onClick={() =>
@@ -657,7 +665,7 @@ const MobileChatMessageItem = React.memo<MobileChatMessageItemProps>(({
                               })
                             }
                             className="p-1.5 rounded-lg bg-black/25 hover:bg-sky-600 text-white shrink-0 cursor-pointer"
-                            title={pick('Xem trực tiếp văn bản', 'View text directly', '直接查看文本')}
+                            title={pick('Xem trực tiếp tài liệu', 'Preview document', '直接预览文档')}
                           >
                             <Eye className="w-3.5 h-3.5" />
                           </button>
@@ -1067,14 +1075,43 @@ export const MobileChatMessageFeed = React.memo<MobileChatMessageFeedProps>(({
                 </div>
               </div>
               <div className="p-3 overflow-auto">
-                <TextFilePreview
-                  src={previewTextDoc.url}
-                  fileName={previewTextDoc.name}
-                  fileSize={previewTextDoc.size}
-                  mimeType={previewTextDoc.mimeType}
-                  maxHeightClass="max-h-[65dvh]"
-                  onDownload={() => downloadFileSafely(previewTextDoc.url, previewTextDoc.name)}
-                />
+                {isPresentationPreviewableFile(previewTextDoc.name, previewTextDoc.mimeType) ? (
+                  <PresentationFilePreview
+                    src={previewTextDoc.url}
+                    fileName={previewTextDoc.name}
+                    fileSize={previewTextDoc.size}
+                    mimeType={previewTextDoc.mimeType}
+                    maxHeightClass="max-h-[65dvh]"
+                    onDownload={() => downloadFileSafely(previewTextDoc.url, previewTextDoc.name)}
+                  />
+                ) : isWordPreviewableFile(previewTextDoc.name, previewTextDoc.mimeType) ? (
+                  <WordFilePreview
+                    src={previewTextDoc.url}
+                    fileName={previewTextDoc.name}
+                    fileSize={previewTextDoc.size}
+                    mimeType={previewTextDoc.mimeType}
+                    maxHeightClass="max-h-[65dvh]"
+                    onDownload={() => downloadFileSafely(previewTextDoc.url, previewTextDoc.name)}
+                  />
+                ) : isSpreadsheetPreviewableFile(previewTextDoc.name, previewTextDoc.mimeType) ? (
+                  <SpreadsheetFilePreview
+                    src={previewTextDoc.url}
+                    fileName={previewTextDoc.name}
+                    fileSize={previewTextDoc.size}
+                    mimeType={previewTextDoc.mimeType}
+                    maxHeightClass="max-h-[65dvh]"
+                    onDownload={() => downloadFileSafely(previewTextDoc.url, previewTextDoc.name)}
+                  />
+                ) : (
+                  <TextFilePreview
+                    src={previewTextDoc.url}
+                    fileName={previewTextDoc.name}
+                    fileSize={previewTextDoc.size}
+                    mimeType={previewTextDoc.mimeType}
+                    maxHeightClass="max-h-[65dvh]"
+                    onDownload={() => downloadFileSafely(previewTextDoc.url, previewTextDoc.name)}
+                  />
+                )}
               </div>
             </div>
           </div>

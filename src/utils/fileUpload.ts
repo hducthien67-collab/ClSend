@@ -96,31 +96,48 @@ export function formatFileSize(bytes?: number): string {
  * Creates a fast lightweight base64 thumbnail for images (for immediate chat/card preview)
  * Safely handles HEIC and phone photos without corrupting base64.
  */
-export function generateImageThumbnail(file: File, maxDim: number = 480, quality: number = 0.75): Promise<string> {
+export function generateImageThumbnail(file: File, maxDim: number = 480, quality: number = 0.78): Promise<string> {
   return new Promise((resolve) => {
     if (!isImageFile(file)) {
       resolve('');
       return;
     }
 
-    const lowerName = file.name.toLowerCase();
-    // Native browser Image() cannot decode HEIC/HEIF; let the server thumbnail handle it
-    if (lowerName.endsWith('.heic') || lowerName.endsWith('.heif') || file.type === 'image/heic' || file.type === 'image/heif') {
+    const lowerName = (file.name || '').toLowerCase();
+    // Formats browsers generally cannot natively decode into <img>; server poster/sharp handles them
+    if (
+      /\.(heic|heif|dng|raw|cr2|cr3|nef|nrw|arw|orf|rw2|raf|pef|srw|x3f|psd|xcf|exr|hdr|tga|pcx)$/i.test(lowerName) ||
+      file.type === 'image/heic' ||
+      file.type === 'image/heif'
+    ) {
       resolve('');
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const rawData = e.target?.result as string;
-      if (!rawData || !rawData.startsWith('data:image/')) {
-        resolve('');
-        return;
-      }
+    let objUrl = '';
+    try {
+      objUrl = URL.createObjectURL(file);
+    } catch {
+      resolve('');
+      return;
+    }
 
-      const img = new Image();
-      img.onload = () => {
+    let done = false;
+    const finish = (val: string) => {
+      if (done) return;
+      done = true;
+      try { URL.revokeObjectURL(objUrl); } catch {}
+      resolve(val);
+    };
+
+    const img = new Image();
+    img.onload = () => {
+      try {
         let { width, height } = img;
+        if (!width || !height) {
+          width = maxDim;
+          height = maxDim;
+        }
         if (width > maxDim || height > maxDim) {
           if (width > height) {
             height = Math.round((height * maxDim) / width);
@@ -136,25 +153,21 @@ export function generateImageThumbnail(file: File, maxDim: number = 480, quality
         const ctx = canvas.getContext('2d');
         if (ctx) {
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          const thumb = canvas.toDataURL('image/jpeg', quality);
-          resolve(thumb);
-        } else {
-          resolve('');
+          finish(canvas.toDataURL('image/jpeg', quality));
+          return;
         }
-      };
-      img.onerror = () => {
-        resolve('');
-      };
-      img.src = rawData;
+      } catch {}
+      finish('');
     };
-    reader.onerror = () => resolve('');
-    reader.readAsDataURL(file);
+    img.onerror = () => finish('');
+    setTimeout(() => finish(''), 3500);
+    img.src = objUrl;
   });
 }
 
 /**
- * Captures a crisp video poster frame from a video File or Blob (at ~0.5s or 15% duration)
- * Returns a lightweight base64 JPEG thumbnail (< 60KB) for instant UI preview and send queue display.
+ * Captures the opening intro frame (~0.1s) of any video File or Blob across all supported video formats.
+ * Returns a lightweight base64 JPEG thumbnail for instant card display on Cloud Drive & Send/Receive.
  */
 export function generateVideoThumbnail(file: File | Blob): Promise<string> {
   return new Promise((resolve) => {
@@ -163,8 +176,7 @@ export function generateVideoThumbnail(file: File | Blob): Promise<string> {
       return;
     }
 
-    // Skip client canvas frame capture on heavy videos (> 40MB) to prevent GPU decoder freezing on mobile/desktop
-    if (file.size > 40 * 1024 * 1024) {
+    if (file.size > 2 * 1024 * 1024 * 1024) {
       resolve('');
       return;
     }
@@ -175,7 +187,6 @@ export function generateVideoThumbnail(file: File | Blob): Promise<string> {
       video.muted = true;
       video.playsInline = true;
       const url = URL.createObjectURL(file);
-      video.src = url;
 
       let finished = false;
       const cleanup = () => {
@@ -186,17 +197,13 @@ export function generateVideoThumbnail(file: File | Blob): Promise<string> {
         }
       };
 
-      video.onloadedmetadata = () => {
-        // Seek to 0.5s or 15% to skip initial black frames
-        const seekTime = Math.min(1.5, Math.max(0.2, (video.duration || 3) * 0.15));
-        video.currentTime = seekTime;
-      };
-
-      video.onseeked = () => {
+      const captureFrame = () => {
+        if (finished) return;
         try {
-          const maxDim = 400;
-          let w = video.videoWidth || 400;
-          let h = video.videoHeight || 225;
+          if (video.videoWidth <= 0 || video.videoHeight <= 0) return;
+          const maxDim = 480;
+          let w = video.videoWidth;
+          let h = video.videoHeight;
           if (w > maxDim || h > maxDim) {
             if (w > h) {
               h = Math.round((h * maxDim) / w);
@@ -212,7 +219,7 @@ export function generateVideoThumbnail(file: File | Blob): Promise<string> {
           const ctx = canvas.getContext('2d');
           if (ctx) {
             ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-            const thumb = canvas.toDataURL('image/jpeg', 0.75);
+            const thumb = canvas.toDataURL('image/jpeg', 0.78);
             cleanup();
             resolve(thumb);
             return;
@@ -224,16 +231,40 @@ export function generateVideoThumbnail(file: File | Blob): Promise<string> {
         resolve('');
       };
 
+      let seekAttempted = false;
+      video.onloadedmetadata = () => {
+        const dur = Number.isFinite(video.duration) ? video.duration : 0;
+        const seekTime = dur > 0.25 ? 0.1 : 0;
+        try {
+          if (seekTime > 0) {
+            seekAttempted = true;
+            video.currentTime = seekTime;
+          }
+        } catch {
+          seekAttempted = false;
+        }
+      };
+
+      video.onseeked = captureFrame;
+      video.onloadeddata = () => {
+        if (!seekAttempted || video.currentTime === 0) {
+          // Give seek 180ms to complete; otherwise capture opening frame directly
+          setTimeout(() => {
+            if (!finished) captureFrame();
+          }, 180);
+        }
+      };
+
       video.onerror = () => {
         cleanup();
         resolve('');
       };
 
-      // Timeout safety: 3.5s max
+      video.src = url;
       setTimeout(() => {
         cleanup();
         resolve('');
-      }, 3500);
+      }, 4500);
     } catch {
       resolve('');
     }

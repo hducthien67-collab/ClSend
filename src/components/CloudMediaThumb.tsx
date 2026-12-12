@@ -22,11 +22,28 @@ interface CloudMediaThumbProps {
   showDocLabel?: boolean;
 }
 
+export function deriveMediaPosterUrl(rawUrl?: string | null): string {
+  if (!rawUrl || typeof rawUrl !== 'string') return '';
+  if (rawUrl.includes('/api/files/view/')) {
+    return resolveApiUrl(rawUrl.replace('/api/files/view/', '/api/files/poster/').split('#')[0]);
+  }
+  if (rawUrl.includes('/api/files/download/')) {
+    return resolveApiUrl(rawUrl.replace('/api/files/download/', '/api/files/poster/').split('#')[0]);
+  }
+  if (rawUrl.includes('/api/storage/view/')) {
+    return resolveApiUrl(rawUrl.replace('/api/storage/view/', '/api/storage/poster/').split('#')[0]);
+  }
+  if (rawUrl.includes('/api/storage/download/')) {
+    return resolveApiUrl(rawUrl.replace('/api/storage/download/', '/api/storage/poster/').split('#')[0]);
+  }
+  return '';
+}
+
 /**
  * Renders real image thumbnails for ALL image formats and real opening-frame
- * video thumbnails (either stored poster or `<video #t=0.1>` opening clip)
+ * video thumbnails (saved poster, server poster, or `<video #t=0.1>` opening clip)
  * for ALL video formats on Cloud Drive cards, falling back to FileDocIcon only
- * when the media cannot be decoded by the browser.
+ * when the media cannot be decoded.
  */
 export const CloudMediaThumb: React.FC<CloudMediaThumbProps> = ({
   file,
@@ -42,16 +59,18 @@ export const CloudMediaThumb: React.FC<CloudMediaThumbProps> = ({
 
   const primaryImageSrc = resolveApiUrl(file.thumbnail || file.viewUrl || file.url || '');
   const primaryVideoSrc = resolveApiUrl(file.viewUrl || file.url || '');
+  const serverPosterUrl = deriveMediaPosterUrl(file.viewUrl || file.url);
   const videoThumbSrc = file.thumbnail ? resolveApiUrl(file.thumbnail) : '';
 
   const [imgFailed, setImgFailed] = useState(false);
   const [imgOverrideSrc, setImgOverrideSrc] = useState<string | null>(null);
   const [videoThumbFailed, setVideoThumbFailed] = useState(false);
+  const [serverPosterFailed, setServerPosterFailed] = useState(false);
   const [videoSrcOverride, setVideoSrcOverride] = useState<string | null>(null);
   const [videoFrameFailed, setVideoFrameFailed] = useState(false);
   const [videoFrameReady, setVideoFrameReady] = useState(false);
 
-  const imgFallbackTriedRef = useRef(false);
+  const imgFallbackTriedRef = useRef(0);
   const videoFallbackTriedRef = useRef(false);
   const blobUrlToRevokeRef = useRef<string | null>(null);
   const videoElRef = useRef<HTMLVideoElement | null>(null);
@@ -60,10 +79,11 @@ export const CloudMediaThumb: React.FC<CloudMediaThumbProps> = ({
     setImgFailed(false);
     setImgOverrideSrc(null);
     setVideoThumbFailed(false);
+    setServerPosterFailed(false);
     setVideoSrcOverride(null);
     setVideoFrameFailed(false);
     setVideoFrameReady(false);
-    imgFallbackTriedRef.current = false;
+    imgFallbackTriedRef.current = 0;
     videoFallbackTriedRef.current = false;
 
     return () => {
@@ -77,11 +97,16 @@ export const CloudMediaThumb: React.FC<CloudMediaThumbProps> = ({
   }, [file.id, file.url, file.viewUrl, file.thumbnail]);
 
   const tryRecoverImage = async (brokenUrl: string) => {
-    if (imgFallbackTriedRef.current) {
+    if (imgFallbackTriedRef.current === 0 && serverPosterUrl && brokenUrl !== serverPosterUrl) {
+      imgFallbackTriedRef.current = 1;
+      setImgOverrideSrc(serverPosterUrl);
+      return;
+    }
+    if (imgFallbackTriedRef.current >= 2) {
       setImgFailed(true);
       return;
     }
-    imgFallbackTriedRef.current = true;
+    imgFallbackTriedRef.current = 2;
     try {
       const localBlob =
         (file.id && (await getFileBlobLocally(file.id).catch(() => null))) ||
@@ -131,9 +156,9 @@ export const CloudMediaThumb: React.FC<CloudMediaThumbProps> = ({
     setVideoFrameFailed(true);
   };
 
-  // 1. ALL IMAGE FORMATS -> Render real image directly
+  // 1. ALL IMAGE FORMATS -> Render real image directly (with server poster & IDB fallback)
   if (isImg) {
-    const resolvedImg = imgOverrideSrc || primaryImageSrc;
+    const resolvedImg = imgOverrideSrc || primaryImageSrc || serverPosterUrl;
     if (resolvedImg && !imgFailed) {
       const extBadge = getDocumentTypeInfo(file.name, file.type, currentLang).badge;
       return (
@@ -149,7 +174,7 @@ export const CloudMediaThumb: React.FC<CloudMediaThumbProps> = ({
             }}
           />
           {!compact && extBadge && (
-            <span className="pointer-events-none absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-slate-950/75 text-[9px] font-mono font-semibold text-slate-200 border border-slate-700/60 backdrop-blur-xs">
+            <span className="pointer-events-none absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-slate-950/85 text-[9px] font-mono font-semibold text-slate-200 border border-slate-700/60">
               {extBadge}
             </span>
           )}
@@ -163,7 +188,7 @@ export const CloudMediaThumb: React.FC<CloudMediaThumbProps> = ({
     );
   }
 
-  // 2. ALL VIDEO FORMATS -> Show saved poster OR actual opening clip/frame (<video #t=0.1>)
+  // 2. ALL VIDEO FORMATS -> Show saved poster OR server poster OR actual opening frame (<video #t=0.1>)
   if (isVid) {
     const playBadgeClass = compact
       ? 'w-7 h-7 rounded-full bg-emerald-500/90 text-slate-950 flex items-center justify-center shadow group-hover:scale-110 transition-transform duration-200'
@@ -171,24 +196,34 @@ export const CloudMediaThumb: React.FC<CloudMediaThumbProps> = ({
     const playIconClass = compact ? 'w-3.5 h-3.5 fill-current ml-0.5' : 'w-5 h-5 fill-current ml-0.5';
     const extBadge = getDocumentTypeInfo(file.name, file.type || 'video/mp4', currentLang).badge;
 
-    if (videoThumbSrc && !videoThumbFailed) {
+    const effectivePoster =
+      (videoThumbSrc && !videoThumbFailed ? videoThumbSrc : '') ||
+      (serverPosterUrl && !serverPosterFailed ? serverPosterUrl : '');
+
+    if (effectivePoster) {
       return (
         <div className="relative w-full h-full flex items-center justify-center overflow-hidden bg-slate-950">
           <img
-            src={videoThumbSrc}
+            src={effectivePoster}
             alt={file.name}
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
             loading="lazy"
             decoding="async"
-            onError={() => setVideoThumbFailed(true)}
+            onError={() => {
+              if (videoThumbSrc && !videoThumbFailed && effectivePoster === videoThumbSrc) {
+                setVideoThumbFailed(true);
+              } else {
+                setServerPosterFailed(true);
+              }
+            }}
           />
-          <div className="absolute inset-0 bg-black/35 group-hover:bg-black/25 transition-colors flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/30 group-hover:bg-black/20 transition-colors flex items-center justify-center">
             <div className={playBadgeClass}>
               <Play className={playIconClass} />
             </div>
           </div>
           {!compact && extBadge && (
-            <span className="pointer-events-none absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-slate-950/75 text-[9px] font-mono font-semibold text-emerald-300 border border-emerald-500/30 backdrop-blur-xs">
+            <span className="pointer-events-none absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-slate-950/85 text-[9px] font-mono font-semibold text-emerald-300 border border-emerald-500/30">
               {extBadge}
             </span>
           )}
@@ -222,7 +257,7 @@ export const CloudMediaThumb: React.FC<CloudMediaThumbProps> = ({
             if (el) {
               try {
                 el.pause();
-                el.currentTime = 0.1;
+                el.currentTime = el.duration > 0.25 ? 0.1 : 0;
               } catch {}
             }
           }}
@@ -239,6 +274,14 @@ export const CloudMediaThumb: React.FC<CloudMediaThumbProps> = ({
             playsInline
             loop
             preload="metadata"
+            onLoadedMetadata={(e) => {
+              const el = e.currentTarget;
+              try {
+                const dur = Number.isFinite(el.duration) ? el.duration : 0;
+                el.currentTime = dur > 0.25 ? 0.1 : 0;
+              } catch {}
+            }}
+            onSeeked={() => setVideoFrameReady(true)}
             onLoadedData={() => setVideoFrameReady(true)}
             onCanPlay={() => setVideoFrameReady(true)}
             onError={() => {
@@ -254,7 +297,7 @@ export const CloudMediaThumb: React.FC<CloudMediaThumbProps> = ({
             </div>
           </div>
           {!compact && extBadge && (
-            <span className="pointer-events-none absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-slate-950/75 text-[9px] font-mono font-semibold text-emerald-300 border border-emerald-500/30 backdrop-blur-xs">
+            <span className="pointer-events-none absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-slate-950/85 text-[9px] font-mono font-semibold text-emerald-300 border border-emerald-500/30">
               {extBadge}
             </span>
           )}

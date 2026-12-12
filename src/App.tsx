@@ -15,11 +15,12 @@ import { AuthModal } from './components/auth/AuthModal';
 import { Navbar } from './components/Navbar';
 import { SendView } from './components/SendView';
 
+import { SettingsModal } from './components/SettingsModal';
+
 // High-Performance Lazy-Loaded Secondary Views, Modals & Secondary Pages
 const ReceiveView = React.lazy(() => import('./components/ReceiveView').then(m => ({ default: m.ReceiveView })));
 const ChatRoomView = React.lazy(() => import('./components/ChatRoomView').then(m => ({ default: m.ChatRoomView })));
 const CloudDriveView = React.lazy(() => import('./components/CloudDriveView').then(m => ({ default: m.CloudDriveView })));
-const SettingsModal = React.lazy(() => import('./components/SettingsModal').then(m => ({ default: m.SettingsModal })));
 const DevCloudConsoleModal = React.lazy(() => import('./components/DevCloudConsoleModal').then(m => ({ default: m.DevCloudConsoleModal })));
 const DevDatastorePage = React.lazy(() => import('./components/DevDatastorePage').then(m => ({ default: m.DevDatastorePage })));
 const RulesModal = React.lazy(() => import('./components/RulesModal').then(m => ({ default: m.RulesModal })));
@@ -76,7 +77,6 @@ import {
 import { CustomCursorManager } from './components/CustomCursorManager';
 import { TouchFeedbackManager } from './components/TouchFeedbackManager';
 import { DevPlaygroundOverlay } from './components/DevPlaygroundOverlay';
-import { HelpWidget } from './components/HelpWidget';
 import { useAnimatedUnmount } from './components/AnimatedPresence';
 
 function MainApp() {
@@ -405,6 +405,12 @@ function MainApp() {
 
   const [visitedTabs, setVisitedTabs] = useState<Set<'send' | 'receive' | 'chat' | 'drive'>>(() => new Set([activeTab]));
   const [tabDirection, setTabDirection] = useState<'right' | 'left'>('right');
+  const [tabVisitEpochs, setTabVisitEpochs] = useState<Record<'send' | 'receive' | 'chat' | 'drive', number>>(() => ({
+    send: activeTab === 'send' ? 1 : 0,
+    receive: activeTab === 'receive' ? 1 : 0,
+    chat: activeTab === 'chat' ? 1 : 0,
+    drive: activeTab === 'drive' ? 1 : 0,
+  }));
   const prevTabForDirRef = useRef<'send' | 'receive' | 'chat' | 'drive'>(activeTab);
 
   useEffect(() => {
@@ -413,6 +419,7 @@ function MainApp() {
       const order: Record<'send' | 'receive' | 'chat' | 'drive', number> = { send: 0, receive: 1, chat: 2, drive: 3 };
       setTabDirection(order[activeTab] >= order[prevTab] ? 'right' : 'left');
       prevTabForDirRef.current = activeTab;
+      setTabVisitEpochs((prev) => ({ ...prev, [activeTab]: prev[activeTab] + 1 }));
     }
     setVisitedTabs((prev) => {
       if (prev.has(activeTab)) return prev;
@@ -1777,29 +1784,6 @@ function MainApp() {
     };
   }, [currentUser?.uid, userProfile?.displayName, settings?.deviceName, settings?.soundEnabled, settings?.autoAccept, settings?.notifyFileTransfer]);
 
-  // Idle-preload SettingsModal chunk once signed in so clicking Settings opens instantaneously
-  useEffect(() => {
-    if (!currentUser?.uid) return;
-    let cancelled = false;
-    const preload = () => {
-      if (!cancelled) {
-        void import('./components/SettingsModal');
-      }
-    };
-    if (typeof (window as any).requestIdleCallback === 'function') {
-      const idleId = (window as any).requestIdleCallback(preload, { timeout: 1400 });
-      return () => {
-        cancelled = true;
-        (window as any).cancelIdleCallback?.(idleId);
-      };
-    }
-    const timer = window.setTimeout(preload, 700);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [currentUser?.uid]);
-
   const returnBackLabels = React.useMemo(() => {
     if (!currentReturnOrigin) return null;
     if (currentReturnOrigin.kind === 'settings') {
@@ -2015,11 +1999,6 @@ function MainApp() {
             onClose={() => setIsRulesOpen(false)}
           />
         )}
-        <HelpWidget
-          activeTab="landing"
-          isMobile={isMobileMode}
-          latestAppError={errorChatInfo?.errorMessage || (activeToast?.type === 'error' ? activeToast.text : null)}
-        />
       </>
     );
   }
@@ -2081,11 +2060,6 @@ function MainApp() {
               onClose={() => setIsRulesOpen(false)}
             />
           )}
-          <HelpWidget
-            activeTab="landing"
-            isMobile={isMobileMode}
-            latestAppError={errorChatInfo?.errorMessage || (activeToast?.type === 'error' ? activeToast.text : null)}
-          />
         </>
       );
     }
@@ -2240,11 +2214,6 @@ function MainApp() {
         />
 
         <PerfDebugWidget />
-        <HelpWidget
-          activeTab={activeTab}
-          isMobile={true}
-          latestAppError={errorChatInfo?.errorMessage || (activeToast?.type === 'error' ? activeToast.text : null)}
-        />
       </>
     );
   }
@@ -2296,6 +2265,8 @@ function MainApp() {
             <div 
               onScroll={(e) => notifyScrolling(e.currentTarget)}
               className={`w-full h-full flex flex-col overflow-y-auto smooth-scroll-pane pb-20 md:pb-6 ${
+                tabVisitEpochs.send % 2 === 1 ? 'clsend-tab-phase-a' : 'clsend-tab-phase-b'
+              } ${
                 activeTab === 'send' 
                   ? `relative z-10 opacity-100 pointer-events-auto visible ${tabDirection === 'left' ? 'clsend-tab-from-left' : 'clsend-tab-from-right'}` 
                   : 'absolute inset-0 -z-10 opacity-0 pointer-events-none invisible'
@@ -2320,6 +2291,8 @@ function MainApp() {
             <div 
               onScroll={(e) => notifyScrolling(e.currentTarget)}
               className={`w-full h-full flex flex-col overflow-y-auto smooth-scroll-pane pb-20 md:pb-6 ${
+                tabVisitEpochs.receive % 2 === 1 ? 'clsend-tab-phase-a' : 'clsend-tab-phase-b'
+              } ${
                 activeTab === 'receive' 
                   ? `relative z-10 opacity-100 pointer-events-auto visible ${tabDirection === 'left' ? 'clsend-tab-from-left' : 'clsend-tab-from-right'}` 
                   : 'absolute inset-0 -z-10 opacity-0 pointer-events-none invisible'
@@ -2333,6 +2306,8 @@ function MainApp() {
             <div 
               onScroll={(e) => notifyScrolling(e.currentTarget)}
               className={`w-full h-full flex flex-col overflow-y-auto smooth-scroll-pane pb-20 md:pb-6 ${
+                tabVisitEpochs.drive % 2 === 1 ? 'clsend-tab-phase-a' : 'clsend-tab-phase-b'
+              } ${
                 activeTab === 'drive' 
                   ? `relative z-10 opacity-100 pointer-events-auto visible ${tabDirection === 'left' ? 'clsend-tab-from-left' : 'clsend-tab-from-right'}` 
                   : 'absolute inset-0 -z-10 opacity-0 pointer-events-none invisible'
@@ -2345,6 +2320,8 @@ function MainApp() {
           {visitedTabs.has('chat') && (
             <div 
               className={`w-full h-full flex flex-col overflow-hidden pb-16 md:pb-0 ${
+                tabVisitEpochs.chat % 2 === 1 ? 'clsend-tab-phase-a' : 'clsend-tab-phase-b'
+              } ${
                 activeTab === 'chat' 
                   ? `relative z-10 opacity-100 pointer-events-auto visible ${tabDirection === 'left' ? 'clsend-tab-from-left' : 'clsend-tab-from-right'}` 
                   : 'absolute inset-0 -z-10 opacity-0 pointer-events-none invisible'
@@ -2356,28 +2333,26 @@ function MainApp() {
         </React.Suspense>
       </main>
 
-      {/* Settings Modal (opened via gear icon, instant open without URL churn) */}
+      {/* Settings Modal (opened via gear icon, eager-loaded for 0ms open) */}
       {settingsModalAnim.shouldRender && (
-        <React.Suspense fallback={null}>
-          <SettingsModal
-            isOpen={settingsModalAnim.shouldRender}
-            isClosing={settingsModalAnim.isClosing}
-            onClose={handleCloseSettings}
-            onOpenRules={handleOpenRulesManually}
-            onOpenDevConsole={handleOpenDevConsole}
-            onOpenDevPage={handleOpenDevPage}
-            onOpenAchievementsPage={handleOpenAchievementsPage}
-            onOpenBugsPage={() => handleOpenBugsPage()}
-            onOpenQuickLogin={handleOpenQuickLogin}
-            onActiveTabChange={(tabSeg) => {
-              activeSettingsTabRef.current = tabSeg;
-              setSettingsInitialTab(tabSeg);
-            }}
-            basePage={activeTab}
-            initialTab={settingsInitialTab}
-            showDataChannelAvatars={showDataChannelAvatars}
-          />
-        </React.Suspense>
+        <SettingsModal
+          isOpen={settingsModalAnim.shouldRender}
+          isClosing={settingsModalAnim.isClosing}
+          onClose={handleCloseSettings}
+          onOpenRules={handleOpenRulesManually}
+          onOpenDevConsole={handleOpenDevConsole}
+          onOpenDevPage={handleOpenDevPage}
+          onOpenAchievementsPage={handleOpenAchievementsPage}
+          onOpenBugsPage={() => handleOpenBugsPage()}
+          onOpenQuickLogin={handleOpenQuickLogin}
+          onActiveTabChange={(tabSeg) => {
+            activeSettingsTabRef.current = tabSeg;
+            setSettingsInitialTab(tabSeg);
+          }}
+          basePage={activeTab}
+          initialTab={settingsInitialTab}
+          showDataChannelAvatars={showDataChannelAvatars}
+        />
       )}
 
       {/* Modal Kho 4 Avatar Kênh Lưu Trữ DataStorage */}
@@ -2482,13 +2457,6 @@ function MainApp() {
 
       {/* Raw Performance Debug Widget */}
       <PerfDebugWidget />
-
-      {/* Floating Minimalist Help Widget */}
-      <HelpWidget
-        activeTab={activeTab}
-        isMobile={false}
-        latestAppError={errorChatInfo?.errorMessage || (activeToast?.type === 'error' ? activeToast.text : null)}
-      />
     </div>
   );
 }

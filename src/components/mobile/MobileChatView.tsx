@@ -2458,7 +2458,7 @@ export const MobileChatView: React.FC = () => {
       />
 
       {/* Modern Room Header Bar with Back Button, Avatar, Title, and (i) Info Button */}
-      <div className="px-2 py-1 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between shrink-0 shadow-sm z-20">
+      <div className="clsend-enter px-2 py-1 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between shrink-0 shadow-sm z-20">
         {/* Left: Back to Rooms List button */}
         <button
           type="button"

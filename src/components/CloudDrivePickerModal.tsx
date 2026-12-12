@@ -20,8 +20,8 @@ import { CloudDriveFile } from './types';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage, pickLang } from '../context/LanguageContext';
 import { FileDocIcon, getDocumentTypeInfo } from './FileDocIcon';
-import { formatFileSize, isImageFile } from '../utils/fileUpload';
-import { resolveApiUrl } from '../utils/apiOrigin';
+import { CloudMediaThumb } from './CloudMediaThumb';
+import { formatFileSize, isImageFile, isVideoFile } from '../utils/fileUpload';
 import { ViewportModalPortal } from './ViewportModalPortal';
 import { useAnimatedUnmount } from './AnimatedPresence';
 
@@ -358,6 +358,7 @@ export const CloudDrivePickerModal: React.FC<CloudDrivePickerModalProps> = ({
                 const isSelected = selectedIds.has(file.id);
                 const isAlreadyInSendList = alreadySelectedUrls.includes(file.url);
                 const isImg = isImageFile(file);
+                const isVid = !isImg && isVideoFile(file);
                 const fileTypeMeta = getDocumentTypeInfo(file.name, file.type, currentLang);
 
                 return (
@@ -385,14 +386,9 @@ export const CloudDrivePickerModal: React.FC<CloudDrivePickerModalProps> = ({
 
                     {/* Preview / Icon */}
                     <div className="shrink-0">
-                      {isImg && (file.thumbnail || file.viewUrl || file.url) ? (
-                        <div className="w-11 h-11 rounded-lg overflow-hidden border border-slate-700 bg-slate-950">
-                          <img
-                            src={resolveApiUrl(file.thumbnail || file.viewUrl || file.url)}
-                            alt={file.name}
-                            className="w-full h-full object-cover"
-                            loading="lazy"
-                          />
+                      {(isImg || isVid) && (file.thumbnail || file.viewUrl || file.url) ? (
+                        <div className="w-11 h-11 rounded-lg overflow-hidden border border-slate-700 bg-slate-950 flex items-center justify-center">
+                          <CloudMediaThumb file={file} iconSize="sm" compact showDocLabel={false} />
                         </div>
                       ) : (
                         <FileDocIcon fileName={file.name} mimeType={file.type} size="md" />
