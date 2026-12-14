@@ -1,0 +1,103 @@
+{
+  "id": "/",
+  "name": "ClSend - Truyền Tệp Siêu Tốc & Chat Trực Tuyến",
+  "short_name": "ClSend",
+  "description": "Nền tảng truyền tệp siêu tốc & phòng trò chuyện tức thì đa thiết bị",
+  "lang": "vi",
+  "dir": "ltr",
+  "theme_color": "#020617",
+  "background_color": "#020617",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "orientation": "any",
+  "start_url": "/",
+  "scope": "/",
+  "categories": ["productivity", "social", "utilities"],
+  "prefer_related_applications": false,
+  "handle_links": "preferred",
+  "launch_handler": {
+    "client_mode": ["focus-existing", "auto"]
+  },
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/maskable-icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshot-wide.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "ClSend - Phòng chat & truyền tệp tốc độ cao trên máy tính"
+    },
+    {
+      "src": "/screenshot-narrow.png",
+      "sizes": "720x1280",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "ClSend - Chia sẻ tệp & nhắn tin nhanh trên điện thoại"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Gửi tệp nhanh",
+      "short_name": "Gửi tệp",
+      "description": "Mở trang gửi tệp siêu tốc",
+      "url": "/?page=send",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Nhận tệp",
+      "short_name": "Nhận tệp",
+      "description": "Nhập mã để tải tệp về thiết bị",
+      "url": "/?page=receive",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Phòng chat",
+      "short_name": "Chat",
+      "description": "Mở phòng trò chuyện trực tuyến",
+      "url": "/?page=chat",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Kho lưu trữ",
+      "short_name": "Kho lưu trữ",
+      "description": "Quản lý tệp đã lưu trên ClSend",
+      "url": "/?page=drive",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
+  "share_target": {
+    "action": "/?page=send&share_target=1",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [
+        {
+          "name": "files",
+          "accept": ["*/*", "image/*", "video/*", "audio/*", "application/*"]
+        }
+      ]
+    }
+  }
+}

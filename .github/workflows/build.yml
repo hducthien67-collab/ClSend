@@ -1,0 +1,132 @@
+name: Build ClSend Tauri (Windows .exe & Android .apk)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows Setup (.exe) & Auto Update
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Generate app icons from logo.png
+        run: npx tauri icon logo.png
+
+      - name: Build and Publish Tauri Release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: app-v__VERSION__
+          releaseName: "ClSend v__VERSION__"
+          releaseBody: "Bản cập nhật mới nhất của ứng dụng ClSend."
+          releaseDraft: false
+          prerelease: false
+          args: --bundles nsis
+
+  build-android:
+    name: Build Android (.apk)
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK & Build Tools
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973" || sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
+
+      - name: Setup Rust stable with Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: |
+            aarch64-linux-android
+            armv7-linux-androideabi
+            i686-linux-android
+            x86_64-linux-android
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Generate app icons from logo.png
+        run: npx tauri icon logo.png
+
+      - name: Build web assets into dist/
+        run: npm run build
+
+      - name: Initialize Tauri Android project
+        env:
+          CI: true
+        run: npx tauri android init --ci
+
+      - name: Build Android APK
+        env:
+          CI: true
+        run: npx tauri android build --apk --debug
+
+      - name: Collect Android APK
+        run: |
+          mkdir -p android-output
+          find src-tauri/gen/android/app/build/outputs/apk -type f -name "*.apk" -exec cp {} android-output/ \;
+          ls -la android-output
+
+      - name: Upload Android APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClSend-Android-APK
+          path: android-output/*.apk
+          if-no-files-found: error

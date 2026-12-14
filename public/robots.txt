@@ -1,0 +1,21 @@
+# Robots.txt for ClSend
+User-agent: coccocbot-web
+Allow: /
+
+User-agent: coccocbot-image
+Allow: /
+
+User-agent: Googlebot
+Allow: /
+
+User-agent: Googlebot-Image
+Allow: /
+
+User-agent: *
+Allow: /
+Disallow: /?page=datastore
+Disallow: /?page=dev-cloud
+Disallow: /datastore
+Disallow: /dev-cloud
+
+Sitemap: https://clsend.vercel.app/sitemap.xml

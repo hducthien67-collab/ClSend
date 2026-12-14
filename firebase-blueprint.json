@@ -1,0 +1,263 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile in Firebase",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "deviceName": { "type": "string" },
+        "deviceType": { "type": "string" },
+        "avatarColor": { "type": "string" },
+        "linkedEmail": { "type": "string" },
+        "phone": { "type": "string" },
+        "linkedPhone": { "type": "string" },
+        "username": { "type": "string" },
+        "dob": { "type": "string" },
+        "gender": { "type": "string" },
+        "authProvider": { "type": "string" },
+        "isEmailVerified": { "type": "boolean" },
+        "isPhoneVerified": { "type": "boolean" },
+        "customBio": { "type": "string" },
+        "customBadgeText": { "type": "string" },
+        "equippedBadgeId": { "type": "string" },
+        "isWebAdmin": { "type": "boolean" },
+        "webAdminGrantedBy": { "type": "string" },
+        "webAdminGrantedAt": { "type": "string" },
+        "unlockedBadgeIds": { "type": "array" },
+        "achievementStats": { "type": "object" },
+        "achievementUnlockedAt": { "type": "object" },
+        "lastBrowser": { "type": "string" },
+        "lastLocation": { "type": "string" },
+        "lastSeen": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["uid", "email", "displayName"]
+    },
+    "Presence": {
+      "title": "Presence",
+      "description": "Real-time online device state for relay discovery",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "deviceName": { "type": "string" },
+        "deviceType": { "type": "string" },
+        "status": { "type": "string" },
+        "lastSeen": { "type": "string" },
+        "currentRoomId": { "type": "string" },
+        "equippedBadgeId": { "type": "string" },
+        "isWebAdmin": { "type": "boolean" },
+        "ipHash": { "type": "string" },
+        "subnetHash": { "type": "string" }
+      },
+      "required": ["uid", "displayName", "deviceName", "status", "lastSeen"]
+    },
+    "Room": {
+      "title": "Room",
+      "description": "Chat room for messaging and file exchange",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "code": { "type": "string" },
+        "isPrivate": { "type": "boolean" },
+        "avatar": { "type": "string" },
+        "avatarColor": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdByName": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "description": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "members": { "type": "array" }
+      },
+      "required": ["id", "name", "code", "createdBy", "createdAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Chat message or file transfer event within a room",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "roomId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderDevice": { "type": "string" },
+        "text": { "type": "string" },
+        "fileData": { "type": "string" },
+        "fileName": { "type": "string" },
+        "fileSize": { "type": "number" },
+        "fileType": { "type": "string" },
+        "senderBadgeId": { "type": "string" },
+        "isWebAdminMessage": { "type": "boolean" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "roomId", "senderId", "senderName", "createdAt"]
+    },
+    "DirectTransfer": {
+      "title": "DirectTransfer",
+      "description": "Direct file or text drop between two online devices",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderDevice": { "type": "string" },
+        "receiverId": { "type": "string" },
+        "receiverName": { "type": "string" },
+        "fileName": { "type": "string" },
+        "fileSize": { "type": "number" },
+        "fileType": { "type": "string" },
+        "fileData": { "type": "string" },
+        "textContent": { "type": "string" },
+        "status": { "type": "string" },
+        "transferMode": { "type": "string" },
+        "expiresAt": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "senderId", "receiverId", "status", "createdAt"]
+    },
+    "CloudFile": {
+      "title": "CloudFile",
+      "description": "Personal cloud storage files uploaded and synced across devices",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "userName": { "type": "string" },
+        "name": { "type": "string" },
+        "size": { "type": "number" },
+        "type": { "type": "string" },
+        "url": { "type": "string" },
+        "viewUrl": { "type": "string" },
+        "thumbnail": { "type": "string" },
+        "category": { "type": "string" },
+        "storageType": { "type": "string" },
+        "objectId": { "type": "string" },
+        "sha256": { "type": "string" },
+        "dedupSaved": { "type": "boolean" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "userId", "name", "size", "url", "createdAt"]
+    },
+    "Account": {
+      "title": "Account",
+      "description": "User credentials for email and password authentication",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "passwordHash": { "type": "string" },
+        "displayName": { "type": "string" },
+        "deviceName": { "type": "string" },
+        "deviceType": { "type": "string" },
+        "avatarColor": { "type": "string" },
+        "linkedEmail": { "type": "string" },
+        "phone": { "type": "string" },
+        "linkedPhone": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["uid", "email", "passwordHash", "displayName", "createdAt"]
+    },
+    "BugReport": {
+      "title": "BugReport",
+      "description": "User-submitted bug report with community upvotes, comments, and official developer responses",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "code": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "stepsToReproduce": { "type": "string" },
+        "category": { "type": "string" },
+        "severity": { "type": "string" },
+        "status": { "type": "string" },
+        "reporterUid": { "type": "string" },
+        "reporterName": { "type": "string" },
+        "reporterAvatarUrl": { "type": "string" },
+        "reporterAvatarColor": { "type": "string" },
+        "reporterDevice": { "type": "string" },
+        "environment": { "type": "string" },
+        "appVersion": { "type": "string" },
+        "errorLog": { "type": "string" },
+        "screenshotUrl": { "type": "string" },
+        "upvoterIds": { "type": "array" },
+        "isPinned": { "type": "boolean" },
+        "fixedVersion": { "type": "string" },
+        "devResponse": { "type": "object" },
+        "comments": { "type": "array" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "code", "title", "description", "category", "severity", "status", "reporterUid", "reporterName", "createdAt", "updatedAt"]
+    },
+    "AuthSyncSession": {
+      "title": "AuthSyncSession",
+      "description": "Temporary 5-minute QR and shuffled alphanumeric code session for quick login on another device",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string" },
+        "code": { "type": "string" },
+        "status": { "type": "string" },
+        "rotateNonce": { "type": "string" },
+        "rotateReason": { "type": "string" },
+        "createdAtMs": { "type": "number" },
+        "expiresAt": { "type": "number" },
+        "desktopDeviceId": { "type": "string" },
+        "desktopDeviceName": { "type": "string" },
+        "payload": { "type": "object" }
+      },
+      "required": ["sessionId", "code", "status", "expiresAt"]
+    }
+  },
+  "firestore": {
+    "/accounts/{emailKey}": {
+      "schema": { "$ref": "#/entities/Account" },
+      "description": "Registered user credentials keyed by base64/hex of email"
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User profile document keyed by auth uid"
+    },
+    "/presence/{userId}": {
+      "schema": { "$ref": "#/entities/Presence" },
+      "description": "Online presence of peer devices on internet relay"
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Chat rooms created by users"
+    },
+    "/rooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Messages and shared items inside a chat room"
+    },
+    "/transfers/{transferId}": {
+      "schema": { "$ref": "#/entities/DirectTransfer" },
+      "description": "Direct LocalSend-style transfer requests between devices"
+    },
+    "/cloud_files/{fileId}": {
+      "schema": { "$ref": "#/entities/CloudFile" },
+      "description": "User personal cloud storage documents and media"
+    },
+    "/user_gifs/{gifId}": {
+      "schema": { "type": "object" },
+      "description": "User uploaded GIF shelf for instant chat sending"
+    },
+    "/bug_reports/{bugId}": {
+      "schema": { "$ref": "#/entities/BugReport" },
+      "description": "User bug reports, upvotes, comments, and official developer responses"
+    },
+    "/auth_sync/{sessionId}": {
+      "schema": { "$ref": "#/entities/AuthSyncSession" },
+      "description": "Temporary QR and alphanumeric code sessions for quick login across devices"
+    },
+    "/email_verifications/{verificationId}": {
+      "schema": { "type": "object" },
+      "description": "Single-use Email OTP verification codes for email linking and email OTP login"
+    }
+  }
+}

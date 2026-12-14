@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "blobs": {},
+  "objects": {},
+  "quotas": {
+    "verify_u1_1795327491711": {
+      "userId": "verify_u1_1795327491711",
+      "usedBytes": 0,
+      "maxQuotaBytes": 1073741824,
+      "dailyBandwidthDate": "2026-11-22",
+      "dailyUploadBytes": 0,
+      "dailyDownloadBytes": 0,
+      "dailyBandwidthLimitBytes": 5368709120,
+      "fileCount": 0,
+      "dedupSavedBytes": 0,
+      "updatedAt": "2026-11-22T06:04:51.801Z"
+    },
+    "verify_u1_1795327531338": {
+      "userId": "verify_u1_1795327531338",
+      "usedBytes": 0,
+      "maxQuotaBytes": 1073741824,
+      "dailyBandwidthDate": "2026-11-22",
+      "dailyUploadBytes": 0,
+      "dailyDownloadBytes": 0,
+      "dailyBandwidthLimitBytes": 5368709120,
+      "fileCount": 0,
+      "dedupSavedBytes": 0,
+      "updatedAt": "2026-11-22T06:05:31.418Z"
+    },
+    "verify_u1_1795327556815": {
+      "userId": "verify_u1_1795327556815",
+      "usedBytes": 0,
+      "maxQuotaBytes": 1073741824,
+      "dailyBandwidthDate": "2026-11-22",
+      "dailyUploadBytes": 59,
+      "dailyDownloadBytes": 4,
+      "dailyBandwidthLimitBytes": 5368709120,
+      "fileCount": 0,
+      "dedupSavedBytes": 59,
+      "updatedAt": "2026-11-22T06:05:56.968Z"
+    },
+    "tg_verify_u1_1795328955455": {
+      "userId": "tg_verify_u1_1795328955455",
+      "usedBytes": 0,
+      "maxQuotaBytes": 1073741824,
+      "dailyBandwidthDate": "2026-11-22",
+      "dailyUploadBytes": 0,
+      "dailyDownloadBytes": 0,
+      "dailyBandwidthLimitBytes": 5368709120,
+      "fileCount": 0,
+      "dedupSavedBytes": 36,
+      "updatedAt": "2026-11-22T06:29:15.585Z"
+    }
+  },
+  "telegramBlobs": {
+    "6f0a12e1442a606425867a9c7bdeaaf60c7e953179ac31225028f14fdd08744a": {
+      "sha256": "6f0a12e1442a606425867a9c7bdeaaf60c7e953179ac31225028f14fdd08744a",
+      "size": 36,
+      "mimeType": "text/plain",
+      "fileId": "BQACAgVerify123",
+      "botToken": "dummy_token",
+      "url": "/api/telegram/download?fileId=BQACAgVerify123&botToken=dummy_token&name=test.txt",
+      "viewUrl": "/api/telegram/download?fileId=BQACAgVerify123&botToken=dummy_token&name=test.txt&inline=true",
+      "isSharded": false,
+      "owners": [
+        "tg_verify_u1_1795328955455"
+      ],
+      "createdAt": "2026-11-22T06:29:15.572Z"
+    }
+  }
+}
