@@ -15,6 +15,19 @@
   ],
   "headers": [
     {
+      "source": "/updates/latest.json",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store, no-cache, must-revalidate, proxy-revalidate"
+        },
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        }
+      ]
+    },
+    {
       "source": "/(favicon\\.ico|favicon-.*\\.png|favicon\\.svg|clsend-icon-.*\\.png|apple-touch-icon\\.png|pwa-.*\\.png|maskable-icon-.*\\.png)",
       "headers": [
         {
@@ -114,7 +127,11 @@
       "destination": "/api/$1"
     },
     {
-      "source": "/(.*)",
+      "source": "/updates/(.*)",
+      "destination": "/updates/$1"
+    },
+    {
+      "source": "/((?!api/|updates/).*)",
       "destination": "/index.html"
     }
   ]

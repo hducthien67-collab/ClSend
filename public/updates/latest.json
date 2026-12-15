@@ -1,0 +1,11 @@
+{
+  "version": "1.0.0",
+  "notes": "ClSend Releases v1.0.0",
+  "pub_date": "2026-12-15T13:12:00Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSZlNIdkcya2hCbWl5TlUwdmJtMW96MmdoWVJsL1NubjVTTWQ0bE9lck1MY0d3SUtkbXR5NnF0RGVneEphOHYwblBhdStmNFNxUEVONkJQUkwyY21YN01mSnZmL0FzUWdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjYwNjE0CWZpbGU6Q2xTZW5kXzEuMC4wX3g2NC1zZXR1cC5leGUJdmVyc2lvbjoxLjAuMApuZ2xHRGVWUmNFaE9Zb0ZjYmpGaFV2Rnl5dTBUNlF2bGtTdDc3VmF0NzQwc1U4ZkhLRVo0YTlldWpVWlNzYVZJbWxoZmgydm1YTFZPV0h0SlNWTTZEdz09Cg==",
+      "url": "https://clsend.vercel.app/updates/ClSend_1.0.0_x64-setup.exe"
+    }
+  }
+}

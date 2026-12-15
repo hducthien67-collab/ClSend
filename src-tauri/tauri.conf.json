@@ -3,11 +3,11 @@
   "productName": "ClSend",
   "version": "1.0.0",
   "identifier": "app.clsend.desktop",
-  "build": {
+    "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:3000",
     "beforeBuildCommand": "npm run build",
-    "frontendDist": "../dist"
+    "frontendDist": "https://clsend.vercel.app"
   },
   "app": {
     "withGlobalTauri": true,
@@ -57,7 +57,7 @@
       "requireSignedVersion": true,
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlBNDE0OERBQzY3QjQ4NUYKUldSZlNIdkcya2hCbWhYajZXOTY1TDNUUno5VGNta3cwTW9LeEdMSkNpZGFuNEN6Y1d6dUNLcDIK",
       "endpoints": [
-        "https://github.com/hducthien67-collab/ClSend/releases/latest/download/latest.json"
+        "https://clsend.vercel.app"
       ]
     }
   }
