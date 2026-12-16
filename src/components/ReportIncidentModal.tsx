@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { db } from '../firebase/config';
-import { collection, addDoc } from 'firebase/firestore';
+import { db } from '../supabase/config';
+import { collection, addDoc } from '../supabase/firestoreCompat';
 import { 
   Flag, 
   X, 

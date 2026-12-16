@@ -22,8 +22,8 @@ import {
   orderBy,
   limit,
   serverTimestamp
-} from 'firebase/firestore';
-import { db } from '../firebase/config';
+} from '../supabase/firestoreCompat';
+import { db } from '../supabase/config';
 import { useAuth } from '../context/AuthContext';
 import { ChatRoom, UserDevice, UserSanction, ChatMessage, ContentReport, ChatAttachment, DeviceType, LoginSession, CloudDriveFile } from './types';
 import { formatFileSize } from '../utils/device';
@@ -1993,7 +1993,7 @@ export const DevDatastorePage: React.FC<DevDatastorePageProps> = ({ onBackToApp,
           showDevToast(`✅ Đã ban hành bản án kỷ luật Roblox thành công [${tierConf.label}] cho [${targetName}]!`, 'success');
         } catch (err) {
           console.error('Apply tier sanction error:', err);
-          showDevToast('Gặp lỗi khi lưu kỷ luật vào Firestore.', 'error');
+          showDevToast('Gặp lỗi khi lưu kỷ luật vào Supabase.', 'error');
         }
       }
     });
@@ -2008,7 +2008,7 @@ export const DevDatastorePage: React.FC<DevDatastorePageProps> = ({ onBackToApp,
 
     setConfirmDialog({
       title: 'Xóa vĩnh viễn tài khoản',
-      message: `Bạn có chắc chắn muốn xóa vĩnh viễn tài khoản [${targetName}] khỏi Firestore không?\n\nThao tác này sẽ xóa hồ sơ người dùng, trạng thái presence và các bản ghi kỷ luật liên quan.`,
+      message: `Bạn có chắc chắn muốn xóa vĩnh viễn tài khoản [${targetName}] khỏi Supabase không?\n\nThao tác này sẽ xóa hồ sơ người dùng, trạng thái presence và các bản ghi kỷ luật liên quan.`,
       confirmLabel: 'Xóa tài khoản',
       danger: true,
       onConfirm: async () => {
@@ -2034,7 +2034,7 @@ export const DevDatastorePage: React.FC<DevDatastorePageProps> = ({ onBackToApp,
           showDevToast(`✅ Đã xóa tài khoản [${targetName}] thành công khỏi hệ thống!`, 'success');
         } catch (err) {
           console.error('Delete user error:', err);
-          showDevToast('Lỗi khi xóa người dùng khỏi Firestore.', 'error');
+          showDevToast('Lỗi khi xóa người dùng khỏi Supabase.', 'error');
         }
       }
     });
@@ -2066,7 +2066,7 @@ export const DevDatastorePage: React.FC<DevDatastorePageProps> = ({ onBackToApp,
 
     setConfirmDialog({
       title: `Dọn dẹp ${testUsers.length} tài khoản thử nghiệm`,
-      message: `Tìm thấy ${testUsers.length} tài khoản thử nghiệm / không thật:\n\n${testUsers.map(u => `• ${u.displayName} (${u.email || 'Khách'})`).slice(0, 8).join('\n')}${testUsers.length > 8 ? `\n... và ${testUsers.length - 8} tài khoản khác` : ''}\n\nBạn có muốn xóa toàn bộ các tài khoản này khỏi Firestore không? (Tài khoản DEV của bạn sẽ được bảo vệ tuyệt đối).`,
+      message: `Tìm thấy ${testUsers.length} tài khoản thử nghiệm / không thật:\n\n${testUsers.map(u => `• ${u.displayName} (${u.email || 'Khách'})`).slice(0, 8).join('\n')}${testUsers.length > 8 ? `\n... và ${testUsers.length - 8} tài khoản khác` : ''}\n\nBạn có muốn xóa toàn bộ các tài khoản này khỏi Supabase không? (Tài khoản DEV của bạn sẽ được bảo vệ tuyệt đối).`,
       confirmLabel: 'Xóa toàn bộ tài khoản test',
       danger: true,
       onConfirm: async () => {
@@ -2096,7 +2096,7 @@ export const DevDatastorePage: React.FC<DevDatastorePageProps> = ({ onBackToApp,
           setSelectedItemId(null);
         }
 
-        showDevToast(`✅ Đã dọn dẹp thành công ${deletedCount} tài khoản test khỏi Firestore!`, 'success');
+        showDevToast(`✅ Đã dọn dẹp thành công ${deletedCount} tài khoản test khỏi Supabase!`, 'success');
       }
     });
   };
@@ -2407,7 +2407,7 @@ export const DevDatastorePage: React.FC<DevDatastorePageProps> = ({ onBackToApp,
     }
     setConfirmDialog({
       title: 'Xóa vĩnh viễn phòng chat',
-      message: 'CẢNH BÁO DEV: Bạn có chắc chắn muốn xóa vĩnh viễn phòng chat này khỏi hệ thống Firestore?',
+      message: 'CẢNH BÁO DEV: Bạn có chắc chắn muốn xóa vĩnh viễn phòng chat này khỏi hệ thống Supabase?',
       confirmLabel: 'Xóa phòng',
       danger: true,
       onConfirm: async () => {
@@ -2416,7 +2416,7 @@ export const DevDatastorePage: React.FC<DevDatastorePageProps> = ({ onBackToApp,
           if (selectedItemId === roomId) {
             setSelectedItemId(null);
           }
-          showDevToast('Đã xóa phòng chat khỏi Firestore.', 'success');
+          showDevToast('Đã xóa phòng chat khỏi Supabase.', 'success');
         } catch (err) {
           console.error('Lỗi xóa phòng chat:', err);
           showDevToast('Lỗi khi xóa phòng chat.', 'error');

@@ -1,5 +1,5 @@
-import { doc, getDoc, setDoc, deleteDoc, collection, getDocs, query, where, orderBy, onSnapshot, writeBatch, addDoc, updateDoc } from 'firebase/firestore';
-import { db } from '../firebase/config';
+import { doc, getDoc, setDoc, deleteDoc, collection, getDocs, query, where, orderBy, onSnapshot, writeBatch, addDoc, updateDoc } from '../supabase/firestoreCompat';
+import { db } from '../supabase/config';
 import { UserSanction, SanctionLevel } from '../types';
 
 import { decodeBase64 } from './base64Security';

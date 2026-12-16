@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage, pickLang } from '../../context/LanguageContext';
-import { db } from '../../firebase/config';
-import { doc, setDoc } from 'firebase/firestore';
+import { db } from '../../supabase/config';
+import { doc, setDoc } from '../../supabase/firestoreCompat';
 import { 
   UserCheck, 
   Sparkles, 

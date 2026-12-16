@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { yieldToMain } from '../../utils/scheduler';
 import { useAuth, getClientDeviceId } from '../../context/AuthContext';
-import { db } from '../../firebase/config';
+import { db } from '../../supabase/config';
 import { 
   collection, 
   query, 
@@ -10,7 +10,7 @@ import {
   doc, 
   getDoc, 
   deleteDoc 
-} from 'firebase/firestore';
+} from '../../supabase/firestoreCompat';
 import { PresenceDevice, DirectTransfer } from '../../types';
 import { 
   Camera, 

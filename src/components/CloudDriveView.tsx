@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage, pickLang, getLocaleTag } from '../context/LanguageContext';
-import { db } from '../firebase/config';
+import { db } from '../supabase/config';
 import {
   collection,
   query,
@@ -13,7 +13,7 @@ import {
   updateDoc,
   addDoc,
   serverTimestamp
-} from 'firebase/firestore';
+} from '../supabase/firestoreCompat';
 import { CloudDriveFile } from './../types';
 import { openMediaInLargeViewer } from '../utils/mediaViewerSession';
 import { trackAchievementActivity } from '../utils/achievements';

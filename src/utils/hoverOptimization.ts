@@ -8,7 +8,7 @@ export function useHoverActivation<T = any>(
   delayMs: number = 100
 ) {
   const [isActivated, setIsActivated] = useState(false);
-  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const handleMouseEnter = useCallback(() => {
     if (isActivated) return;

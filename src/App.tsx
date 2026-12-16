@@ -43,8 +43,8 @@ import { cleanAllPwaCachesAndBloat } from './utils/pwaStorageCleaner';
 import { pullStagedFilesFromLanAgent } from './utils/lanAgentClient';
 import { MobileLayout } from './components/mobile/MobileLayout';
 import { PerfDebugWidget } from './components/PerfDebugWidget';
-import { db, auth } from './firebase/config';
-import { collection, query, where, onSnapshot, orderBy, limit, doc, updateDoc, setDoc } from 'firebase/firestore';
+import { db, auth } from './supabase/config';
+import { collection, query, where, onSnapshot, orderBy, limit, doc, updateDoc, setDoc } from './supabase/firestoreCompat';
 import { 
   Send, 
   Loader2, 
@@ -1833,7 +1833,7 @@ function MainApp() {
         </div>
         <div className="flex items-center gap-2 text-sm text-slate-300 font-medium">
           <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />
-          <span>{pick('Đang kết nối Firebase Relay...', 'Connecting to Firebase Relay...', '正在连接 Firebase 中继...')}</span>
+          <span>{pick('Đang kết nối Supabase Realtime...', 'Connecting to Supabase Realtime...', '正在连接 Supabase 实时中继...')}</span>
         </div>
       </div>
     );

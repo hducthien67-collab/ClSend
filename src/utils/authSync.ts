@@ -12,8 +12,8 @@ import {
   where,
   limit,
   serverTimestamp,
-} from 'firebase/firestore';
-import { db } from '../firebase/config';
+} from '../supabase/firestoreCompat';
+import { db } from '../supabase/config';
 import { AppUser, UserDevice, AppSettings } from '../types';
 import { getClientDeviceId } from '../context/AuthContext';
 import { pickActiveLang } from '../context/LanguageContext';

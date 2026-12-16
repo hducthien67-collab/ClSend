@@ -6,8 +6,8 @@ import {
   query,
   setDoc,
   where,
-} from 'firebase/firestore';
-import { db } from '../firebase/config';
+} from '../supabase/firestoreCompat';
+import { db } from '../supabase/config';
 import {
   uploadFileToServer,
   createClientFallbackFileInfo,

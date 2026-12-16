@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { doc, updateDoc } from 'firebase/firestore';
-import { db } from '../firebase/config';
+import { doc, updateDoc } from '../supabase/firestoreCompat';
+import { db } from '../supabase/config';
 import { useOptionalAuth } from '../context/AuthContext';
 import { isDevUser } from '../utils/devModeration';
 import { isFirestoreQuotaCooldownActive, markFirestoreWriteError } from '../utils/firestoreQuota';

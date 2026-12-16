@@ -27,7 +27,7 @@ export const SmoothTypewriter: React.FC<SmoothTypewriterProps> = ({
   const [isPaused, setIsPaused] = useState(false);
   const [lastTypedTimestamp, setLastTypedTimestamp] = useState<number>(0);
 
-  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (!texts || texts.length === 0) return;

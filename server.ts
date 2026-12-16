@@ -5219,6 +5219,14 @@ exit
     }
   };
 
+  const injectRuntimeSupabaseConfig = (html: string) => {
+    const supaUrl = (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '').trim();
+    const supaKey = (process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '').trim();
+    if (!supaUrl || !supaKey) return html;
+    const scriptTag = `<script>window.__CLSEND_SUPABASE_CONFIG__=${JSON.stringify({ supabaseUrl: supaUrl, supabaseAnonKey: supaKey })};</script>`;
+    return html.replace(/<head\b[^>]*>/i, m => m + scriptTag);
+  };
+
   // Vite middleware in development vs Static SPA in production
   if (isProduction) {
     app.use(express.static(distPath, {
@@ -5233,7 +5241,8 @@ exit
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
       res.setHeader('Pragma', 'no-cache');
       res.setHeader('Expires', '0');
-      return res.sendFile(distIndex);
+      const rawHtml = fs.readFileSync(distIndex, 'utf-8');
+      return res.status(200).set({ 'Content-Type': 'text/html' }).end(injectRuntimeSupabaseConfig(rawHtml));
     });
   } else {
     try {
@@ -5254,6 +5263,7 @@ exit
           template = await vite.transformIndexHtml(req.originalUrl, template);
           const suppressor = `<script>(function(){var orig=console.error;console.error=function(){var s=Array.prototype.slice.call(arguments).map(function(a){return (a&&(a.stack||a.message))||String(a);}).join(' ');if(s.indexOf('WebSocket')!==-1||s.indexOf('closed without opened')!==-1||s.indexOf('@vite/client')!==-1)return;orig.apply(console,arguments);};})();</script>`;
           template = template.replace(/<head\b[^>]*>/i, m => m + suppressor);
+          template = injectRuntimeSupabaseConfig(template);
           res.status(200).set({
             'Content-Type': 'text/html',
             'Cache-Control': 'no-store, no-cache, must-revalidate'
@@ -5278,11 +5288,13 @@ exit
         res.setHeader('Pragma', 'no-cache');
         res.setHeader('Expires', '0');
         if (fs.existsSync(distIndex)) {
-          return res.sendFile(distIndex);
+          const rawHtml = fs.readFileSync(distIndex, 'utf-8');
+          return res.status(200).set({ 'Content-Type': 'text/html' }).end(injectRuntimeSupabaseConfig(rawHtml));
         }
         const rootIndex = path.join(process.cwd(), 'index.html');
         if (fs.existsSync(rootIndex)) {
-          return res.sendFile(rootIndex);
+          const rawHtml = fs.readFileSync(rootIndex, 'utf-8');
+          return res.status(200).set({ 'Content-Type': 'text/html' }).end(injectRuntimeSupabaseConfig(rawHtml));
         }
         return res.status(200).send('ClSend Server Ready');
       });

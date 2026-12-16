@@ -453,9 +453,9 @@ export const TermsOfServicePage: React.FC<TermsOfServicePageProps> = ({
               <ul className="space-y-2 text-xs text-slate-300 list-disc pl-4">
                 <li>
                   {pick(
-                    'Mọi kết nối đều mã hóa qua HTTPS/TLS trên hạ tầng Google Cloud / Firebase Firestore.',
-                    'All traffic is encrypted via HTTPS/TLS on Google Cloud / Firebase infrastructure.',
-                    '所有传输均通过 HTTPS/TLS 加密并托管于 Google Cloud / Firebase 基础设施。'
+                    'Mọi kết nối đều mã hóa qua HTTPS/TLS trên hạ tầng bảo mật Supabase PostgreSQL.',
+                    'All traffic is encrypted via HTTPS/TLS on Supabase PostgreSQL infrastructure.',
+                    '所有传输均通过 HTTPS/TLS 加密并托管于 Supabase PostgreSQL 基础设施。'
                   )}
                 </li>
                 <li>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { db } from '../firebase/config';
-import { doc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { db } from '../supabase/config';
+import { doc, setDoc, updateDoc, deleteDoc } from '../supabase/firestoreCompat';
 import { ChatRoom, ChatMessage, RoomMember } from './types';
 import { ViewportModalPortal } from './ViewportModalPortal';
 import { X, ChevronLeft } from 'lucide-react';

@@ -9,8 +9,8 @@ import {
   ShieldAlert,
   X,
 } from 'lucide-react';
-import { doc, updateDoc } from 'firebase/firestore';
-import { db } from '../../firebase/config';
+import { doc, updateDoc } from '../../supabase/firestoreCompat';
+import { db } from '../../supabase/config';
 import { formatFileSize } from '../../utils/device';
 import { renderClickableText } from '../../utils/textFormat';
 import { useAnimatedValue } from '../AnimatedPresence';

@@ -29,8 +29,8 @@ import { downloadFileSafely, registerDownloadToast, resolveMediaFallbackUrl } fr
 import { resolveApiUrl } from '../utils/apiOrigin';
 import { formatFileSize, isGifFile } from '../utils/fileUpload';
 import { subscribeUserCloudFiles } from '../utils/cloudSync';
-import { doc, getDoc } from 'firebase/firestore';
-import { db } from '../firebase/config';
+import { doc, getDoc } from '../supabase/firestoreCompat';
+import { db } from '../supabase/config';
 import {
   MediaViewerSource,
   UnifiedMediaItem,

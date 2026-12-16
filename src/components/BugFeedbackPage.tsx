@@ -25,8 +25,8 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
-} from 'firebase/firestore';
-import { db } from '../firebase/config';
+} from '../supabase/firestoreCompat';
+import { db } from '../supabase/config';
 import { useAuth, getClientDeviceId } from '../context/AuthContext';
 import { useLanguage, pickLang, getLocaleTag } from '../context/LanguageContext';
 import {

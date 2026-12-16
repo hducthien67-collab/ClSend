@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage, pickLang, getLocaleTag } from '../context/LanguageContext';
-import { db } from '../firebase/config';
-import { doc, onSnapshot, collection, addDoc } from 'firebase/firestore';
+import { db } from '../supabase/config';
+import { doc, onSnapshot, collection, addDoc } from '../supabase/firestoreCompat';
 import { UserSanction } from './types';
 import { getEmailSanctionDocId, getPhoneSanctionDocId, isRealEmail } from '../utils/devModeration';
 import { 

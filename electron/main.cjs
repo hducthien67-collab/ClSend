@@ -65,27 +65,21 @@ function startLocalServer(distPath) {
       let reqPath = req.url.split('?')[0];
 
       if (reqPath === '/google-login' || reqPath === '/google-login.html') {
-        let firebaseConfig = {
-          "projectId": "regal-server-kggh3",
-          "appId": "1:419941443909:web:968e0f988b83655d0af62c",
-          "apiKey": "AIzaSyB7iydXpFSwOU7pWzYVSyjhGuTKCuDJi2M",
-          "authDomain": "regal-server-kggh3.firebaseapp.com",
-          "firestoreDatabaseId": "ai-studio-clsend-f38ea8d5-1642-4834-b694-f45cc92a798c",
-          "storageBucket": "regal-server-kggh3.firebasestorage.app",
-          "messagingSenderId": "419941443909",
-          "oAuthClientId": "419941443909-i3pvl9gk9hb28t5buhqi5j3q69joqgj8.apps.googleusercontent.com"
+        let supabaseConfig = {
+          supabaseUrl: "https://krvjezcndmjgbqkvaypm.supabase.co",
+          supabaseAnonKey: "sb_publishable_ByGGabrtwbrBDysrQEWGcg_djLOHh7z"
         };
         try {
           const possibleConfigPaths = [
-            path.join(__dirname, '..', 'firebase-applet-config.json'),
-            path.join(process.resourcesPath || '', 'firebase-applet-config.json'),
-            path.join(app.getAppPath(), 'firebase-applet-config.json'),
+            path.join(__dirname, '..', 'supabase-applet-config.json'),
+            path.join(process.resourcesPath || '', 'supabase-applet-config.json'),
+            path.join(app.getAppPath(), 'supabase-applet-config.json'),
           ];
           for (const p of possibleConfigPaths) {
             if (fs.existsSync(p)) {
               const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
-              if (parsed && parsed.apiKey) {
-                firebaseConfig = parsed;
+              if (parsed && parsed.supabaseUrl && parsed.supabaseAnonKey) {
+                supabaseConfig = parsed;
                 break;
               }
             }
@@ -114,28 +108,24 @@ function startLocalServer(distPath) {
               <h2>ClSend Desktop</h2>
               <p>Nhấn vào nút bên dưới để xác thực tài khoản Google của bạn an toàn.</p>
               <button class="btn" id="loginBtn" onclick="doLogin()">Đăng nhập với Google</button>
-              <div class="loading" id="loadingText">Đang kết nối Google Auth...</div>
+              <div class="loading" id="loadingText">Đang kết nối Supabase Auth...</div>
             </div>
             <script type="module">
-              import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-              import { getAuth, signInWithPopup, signInWithRedirect, getRedirectResult, GoogleAuthProvider } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+              import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 
-              const firebaseConfig = ${JSON.stringify(firebaseConfig)};
-              const app = initializeApp(firebaseConfig);
-              const auth = getAuth(app);
-              const provider = new GoogleAuthProvider();
+              const cfg = ${JSON.stringify(supabaseConfig)};
+              const supabase = createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
 
-              getRedirectResult(auth).then(async (res) => {
-                if (res && res.user) {
-                  const user = res.user;
-                  window.location.href = '/auth-success?uid=' + encodeURIComponent(user.uid) + 
-                    '&email=' + encodeURIComponent(user.email || '') + 
-                    '&displayName=' + encodeURIComponent(user.displayName || '') + 
-                    '&photoURL=' + encodeURIComponent(user.photoURL || '');
+              supabase.auth.getSession().then(({ data }) => {
+                const user = data?.session?.user;
+                if (user) {
+                  const meta = user.user_metadata || {};
+                  window.location.href = '/auth-success?uid=' + encodeURIComponent(user.id) +
+                    '&email=' + encodeURIComponent(user.email || '') +
+                    '&displayName=' + encodeURIComponent(meta.full_name || meta.name || '') +
+                    '&photoURL=' + encodeURIComponent(meta.avatar_url || meta.picture || '');
                 }
-              }).catch(err => {
-                console.error(err);
-              });
+              }).catch(() => {});
 
               window.doLogin = async () => {
                 const btn = document.getElementById('loginBtn');
@@ -143,23 +133,14 @@ function startLocalServer(distPath) {
                 btn.style.display = 'none';
                 loading.style.display = 'block';
                 try {
-                  const res = await signInWithPopup(auth, provider);
-                  const user = res.user;
-                  if (user) {
-                    window.location.href = '/auth-success?uid=' + encodeURIComponent(user.uid) + 
-                      '&email=' + encodeURIComponent(user.email || '') + 
-                      '&displayName=' + encodeURIComponent(user.displayName || '') + 
-                      '&photoURL=' + encodeURIComponent(user.photoURL || '');
-                  }
+                  await supabase.auth.signInWithOAuth({
+                    provider: 'google',
+                    options: { redirectTo: window.location.origin + '/google-login' }
+                  });
                 } catch (err) {
-                  try {
-                    loading.innerText = 'Đang chuyển hướng sang Google Auth...';
-                    await signInWithRedirect(auth, provider);
-                  } catch (redirectErr) {
-                    loading.style.color = '#f87171';
-                    loading.innerText = 'Lỗi đăng nhập: ' + (redirectErr.message || err.message || err);
-                    btn.style.display = 'block';
-                  }
+                  loading.style.color = '#f87171';
+                  loading.innerText = 'Lỗi đăng nhập: ' + (err?.message || err);
+                  btn.style.display = 'block';
                 }
               };
             </script>
@@ -286,11 +267,13 @@ function createMainWindow() {
 
   mainWindow.webContents.setUserAgent(CHROME_USER_AGENT);
 
-  // Handle external links safely and allow Google / Firebase auth popups directly inside Electron
+  // Handle external links safely and allow Google / Supabase auth popups directly inside Electron
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (
       url.includes('accounts.google.com') || 
-      url.includes('firebaseapp.com') || 
+      url.includes('supabase.co') || 
+      url.includes('github.com') || 
+      url.includes('facebook.com') || 
       url.includes('google.com') ||
       url.includes('googleapis.com')
     ) {
@@ -517,7 +500,7 @@ ipcMain.on('open-google-login', (_event, port) => {
 });
 
 app.whenReady().then(() => {
-  // Ensure network requests to Google or Firebase OAuth use a clean Chrome User-Agent
+  // Ensure network requests to Google or Supabase OAuth use a clean Chrome User-Agent
   // so Google never triggers 403 disallowed_useragent
   try {
     session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {

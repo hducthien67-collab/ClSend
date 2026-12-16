@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { Crown, Zap, Server, Trash2, Calendar, Check, AlertTriangle, X, ShieldAlert, Sparkles, RefreshCw } from 'lucide-react';
 import { resetRoomMessagesServer } from '../utils/devModeration';
 import { useLanguage, pickLang } from '../context/LanguageContext';
-import { doc, updateDoc } from 'firebase/firestore';
-import { db } from '../firebase/config';
+import { doc, updateDoc } from '../supabase/firestoreCompat';
+import { db } from '../supabase/config';
 
 interface ResetServerModalProps {
   isOpen: boolean;
@@ -119,7 +119,7 @@ export const ResetServerModal: React.FC<ResetServerModalProps> = ({
           </div>
           <p className="text-[11px] text-amber-200/80 leading-relaxed">
             {pick(
-              'Tin nhắn dồn ứ qua nhiều tuần sẽ làm máy chủ Firestore bị quá tải và gây giật lag khi tải chat. Bạn có thể chọn reset dọn dẹp các tin nhắn cũ để giải phóng máy chủ ngay lập tức.',
+              'Tin nhắn dồn ứ qua nhiều tuần sẽ làm máy chủ Supabase bị quá tải và gây giật lag khi tải chat. Bạn có thể chọn reset dọn dẹp các tin nhắn cũ để giải phóng máy chủ ngay lập tức.',
               'Accumulated messages over multiple weeks can overload the database and cause lag when loading chats. You can clean up old messages to optimize server performance immediately.',
               '数周积累的消息会加重数据库负载并导致加载聊天卡顿。您可以清理旧消息以立即释放服务器性能。'
             )}

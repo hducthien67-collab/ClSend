@@ -14,8 +14,8 @@ import {
   Loader2,
   HardDrive
 } from 'lucide-react';
-import { db } from '../firebase/config';
-import { collection, query, where, onSnapshot } from 'firebase/firestore';
+import { db } from '../supabase/config';
+import { collection, query, where, onSnapshot } from '../supabase/firestoreCompat';
 import { CloudDriveFile } from './types';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage, pickLang } from '../context/LanguageContext';

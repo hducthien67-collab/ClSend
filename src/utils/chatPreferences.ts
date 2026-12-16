@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { doc, setDoc } from 'firebase/firestore';
-import { Firestore } from 'firebase/firestore';
+import { doc, setDoc } from '../supabase/firestoreCompat';
+import { Firestore } from '../supabase/firestoreCompat';
 import { ChatMessage, ChatRoom, RoomMember } from '../types';
 import { isImageFile, isVideoFile } from './fileUpload';
 import { normalizeMediaDownloadUrl, normalizeMediaViewUrl, resolveMediaTimeMs } from './mediaViewerSession';

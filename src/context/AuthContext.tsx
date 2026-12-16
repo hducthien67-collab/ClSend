@@ -17,7 +17,7 @@ import {
   getRedirectResult,
   getAdditionalUserInfo,
   User as FirebaseUser
-} from 'firebase/auth';
+} from '../supabase/authCompat';
 import { 
   doc, 
   getDoc, 
@@ -30,8 +30,8 @@ import {
   getDocs,
   onSnapshot,
   serverTimestamp
-} from 'firebase/firestore';
-import { auth, db, googleProvider, facebookProvider, githubProvider, handleFirestoreError, OperationType } from '../firebase/config';
+} from '../supabase/firestoreCompat';
+import { auth, db, googleProvider, facebookProvider, githubProvider, handleFirestoreError, OperationType } from '../supabase/config';
 import { UserDevice, DeviceType, AppSettings, AppUser, LoginSession, EmailVerificationRecord, AuthProviderType } from '../types';
 import { detectDeviceType, generateDefaultDeviceName, getRandomColor, isSmartTv, getRecommendedTvDpi, detectBrowserInfo, detectLocationInfo, fetchSpecificLocation } from '../utils/device';
 import { getClientNetworkFingerprint, getCachedClientNetworkFingerprint } from '../utils/networkContext';
@@ -438,7 +438,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  const heartbeatTimer = useRef<NodeJS.Timeout | null>(null);
+  const heartbeatTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastPresenceWriteRef = useRef<{ uid: string; at: number }>({ uid: '', at: 0 });
   const presenceWriteInFlightRef = useRef<boolean>(false);
   const lastSessionRecordRef = useRef<{ key: string; at: number }>({ key: '', at: 0 });

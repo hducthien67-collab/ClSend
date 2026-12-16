@@ -40,8 +40,8 @@ import {
   query, 
   orderBy, 
   limit 
-} from 'firebase/firestore';
-import { db } from '../firebase/config';
+} from '../supabase/firestoreCompat';
+import { db } from '../supabase/config';
 import { ChatRoom, ChatMessage, UserSanction, UserDevice } from './types';
 import { openSafeExternalTab } from '../utils/fileDownload';
 import { applyTierSanction, removeDevSanction, isDevUser, SANCTION_TIERS } from '../utils/devModeration';
@@ -523,11 +523,11 @@ export const DevCloudConsoleModal: React.FC<DevCloudConsoleModalProps> = ({
     }
   };
 
-  // Dev Delete any violating message directly from Cloud Firestore
+  // Dev Delete any violating message directly from Supabase
   const handleDeleteViolatingMessage = (msg: ChatMessage & { roomId: string }) => {
     setConfirmModal({
-      title: 'Xóa tin nhắn khỏi Cloud Firestore',
-      message: `Xác nhận XÓA / TIÊU HỦY tin nhắn này của "${msg.senderName}" khỏi Cloud Firestore?`,
+      title: 'Xóa tin nhắn khỏi Supabase',
+      message: `Xác nhận XÓA / TIÊU HỦY tin nhắn này của "${msg.senderName}" khỏi Supabase?`,
       confirmLabel: 'Xóa vĩnh viễn',
       danger: true,
       onConfirm: async () => {
@@ -652,7 +652,7 @@ export const DevCloudConsoleModal: React.FC<DevCloudConsoleModalProps> = ({
                   openSafeExternalTab('/?page=datastore');
                   onClose();
                 }}
-                title="Mở TRANG DATASTORE (Kho dữ liệu Firestore trực tiếp) trong Tab Mới"
+                title="Mở TRANG DATASTORE (Kho dữ liệu Supabase trực tiếp) trong Tab Mới"
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-600/30 transition-colors"
               >
                 <Database className="w-3.5 h-3.5" />
@@ -1261,7 +1261,7 @@ export const DevCloudConsoleModal: React.FC<DevCloudConsoleModalProps> = ({
             {/* Left rooms list */}
             <div className="w-full md:w-64 border-b md:border-b-0 md:border-r border-slate-800 bg-slate-900/40 p-3 overflow-y-auto shrink-0">
               <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2 flex items-center justify-between">
-                <span>Phòng chat Firestore</span>
+                <span>Phòng chat Supabase</span>
                 <span className="font-mono text-emerald-400">{rooms.length}</span>
               </div>
               <div className="space-y-1">

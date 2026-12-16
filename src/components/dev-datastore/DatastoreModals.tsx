@@ -19,8 +19,8 @@ import {
   Search,
   ChevronRight,
 } from 'lucide-react';
-import { doc, setDoc } from 'firebase/firestore';
-import { db } from '../../firebase/config';
+import { doc, setDoc } from '../../supabase/firestoreCompat';
+import { db } from '../../supabase/config';
 import { ContentReport } from '../types';
 import { SanctionTierKey, isDevUser } from '../../utils/devModeration';
 import { DataStorageAvatarsModal } from '../DataStorageAvatars';

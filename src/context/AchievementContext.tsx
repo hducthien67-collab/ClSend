@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { doc, onSnapshot } from 'firebase/firestore';
-import { db } from '../firebase/config';
+import { doc, onSnapshot } from '../supabase/firestoreCompat';
+import { db } from '../supabase/config';
 import { useAuth } from './AuthContext';
 import { useLanguage } from './LanguageContext';
 import { AchievementStats } from '../types';

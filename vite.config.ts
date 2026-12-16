@@ -126,7 +126,7 @@ export default defineConfig(() => {
           maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,wasm}'],
           globIgnores: ['**/assets/aistudio/**', '**/uploads/**', '**/screenshot-*.png', '**/*.zip', '**/*.txt', '**/*.map'],
-          navigateFallbackDenylist: [/^\/api\//, /^\/uploads\//, /^\/download\//, /^\/auth-success/, /^\/robots\.txt$/, /^\/sitemap\.xml$/, /^\/privacy\.html$/, /^\/favicon\.ico$/],
+          navigateFallbackDenylist: [/^\/api\//, /^\/updates\//, /^\/uploads\//, /^\/download\//, /^\/auth-success/, /^\/robots\.txt$/, /^\/sitemap\.xml$/, /^\/privacy\.html$/, /^\/favicon\.ico$/],
           runtimeCaching: [
             {
               urlPattern: ({ url, sameOrigin }) =>
@@ -183,9 +183,7 @@ export default defineConfig(() => {
         'react/jsx-dev-runtime',
         'lucide-react',
         'qrcode',
-        'firebase/app',
-        'firebase/auth',
-        'firebase/firestore',
+        '@supabase/supabase-js',
       ],
     },
     build: {
@@ -197,8 +195,8 @@ export default defineConfig(() => {
         output: {
           manualChunks(id) {
             if (id.includes('node_modules')) {
-              if (id.includes('firebase')) {
-                return 'vendor-firebase';
+              if (id.includes('@supabase')) {
+                return 'vendor-supabase';
               }
               if (id.includes('lucide-react')) {
                 return 'vendor-lucide';

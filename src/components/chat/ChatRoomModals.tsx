@@ -1,6 +1,6 @@
 import React from 'react';
 import { MessageCircle, Search, X } from 'lucide-react';
-import { Firestore } from 'firebase/firestore';
+import { Firestore } from '../../supabase/firestoreCompat';
 import { ChatRoom, ChatMessage, ChatAttachment, CloudDriveFile } from '../types';
 import { useLanguage, pickLang } from '../../context/LanguageContext';
 import { PUBLIC_ANNOUNCEMENT_ROOM_ID, getAnnouncementRoomTitle } from '../../utils/announcements';

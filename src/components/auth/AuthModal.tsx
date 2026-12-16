@@ -306,7 +306,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setActiveSocialLoading(provider);
 
     const providerLabel = provider === 'google' ? 'Google' : provider === 'facebook' ? 'Facebook' : 'GitHub';
-    let timerId: NodeJS.Timeout | null = null;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
     const timeoutPromise = new Promise((_, reject) => {
       timerId = setTimeout(() => {
         reject(new Error('POPUP_TIMEOUT'));
@@ -339,15 +339,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         ));
       } else if (code === 'auth/operation-not-allowed') {
         setErrorMsg(pick(
-          `Phương thức ${providerLabel} chưa được kích hoạt trong Firebase Console (Authentication → Sign-in method). Quản trị viên cần bật nhà cung cấp này trước khi sử dụng.`,
-          `${providerLabel} sign-in is not yet enabled in Firebase Console (Authentication → Sign-in method). Please enable this provider first.`,
-          `Firebase 控制台中尚未启用 ${providerLabel} 登录（Authentication → Sign-in method），请先开启该登录方式。`
+          `Phương thức ${providerLabel} chưa được kích hoạt trong Supabase Dashboard (Authentication → Providers). Quản trị viên cần bật nhà cung cấp này trước khi sử dụng.`,
+          `${providerLabel} sign-in is not yet enabled in Supabase Dashboard (Authentication → Providers). Please enable this provider first.`,
+          `Supabase 控制台中尚未启用 ${providerLabel} 登录（Authentication → Providers），请先开启该登录方式。`
         ));
       } else if (code === 'auth/unauthorized-domain') {
         setErrorMsg(pick(
-          `Tên miền hiện tại chưa được cấp phép trong Firebase Console → Authentication → Settings → Authorized domains.`,
-          `This domain is not authorized yet in Firebase Console → Authentication → Settings → Authorized domains.`,
-          `当前域名尚未添加到 Firebase Console → Authentication → Settings → Authorized domains。`
+          `Tên miền hiện tại chưa được cấp phép trong Supabase Dashboard → Authentication → URL Configuration.`,
+          `This domain is not authorized yet in Supabase Dashboard → Authentication → URL Configuration.`,
+          `当前域名尚未添加到 Supabase Dashboard → Authentication → URL Configuration。`
         ));
       } else if (code === 'auth/popup-blocked') {
         if (isDesktopApp && provider === 'google') {

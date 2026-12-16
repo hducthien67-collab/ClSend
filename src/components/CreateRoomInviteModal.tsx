@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Camera, Check, MessagesSquare, Search, UserCheck, Users, X } from 'lucide-react';
-import { doc, setDoc, updateDoc, type Firestore } from 'firebase/firestore';
+import { doc, setDoc, updateDoc, type Firestore } from '../supabase/firestoreCompat';
 import { ViewportModalPortal } from './ViewportModalPortal';
 import type { ChatRoom, RoomMember } from '../types';
 import type { DirectPeerInput } from '../utils/chatPreferences';

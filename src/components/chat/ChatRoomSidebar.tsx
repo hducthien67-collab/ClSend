@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import type { Firestore } from 'firebase/firestore';
+import type { Firestore } from '../../supabase/firestoreCompat';
 import {
   BellOff,
   EyeOff,

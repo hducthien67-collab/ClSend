@@ -1,5 +1,5 @@
-import { collection, addDoc, query, where, onSnapshot, deleteDoc } from 'firebase/firestore';
-import { db } from '../firebase/config';
+import { collection, addDoc, query, where, onSnapshot, deleteDoc } from '../supabase/firestoreCompat';
+import { db } from '../supabase/config';
 import { storeFileBlobLocally } from './idbStorage';
 import { allowIncomingFromPeer } from './peerSafety';
 import { inspectFileSecurity } from './fileSecurity';

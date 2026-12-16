@@ -6,8 +6,8 @@ import {
   doc,
   setDoc,
   getDocs,
-} from 'firebase/firestore';
-import { db } from '../firebase/config';
+} from '../supabase/firestoreCompat';
+import { db } from '../supabase/config';
 import { AppUser, CloudDriveFile, UserDevice } from '../types';
 import { uploadFileToServer, generateVideoThumbnail, formatFileSize } from './fileUpload';
 import { saveVideoToIndexedDB } from '../components/AllInOneVideoPlayer';

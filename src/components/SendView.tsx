@@ -3,7 +3,7 @@ import { yieldToMain } from '../utils/scheduler';
 import { useAuth, getClientDeviceId } from '../context/AuthContext';
 import { sanitizeSocialAvatarUrl } from '../utils/authHelper';
 import { trackAchievementActivity } from '../utils/achievements';
-import { db, handleFirestoreError, OperationType } from '../firebase/config';
+import { db, handleFirestoreError, OperationType } from '../supabase/config';
 import { isFirestoreQuotaCooldownActive, markFirestoreWriteError } from '../utils/firestoreQuota';
 import { 
   collection, 
@@ -17,7 +17,7 @@ import {
   setDoc,
   getDocs,
   getDocsFromServer
-} from 'firebase/firestore';
+} from '../supabase/firestoreCompat';
 import { PresenceDevice, DeviceType } from './types';
 import { 
   Send, 

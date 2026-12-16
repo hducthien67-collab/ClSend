@@ -2,7 +2,7 @@ import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallba
 import { yieldToMain } from '../utils/scheduler';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage, pickLang, getLocaleTag, normalizeLanguageCode } from '../context/LanguageContext';
-import { db } from '../firebase/config';
+import { db } from '../supabase/config';
 import { isFirestoreQuotaCooldownActive, markFirestoreWriteError } from '../utils/firestoreQuota';
 import {
   collection,
@@ -23,7 +23,7 @@ import {
   serverTimestamp,
   deleteDoc,
   writeBatch
-} from 'firebase/firestore';
+} from '../supabase/firestoreCompat';
 import { ChatRoom, ChatMessage, ChatAttachment, RoomMember, CloudDriveFile } from './types';
 import {
   getCachedRoomMessages,

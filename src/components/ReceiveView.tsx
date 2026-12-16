@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage, pickLang } from '../context/LanguageContext';
-import { db } from '../firebase/config';
+import { db } from '../supabase/config';
 import { isFirestoreQuotaCooldownActive, markFirestoreWriteError } from '../utils/firestoreQuota';
 import { 
   collection, 
@@ -13,7 +13,7 @@ import {
   updateDoc,
   deleteDoc,
   writeBatch
-} from 'firebase/firestore';
+} from '../supabase/firestoreCompat';
 import { DirectTransfer, DeviceType } from './types';
 import { P2PReceivedFile, P2PReceivedText, clsendWebRtcClient } from '../utils/webrtcP2P';
 import { getPageSegments, getPrimaryPage, pushPageRoute } from '../utils/urlRoute';

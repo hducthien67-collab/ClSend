@@ -11,8 +11,8 @@ const MobileReceiveView = React.lazy(() => import('./MobileReceiveView').then(m 
 const MobileChatView = React.lazy(() => import('./MobileChatView').then(m => ({ default: m.MobileChatView })));
 const MobileCloudView = React.lazy(() => import('./MobileCloudView').then(m => ({ default: m.MobileCloudView })));
 import { SilkFabricBackground } from '../SilkFabricBackground';
-import { db } from '../../firebase/config';
-import { collection, query, where, onSnapshot } from 'firebase/firestore';
+import { db } from '../../supabase/config';
+import { collection, query, where, onSnapshot } from '../../supabase/firestoreCompat';
 import { notifyScrolling } from '../../utils/scrollPerformance';
 import { useAnimatedUnmount } from '../AnimatedPresence';
 

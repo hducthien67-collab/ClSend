@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { db } from '../../firebase/config';
+import { db } from '../../supabase/config';
 import { 
   collection, 
   query, 
@@ -10,7 +10,7 @@ import {
   deleteDoc, 
   doc, 
   updateDoc 
-} from 'firebase/firestore';
+} from '../../supabase/firestoreCompat';
 import { CloudDriveFile } from '../../types';
 import { 
   Cloud, 

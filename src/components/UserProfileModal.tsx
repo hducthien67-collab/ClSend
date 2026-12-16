@@ -29,8 +29,8 @@ import {
   Video
 } from 'lucide-react';
 import { useCall } from '../context/CallContext';
-import { doc, onSnapshot } from 'firebase/firestore';
-import { db } from '../firebase/config';
+import { doc, onSnapshot } from '../supabase/firestoreCompat';
+import { db } from '../supabase/config';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage, pickLang, getLocaleTag } from '../context/LanguageContext';
 import { UserSanction } from '../types';

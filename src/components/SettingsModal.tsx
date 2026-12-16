@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useAuth, getClientDeviceId } from '../context/AuthContext';
 import { useLanguage, pickLang, getLocaleTag } from '../context/LanguageContext';
-import { auth } from '../firebase/config';
+import { auth } from '../supabase/config';
 import { 
   X, 
   User, 

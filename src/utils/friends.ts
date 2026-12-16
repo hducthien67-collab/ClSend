@@ -6,7 +6,7 @@ import {
   setDoc,
   where,
   type Firestore,
-} from 'firebase/firestore';
+} from '../supabase/firestoreCompat';
 import type { ChatRoom } from '../types';
 
 export type FriendshipStatus = 'pending' | 'accepted' | 'declined';

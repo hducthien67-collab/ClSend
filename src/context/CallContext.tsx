@@ -6,8 +6,8 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { addDoc, collection, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
-import { db } from '../firebase/config';
+import { addDoc, collection, doc, serverTimestamp, updateDoc } from '../supabase/firestoreCompat';
+import { db } from '../supabase/config';
 import { useAuth, getClientDeviceId } from './AuthContext';
 import { useLanguage, pickLang } from './LanguageContext';
 import { clsendWebRtcClient, getIceServersConfig, P2PConnectionRoute } from '../utils/webrtcP2P';

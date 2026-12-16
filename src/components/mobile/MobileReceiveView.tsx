@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { db } from '../../firebase/config';
+import { db } from '../../supabase/config';
 import {
   collection,
   query,
@@ -9,7 +9,7 @@ import {
   doc,
   updateDoc,
   deleteDoc,
-} from 'firebase/firestore';
+} from '../../supabase/firestoreCompat';
 import { DirectTransfer } from '../../types';
 import { P2PReceivedFile, P2PReceivedText, clsendWebRtcClient } from '../../utils/webrtcP2P';
 import {
