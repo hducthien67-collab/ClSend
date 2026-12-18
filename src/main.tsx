@@ -1,9 +1,11 @@
-import { Component, ErrorInfo, ReactNode, StrictMode } from 'react';
+import { Component, ErrorInfo, ReactNode, StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 import { registerSW } from 'virtual:pwa-register';
 import { installGlobalNetworkInterceptor } from './utils/apiOrigin';
+import { isOAuthPopupCallbackWindow } from './supabase/client';
+import { relayOAuthPopupCallback, type OAuthPopupRelayResult } from './supabase/authCompat';
 
 installGlobalNetworkInterceptor();
 
@@ -142,36 +144,143 @@ if (typeof window !== 'undefined') {
   }
 }
 
-// Register PWA service worker uniformly across web and embedded web
-registerSW({
-  immediate: true,
-  onRegisteredSW(_swUrl, registration) {
-    if (!registration) return;
-    const checkForUpdate = () => {
-      registration.update().catch(() => {});
-    };
-    checkForUpdate();
-    window.addEventListener('focus', checkForUpdate);
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
-        checkForUpdate();
-      }
-    });
-    window.setInterval(checkForUpdate, 60 * 1000);
-  },
-  onNeedRefresh() {
-    console.info('PWA content refreshed');
-  },
-  onOfflineReady() {
-    console.info('PWA ready for offline operation');
-  },
-});
+const isOAuthPopup = isOAuthPopupCallbackWindow();
+const oauthPopupRelayPromise: Promise<OAuthPopupRelayResult> | null = isOAuthPopup
+  ? relayOAuthPopupCallback()
+  : null;
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <RootErrorBoundary>
-      <App />
-    </RootErrorBoundary>
-  </StrictMode>,
-);
+function OAuthPopupBridgeView() {
+  const [status, setStatus] = useState<'relaying' | 'done' | 'error'>('relaying');
+  const [errorMsg, setErrorMsg] = useState<string>('');
+
+  useEffect(() => {
+    let active = true;
+    const run = async () => {
+      try {
+        const res = oauthPopupRelayPromise
+          ? await oauthPopupRelayPromise
+          : await relayOAuthPopupCallback();
+        if (!active) return;
+        if (res.hasError) {
+          setStatus('error');
+          setErrorMsg(res.errorMessage || 'Đăng nhập OAuth bị hủy hoặc gặp lỗi.');
+        } else {
+          setStatus('done');
+        }
+      } catch (err: any) {
+        if (!active) return;
+        setStatus('error');
+        setErrorMsg(err?.message || 'Không thể hoàn tất đồng bộ phiên đăng nhập.');
+      }
+
+      // Close popup automatically after handoff completes
+      setTimeout(() => {
+        try {
+          window.close();
+        } catch {
+          // Ignore browser restriction if close is blocked
+        }
+      }, 150);
+    };
+    void run();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return (
+    <div className="min-h-screen bg-[#020617] text-slate-100 flex items-center justify-center p-6">
+      <div className="max-w-sm w-full rounded-2xl bg-slate-900/95 border border-slate-800 p-6 text-center space-y-4 shadow-2xl">
+        <div className="mx-auto w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
+          {status === 'error' ? (
+            <span className="text-rose-400 text-xl font-bold">!</span>
+          ) : status === 'done' ? (
+            <span className="text-emerald-400 text-xl font-bold">✓</span>
+          ) : (
+            <div className="w-5 h-5 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin" />
+          )}
+        </div>
+        <div className="space-y-1.5">
+          <h1 className="text-base font-bold text-white">
+            {status === 'error'
+              ? 'Đăng nhập chưa hoàn tất'
+              : status === 'done'
+              ? 'Đăng nhập thành công!'
+              : 'Đang hoàn tất đăng nhập ClSend...'}
+          </h1>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            {status === 'error'
+              ? errorMsg
+              : status === 'done'
+              ? 'Phiên đăng nhập đã được chuyển về ClSend. Cửa sổ này sẽ tự đóng — bạn có thể quay lại màn hình chính.'
+              : 'Đang đồng bộ phiên xác thực về cửa sổ chính của bạn...'}
+          </p>
+        </div>
+        <div className="flex items-center justify-center gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => {
+              try {
+                window.close();
+              } catch {}
+            }}
+            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer transition-colors"
+          >
+            Đóng cửa sổ
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              window.location.replace('/');
+            }}
+            className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium cursor-pointer transition-colors"
+          >
+            Mở ClSend tại đây
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+if (isOAuthPopup) {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <OAuthPopupBridgeView />
+    </StrictMode>
+  );
+} else {
+  // Register PWA service worker uniformly across web and embedded web
+  registerSW({
+    immediate: true,
+    onRegisteredSW(_swUrl, registration) {
+      if (!registration) return;
+      const checkForUpdate = () => {
+        registration.update().catch(() => {});
+      };
+      checkForUpdate();
+      window.addEventListener('focus', checkForUpdate);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          checkForUpdate();
+        }
+      });
+      window.setInterval(checkForUpdate, 60 * 1000);
+    },
+    onNeedRefresh() {
+      console.info('PWA content refreshed');
+    },
+    onOfflineReady() {
+      console.info('PWA ready for offline operation');
+    },
+  });
+
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <RootErrorBoundary>
+        <App />
+      </RootErrorBoundary>
+    </StrictMode>,
+  );
+}
 

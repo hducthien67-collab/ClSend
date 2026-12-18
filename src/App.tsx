@@ -1745,17 +1745,6 @@ function MainApp() {
           onClick: () => handleTabChange('receive'),
         });
       }
-      if (settings?.autoAccept && item.blobUrl) {
-        try {
-          const a = document.createElement('a');
-          a.href = item.blobUrl;
-          a.download = item.fileName || 'clsend-p2p-file';
-          a.style.display = 'none';
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-        } catch {}
-      }
     });
 
     const unsubscribeP2PText = clsendWebRtcClient.onTextReceived((item) => {
@@ -1782,7 +1771,7 @@ function MainApp() {
       unsubscribeP2P();
       unsubscribeP2PText();
     };
-  }, [currentUser?.uid, userProfile?.displayName, settings?.deviceName, settings?.soundEnabled, settings?.autoAccept, settings?.notifyFileTransfer]);
+  }, [currentUser?.uid, userProfile?.displayName, settings?.deviceName, settings?.soundEnabled, settings?.notifyFileTransfer]);
 
   const returnBackLabels = React.useMemo(() => {
     if (!currentReturnOrigin) return null;

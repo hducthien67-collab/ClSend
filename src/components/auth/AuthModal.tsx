@@ -28,9 +28,12 @@ import {
 } from 'lucide-react';
 import { QuickLoginModal } from './QuickLoginModal';
 import { EmailOtpLoginModal } from './EmailOtpLoginModal';
+import { OAuthProvidersGrid } from './OAuthProvidersGrid';
+import { OAUTH_PROVIDER_LABELS, type SupportedOAuthProvider } from '../../supabase/authCompat';
 import { getPageSegments, replacePageRoute } from '../../utils/urlRoute';
 
 type AccountSubMode = 'login' | 'register';
+type RegisterMethod = 'account' | 'email';
 type GenderOption = 'Nam' | 'Nữ' | 'Không Muốn Trả Lời';
 
 interface AuthModalProps {
@@ -55,17 +58,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onOpenRules,
   onOpenBugsPage,
 }) => {
-  const { 
-    loginWithGoogle,
-    loginWithFacebook,
-    loginWithGithub,
+  const {
+    loginWithOAuthProvider,
     pendingCredentialLink,
     confirmPendingCredentialLink,
     clearPendingCredentialLink,
-    loginWithAccount, 
-    registerWithAccount, 
-    loginAsGuest, 
-    settings 
+    loginWithAccount,
+    registerWithAccount,
+    registerWithSupabaseEmail,
+    verifySupabaseEmailOtpCode,
+    loginAsGuest,
+    settings,
   } = useAuth();
   const { currentLang } = useLanguage();
   const pick = (vi: string, en: string, zh: string) => pickLang(currentLang, vi, en, zh);
@@ -73,6 +76,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const isDesktopApp = typeof window !== 'undefined' && Boolean((window as any).electronAPI?.isElectron);
 
   const [accountSubMode, setAccountSubMode] = useState<AccountSubMode>(() => detectInitialAuthSubMode());
+  const [registerMethod, setRegisterMethod] = useState<RegisterMethod>('account');
+  const [pendingEmailConfirmAddress, setPendingEmailConfirmAddress] = useState<string | null>(null);
+  const [registerEmailOtp, setRegisterEmailOtp] = useState('');
   const [authDirection, setAuthDirection] = useState<'right' | 'left'>('right');
   const [isQuickLoginModalOpen, setIsQuickLoginModalOpen] = useState(false);
   const [isEmailOtpModalOpen, setIsEmailOtpModalOpen] = useState(false);
@@ -81,6 +87,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     if (target === accountSubMode) return;
     setAuthDirection(target === 'register' ? 'right' : 'left');
     resetFormErrors();
+    setPendingEmailConfirmAddress(null);
+    setRegisterEmailOtp('');
     setAccountSubMode(target);
     if (!isDesktopApp) replacePageRoute([target]);
   };
@@ -117,7 +125,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [infoNotice, setInfoNotice] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
-  const [activeSocialLoading, setActiveSocialLoading] = useState<'google' | 'facebook' | 'github' | null>(null);
+  const [activeSocialLoading, setActiveSocialLoading] = useState<SupportedOAuthProvider | null>(null);
   const [showBrowserSyncBtn, setShowBrowserSyncBtn] = useState(false);
 
   // Date Picker Wheel Modal
@@ -134,7 +142,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     clearPendingCredentialLink();
   };
 
-  const handleConfirmCredentialLink = async (existingProvider: 'google' | 'facebook' | 'github') => {
+  const handleConfirmCredentialLink = async (existingProvider: SupportedOAuthProvider) => {
     setErrorMsg(null);
     setInfoNotice(null);
     setIsLoading(true);
@@ -201,6 +209,53 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     e.preventDefault();
     resetFormErrors();
 
+    if (registerMethod === 'email') {
+      const cleanMail = email.trim().toLowerCase();
+      if (!cleanMail) {
+        setErrorMsg(pick('Vui lòng nhập địa chỉ Email.', 'Please enter your email address.', '请输入邮箱地址。'));
+        return;
+      }
+      if (!password || password.length < 6) {
+        setErrorMsg(pick('Mật khẩu phải có tối thiểu 6 ký tự.', 'Password must be at least 6 characters.', '密码至少需要 6 个字符。'));
+        return;
+      }
+      if (password !== confirmPassword) {
+        setErrorMsg(pick('Mật khẩu xác nhận không khớp. Vui lòng kiểm tra lại.', 'Confirm password does not match. Please check again.', '两次输入的密码不一致，请检查。'));
+        return;
+      }
+
+      setIsLoading(true);
+      try {
+        const res = await registerWithSupabaseEmail(
+          cleanMail,
+          password,
+          username.trim() || undefined,
+          deviceName ? deviceName.trim() : undefined
+        );
+        if (res.needsEmailConfirmation) {
+          setPendingEmailConfirmAddress(res.email);
+          setRegisterEmailOtp('');
+          setInfoNotice(
+            pick(
+              `Đã gửi liên kết xác nhận & mã OTP tới ${res.email}. Bạn có thể bấm link trong email hoặc nhập mã OTP bên dưới để hoàn tất đăng ký.`,
+              `Verification link & OTP sent to ${res.email}. Click the link in your inbox or enter the OTP below to finish.`,
+              `已向 ${res.email} 发送确认链接和验证码。请点击邮件中的链接或在下方输入验证码完成注册。`
+            )
+          );
+        }
+      } catch (err: any) {
+        const code = err?.code || '';
+        if (code === 'auth/email-already-in-use') {
+          setErrorMsg(pick('Email này đã được đăng ký. Vui lòng đăng nhập hoặc dùng Magic Link / OTP.', 'This email is already registered. Please sign in or use Magic Link / OTP.', '此邮箱已注册，请直接登录或使用 Magic Link / 验证码。'));
+        } else {
+          setErrorMsg(err?.message || pick('Không thể đăng ký bằng Email lúc này.', 'Could not sign up with email right now.', '暂时无法使用邮箱注册。'));
+        }
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
+
     const cleanUsername = username.trim();
     if (!cleanUsername) {
       setErrorMsg(pick('Vui lòng nhập tên tài khoản.', 'Please enter your username.', '请输入用户名。'));
@@ -245,6 +300,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       } else {
         setErrorMsg(err?.message || pick('Đã xảy ra lỗi khi tạo tài khoản. Vui lòng thử lại.', 'An error occurred while creating your account. Please try again.', '创建账号时发生错误，请重试。'));
       }
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleVerifySignupOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingEmailConfirmAddress) return;
+    setErrorMsg(null);
+    setIsLoading(true);
+    try {
+      await verifySupabaseEmailOtpCode(pendingEmailConfirmAddress, registerEmailOtp);
+    } catch (err: any) {
+      setErrorMsg(
+        err?.message ||
+          pick('Mã xác nhận không đúng hoặc đã hết hạn.', 'Incorrect or expired verification code.', '验证码不正确或已过期。')
+      );
     } finally {
       setIsLoading(false);
     }
@@ -299,43 +371,44 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
-  const handleSocialLogin = async (provider: 'google' | 'facebook' | 'github') => {
+  const handleSocialLogin = async (provider: SupportedOAuthProvider) => {
     resetFormErrors();
     setIsLoading(true);
     setIsGoogleLoading(provider === 'google');
     setActiveSocialLoading(provider);
 
-    const providerLabel = provider === 'google' ? 'Google' : provider === 'facebook' ? 'Facebook' : 'GitHub';
+    const providerLabel = OAUTH_PROVIDER_LABELS[provider] || provider;
     let timerId: ReturnType<typeof setTimeout> | null = null;
     const timeoutPromise = new Promise((_, reject) => {
       timerId = setTimeout(() => {
         reject(new Error('POPUP_TIMEOUT'));
-      }, 30000);
+      }, 45000);
     });
 
     try {
-      const action =
-        provider === 'google'
-          ? loginWithGoogle()
-          : provider === 'facebook'
-          ? loginWithFacebook()
-          : loginWithGithub();
-      await Promise.race([action, timeoutPromise]);
+      await Promise.race([loginWithOAuthProvider(provider), timeoutPromise]);
     } catch (err: any) {
       const code = err?.code || '';
-      const msg = err?.message || '';
+      const msg = String(err?.message || '');
+      const lowerMsg = msg.toLowerCase();
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         setInfoNotice(pick(
           `Bạn đã đóng cửa sổ đăng nhập ${providerLabel}. Bạn có thể nhấn lại hoặc chọn phương thức khác.`,
           `You closed the ${providerLabel} sign-in window. You can try again or choose another method.`,
           `您已关闭 ${providerLabel} 登录窗口。可以重试或选择其他登录方式。`
         ));
+      } else if (provider === 'figma' && (code === 'auth/access-denied' || lowerMsg.includes('access_denied') || lowerMsg.includes('unverified') || lowerMsg.includes('testing') || lowerMsg.includes('not authorized'))) {
+        setInfoNotice(pick(
+          'Figma hiện đang chờ duyệt Public để mở cho toàn bộ người dùng bên ngoài. Hiện tại chỉ các tài khoản tester đã được cấp quyền mới đăng nhập được — vui lòng chọn Google, GitHub, Discord hoặc Email trong thời gian chờ.',
+          'Figma OAuth is pending Public review for external users. Only approved tester accounts can sign in right now — please use another provider or Email meanwhile.',
+          'Figma 登录正在等待公开审核。目前仅受邀测试账号可登录，请暂时改用其他方式或邮箱登录。'
+        ));
       } else if (code === 'auth/account-exists-with-different-credential') {
         const conflictMail = err?.customData?.email ? ` (${err.customData.email})` : '';
         setErrorMsg(pick(
-          `Email${conflictMail} của tài khoản ${providerLabel} này trùng với tài khoản Google/tài khoản khác đã đăng ký trước đó trên hệ thống. Bấm nút bên dưới để xác nhận bằng Google và gộp 2 phương thức vào chung 1 tài khoản ClSend!`,
-          `The email${conflictMail} on this ${providerLabel} account is already used by another sign-in method (such as Google). Click below to sign in with your existing method and link ${providerLabel} automatically.`,
-          `该 ${providerLabel} 账号的邮箱${conflictMail}已通过其他方式（如 Google）注册。点击下方按钮登录原账号即可自动关联 ${providerLabel}。`
+          `Email${conflictMail} của tài khoản ${providerLabel} này trùng với tài khoản khác đã đăng ký trước đó trên hệ thống. Bấm nút bên dưới để gộp 2 phương thức vào chung 1 tài khoản ClSend!`,
+          `The email${conflictMail} on this ${providerLabel} account is already used by another sign-in method. Click below to sign in with your existing method and link ${providerLabel} automatically.`,
+          `该 ${providerLabel} 账号的邮箱${conflictMail}已通过其他方式注册。点击下方按钮登录原账号即可自动关联 ${providerLabel}。`
         ));
       } else if (code === 'auth/operation-not-allowed') {
         setErrorMsg(pick(
@@ -354,25 +427,25 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           setShowBrowserSyncBtn(true);
         }
         setErrorMsg(pick(
-          'Trình duyệt đã chặn cửa sổ popup đăng nhập. Vui lòng cho phép popup hoặc đăng nhập bằng Tên tài khoản / SĐT.',
-          'Browser blocked the sign-in popup. Please allow popups or sign in using Username / Phone.',
-          '浏览器拦截了登录弹窗。请允许弹窗或使用用户名/手机号登录。'
+          'Trình duyệt đã chặn cửa sổ popup đăng nhập. Vui lòng cho phép popup hoặc đăng nhập bằng Email / Tên tài khoản.',
+          'Browser blocked the sign-in popup. Please allow popups or sign in using Email / Username.',
+          '浏览器拦截了登录弹窗。请允许弹窗或使用邮箱/用户名登录。'
         ));
       } else if (code === 'auth/disallowed-useragent' || msg.includes('disallowed_useragent')) {
         if (isDesktopApp && provider === 'google') {
           setShowBrowserSyncBtn(true);
         }
         setInfoNotice(pick(
-          `Chính sách ${providerLabel} yêu cầu xác thực qua trình duyệt hệ thống. Bạn có thể đăng nhập bằng Tên tài khoản & Mật khẩu hoặc SĐT OTP.`,
-          `${providerLabel} requires a standard system browser. You can sign in using Username & Password or Phone OTP.`,
-          `${providerLabel} 需要标准浏览器环境。您可以改用用户名密码或手机号验证码登录。`
+          `Chính sách ${providerLabel} yêu cầu xác thực qua trình duyệt hệ thống. Bạn có thể đăng nhập bằng Email hoặc Tên tài khoản & Mật khẩu.`,
+          `${providerLabel} requires a standard system browser. You can sign in using Email or Username & Password.`,
+          `${providerLabel} 需要标准浏览器环境。您可以改用邮箱或用户名密码登录。`
         ));
       } else if (msg === 'POPUP_TIMEOUT') {
         if (isDesktopApp && provider === 'google') setShowBrowserSyncBtn(true);
         setInfoNotice(pick(
-          `Cửa sổ đăng nhập ${providerLabel} đang phản hồi chậm. Bạn có thể thử lại hoặc dùng SĐT / Tài khoản.`,
-          `${providerLabel} sign-in window is responding slowly. Try again or use Phone / Username.`,
-          `${providerLabel} 登录窗口响应较慢。请重试或改用手机号/账号登录。`
+          `Cửa sổ đăng nhập ${providerLabel} đang phản hồi chậm. Bạn có thể thử lại hoặc dùng Email / Tài khoản.`,
+          `${providerLabel} sign-in window is responding slowly. Try again or use Email / Username.`,
+          `${providerLabel} 登录窗口响应较慢。请重试或改用邮箱/账号登录。`
         ));
       } else {
         if (isDesktopApp && provider === 'google') setShowBrowserSyncBtn(true);
@@ -684,29 +757,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       disabled={isLoading}
                       onClick={() => {
                         resetFormErrors();
-                        if (!username.trim()) {
-                          setUsernameRequiredHighlight(true);
-                          setErrorMsg(
-                            pick(
-                              'Bạn chưa nhập tên tài khoản! Vui lòng nhập đúng tên tài khoản trước (chỉ cần tên tài khoản, không cần mật khẩu).',
-                              'Please enter your username first (only username is required, no password needed).',
-                              '您尚未输入用户名！请先输入用户名（仅需用户名，无需密码）。'
-                            )
-                          );
-                          usernameInputRef.current?.focus();
-                          return;
-                        }
                         setIsEmailOtpModalOpen(true);
                       }}
                       style={{ '--stagger-index': 6 } as React.CSSProperties}
                       className="clsend-btn-pop clsend-chip-interactive min-h-[44px] py-2.5 px-3 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-slate-700/80 hover:border-sky-500/45 text-sky-300 hover:text-sky-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                       <Mail className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                      <span>{pick('Đăng nhập bằng Email', 'Sign in with Email', '邮箱验证码登录')}</span>
+                      <span>{pick('Email (Link / OTP)', 'Email (Link / OTP)', '邮箱免密 / 验证码')}</span>
                     </button>
                   </div>
 
-                  {/* Quick multi-provider strip */}
+                  {/* Quick multi-provider strip (All 9 OAuth providers) */}
                   <div className="pt-2 space-y-2.5">
                     <div style={{ '--stagger-index': 6 } as React.CSSProperties} className="clsend-field-enter flex items-center gap-2.5">
                       <div className="flex-1 border-t border-slate-800" />
@@ -715,64 +776,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       </span>
                       <div className="flex-1 border-t border-slate-800" />
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleSocialLogin('google')}
-                        disabled={isLoading}
-                        title="Google"
-                        style={{ '--stagger-index': 7 } as React.CSSProperties}
-                        className="clsend-btn-pop clsend-chip-interactive py-2.5 px-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-emerald-500/40 flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
-                      >
-                        {activeSocialLoading === 'google' ? (
-                          <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />
-                        ) : (
-                          <svg className="w-4 h-4" viewBox="0 0 24 24">
-                            <path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.7l3.1-3.1C17.3 1.8 14.8 1 12 1 7.5 1 3.7 3.6 1.9 7.3l3.7 2.9C6.5 7.4 9 5 12 5z" />
-                            <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.7l3.7 2.9c2.2-2 3.7-5 3.7-8.8z" />
-                            <path fill="#FBBC05" d="M5.6 14.8c-.2-.7-.4-1.5-.4-2.3s.2-1.6.4-2.3L1.9 7.3C.7 9.7 0 12 0 14.5s.7 4.8 1.9 7.2l3.7-2.9z" />
-                            <path fill="#34A853" d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3 0-5.5-2.4-6.4-5.2L1.9 16c1.8 3.7 5.6 7 10.1 7z" />
-                          </svg>
-                        )}
-                        <span className="text-[10px] font-semibold text-slate-300">Google</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleSocialLogin('facebook')}
-                        disabled={isLoading}
-                        title="Facebook"
-                        style={{ '--stagger-index': 8 } as React.CSSProperties}
-                        className="clsend-btn-pop clsend-chip-interactive py-2.5 px-2 rounded-xl bg-slate-950 hover:bg-[#1877F2]/15 border border-slate-800 hover:border-[#1877F2]/60 flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
-                      >
-                        {activeSocialLoading === 'facebook' ? (
-                          <Loader2 className="w-4 h-4 animate-spin text-[#1877F2]" />
-                        ) : (
-                          <svg className="w-4 h-4" viewBox="0 0 24 24" fill="#1877F2">
-                            <path d="M24 12.073C24 5.405 18.627 0 12 0S0 5.405 0 12.073C0 18.1 4.388 23.094 10.125 24v-8.437H7.078v-3.49h3.047V9.41c0-3.025 1.792-4.697 4.533-4.697 1.312 0 2.686.236 2.686.236v2.971H15.83c-1.491 0-1.956.93-1.956 1.886v2.267h3.328l-.532 3.49h-2.796V24C19.612 23.094 24 18.1 24 12.073z" />
-                          </svg>
-                        )}
-                        <span className="text-[10px] font-semibold text-slate-300">Facebook</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleSocialLogin('github')}
-                        disabled={isLoading}
-                        title="GitHub"
-                        style={{ '--stagger-index': 9 } as React.CSSProperties}
-                        className="clsend-btn-pop clsend-chip-interactive py-2.5 px-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-slate-500 flex flex-col items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
-                      >
-                        {activeSocialLoading === 'github' ? (
-                          <Loader2 className="w-4 h-4 animate-spin text-white" />
-                        ) : (
-                          <svg className="w-4 h-4 text-white fill-current" viewBox="0 0 24 24">
-                            <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
-                          </svg>
-                        )}
-                        <span className="text-[10px] font-semibold text-slate-300">GitHub</span>
-                      </button>
-                    </div>
+                    <OAuthProvidersGrid
+                      onSelect={handleSocialLogin}
+                      activeLoading={activeSocialLoading}
+                      disabled={isLoading}
+                      figmaPendingTooltip={pick(
+                        'Figma (Đang chờ duyệt Public cho người dùng bên ngoài)',
+                        'Figma (Pending Public approval for external users)',
+                        'Figma（正在等待公开审核）'
+                      )}
+                    />
 
                     {/* Bar button: Đăng nhập bằng tài khoản khách */}
                     <button
@@ -818,151 +831,304 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
               {/* Form Đăng Ký */}
               {accountSubMode === 'register' && (
-                <form
+                <div
                   key="auth-register-form"
-                  onSubmit={handleRegisterSubmit}
                   className={`space-y-3 ${authDirection === 'right' ? 'clsend-auth-slide-right' : 'clsend-auth-slide-left'}`}
                 >
-                  <div style={{ '--stagger-index': 1 } as React.CSSProperties} className="clsend-field-enter">
-                    <label className="block text-xs font-semibold text-slate-200 mb-1">
-                      {pick('Tên tài khoản mới', 'New username', '新用户名')}
-                    </label>
-                    <div className="relative">
-                      <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        id="reg-input-username"
-                        type="text"
-                        required
-                        value={username}
-                        onChange={(e) => setUsername(e.target.value)}
-                        placeholder={pick('Tối thiểu 3 ký tự', 'At least 3 characters', '至少 3 个字符')}
-                        className="smooth-input min-h-[44px] w-full pl-9 pr-3 py-2 bg-slate-950/80 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div style={{ '--stagger-index': 2 } as React.CSSProperties} className="clsend-field-enter">
-                      <label className="block text-xs font-semibold text-slate-200 mb-1">
-                        {pick('Mật khẩu', 'Password', '密码')}
-                      </label>
-                      <input
-                        type={showPassword ? 'text' : 'password'}
-                        required
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder={pick('Tối thiểu 6 ký tự', 'At least 6 characters', '至少 6 个字符')}
-                        className="smooth-input min-h-[44px] w-full px-3 py-2 bg-slate-950/80 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-                      />
-                    </div>
-                    <div style={{ '--stagger-index': 3 } as React.CSSProperties} className="clsend-field-enter">
-                      <label className="block text-xs font-semibold text-slate-200 mb-1">
-                        {pick('Xác nhận mật khẩu', 'Confirm password', '确认密码')}
-                      </label>
-                      <input
-                        type={showConfirmPassword ? 'text' : 'password'}
-                        required
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        placeholder={pick('Nhập lại mật khẩu', 'Re-enter password', '再次输入密码')}
-                        className="smooth-input min-h-[44px] w-full px-3 py-2 bg-slate-950/80 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Email & Số điện thoại liên kết (Tùy chọn) */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div style={{ '--stagger-index': 4 } as React.CSSProperties} className="clsend-field-enter">
-                      <label className="block text-xs font-semibold text-slate-200 mb-1">
-                        {pick('Email (Tùy chọn)', 'Email (Optional)', '邮箱（可选）')}
-                      </label>
-                      <input
-                        id="reg-input-email"
-                        type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="example@gmail.com"
-                        className="smooth-input min-h-[44px] w-full px-3 py-2 bg-slate-950/80 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-                      />
-                    </div>
-                    <div style={{ '--stagger-index': 5 } as React.CSSProperties} className="clsend-field-enter">
-                      <label className="block text-xs font-semibold text-slate-200 mb-1">
-                        {pick('Số điện thoại (Tùy chọn)', 'Phone Number (Optional)', '手机号（可选）')}
-                      </label>
-                      <input
-                        id="reg-input-phone"
-                        type="tel"
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        placeholder="09xx xxx xxx"
-                        className="smooth-input min-h-[44px] w-full px-3 py-2 bg-slate-950/80 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Ngày sinh & Giới tính */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div style={{ '--stagger-index': 6 } as React.CSSProperties} className="clsend-field-enter">
-                      <label className="block text-xs font-semibold text-slate-200 mb-1">
-                        {pick('Ngày sinh (Tùy chọn)', 'Date of Birth (Optional)', '出生日期（可选）')}
-                      </label>
+                  {/* Register Method Toggle: Tài khoản ClSend vs Email + Mật khẩu */}
+                  {!pendingEmailConfirmAddress && (
+                    <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800">
                       <button
                         type="button"
-                        onClick={() => setShowWheelDatePicker(true)}
-                        className="clsend-chip-interactive min-h-[44px] w-full px-3 py-2 rounded-xl bg-slate-950/80 border border-slate-700 text-xs sm:text-sm text-left text-slate-300 hover:text-white flex items-center justify-between cursor-pointer"
+                        onClick={() => {
+                          resetFormErrors();
+                          setRegisterMethod('account');
+                        }}
+                        className={`py-1.5 px-2 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
+                          registerMethod === 'account'
+                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                            : 'text-slate-400 hover:text-white border border-transparent'
+                        }`}
                       >
-                        <span>{dob || pick('Chọn ngày sinh', 'Select date of birth', '选择出生日期')}</span>
-                        <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                        <User className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{pick('Tài khoản ClSend', 'Username', '用户名注册')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          resetFormErrors();
+                          setRegisterMethod('email');
+                        }}
+                        className={`py-1.5 px-2 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
+                          registerMethod === 'email'
+                            ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
+                            : 'text-slate-400 hover:text-white border border-transparent'
+                        }`}
+                      >
+                        <Mail className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{pick('Email + Mật khẩu', 'Email + Password', '邮箱 + 密码')}</span>
                       </button>
                     </div>
+                  )}
 
-                    <div style={{ '--stagger-index': 7 } as React.CSSProperties} className="clsend-field-enter">
-                      <label className="block text-xs font-semibold text-slate-200 mb-1">
-                        {pick('Giới tính (Tùy chọn)', 'Gender (Optional)', '性别（可选）')}
-                      </label>
-                      <div className="grid grid-cols-3 gap-1">
-                        {(['Nam', 'Nữ', 'Không Muốn Trả Lời'] as GenderOption[]).map((opt) => (
-                          <button
-                            key={opt}
-                            type="button"
-                            onClick={() => setGender(opt)}
-                            className={`clsend-chip-interactive min-h-[44px] py-1.5 px-1 rounded-lg text-[11px] font-semibold border cursor-pointer ${
-                              gender === opt
-                                ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300'
-                                : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
-                            }`}
-                          >
-                            {opt === 'Nam'
-                              ? pick('Nam', 'Male', '男')
-                              : opt === 'Nữ'
-                              ? pick('Nữ', 'Female', '女')
-                              : pick('Khác', 'Other', '其他')}
-                          </button>
-                        ))}
+                  {pendingEmailConfirmAddress ? (
+                    <form onSubmit={handleVerifySignupOtp} className="space-y-3">
+                      <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
+                        <div className="text-[11px] text-slate-400">
+                          {pick('Xác nhận đăng ký Email:', 'Confirm Email Sign-Up:', '确认注册邮箱：')}
+                        </div>
+                        <div className="text-xs font-bold text-white truncate">{pendingEmailConfirmAddress}</div>
                       </div>
-                    </div>
-                  </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-200 mb-1">
+                          {pick('Mã OTP trong email (hoặc bấm link trong hộp thư)', 'Email OTP code (or click link in inbox)', '邮箱验证码（或点击邮件链接）')}
+                        </label>
+                        <input
+                          type="text"
+                          value={registerEmailOtp}
+                          onChange={(e) => setRegisterEmailOtp(e.target.value.replace(/\s+/g, '').slice(0, 10))}
+                          placeholder={pick('Nhập mã OTP 6-8 ký tự', 'Enter 6-8 digit OTP', '输入 6-8 位验证码')}
+                          className="smooth-input min-h-[44px] w-full px-3 py-2 bg-slate-950/80 border border-slate-700 rounded-xl text-sm font-mono tracking-widest text-emerald-300 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPendingEmailConfirmAddress(null);
+                            setRegisterEmailOtp('');
+                            resetFormErrors();
+                          }}
+                          className="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 cursor-pointer"
+                        >
+                          {pick('Quay lại', 'Back', '返回')}
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={isLoading || registerEmailOtp.trim().length < 4}
+                          className="flex-1 min-h-[44px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-xs sm:text-sm flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                        >
+                          {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
+                          <span>{pick('Xác nhận & Đăng nhập', 'Verify & Sign In', '验证并登录')}</span>
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <form onSubmit={handleRegisterSubmit} className="space-y-3">
+                      {registerMethod === 'email' ? (
+                        <>
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-200 mb-1">
+                              {pick('Địa chỉ Email', 'Email Address', '电子邮箱')}
+                            </label>
+                            <div className="relative">
+                              <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                              <input
+                                type="email"
+                                required
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                                placeholder="example@gmail.com"
+                                className="smooth-input min-h-[44px] w-full pl-9 pr-3 py-2 bg-slate-950/80 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                              />
+                            </div>
+                          </div>
 
-                  <button
-                    id="submit-register-btn"
-                    type="submit"
-                    disabled={isLoading}
-                    style={{ '--stagger-index': 8 } as React.CSSProperties}
-                    className="clsend-btn-pop clsend-chip-interactive w-full min-h-[46px] mt-2 py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-sm shadow-lg shadow-emerald-950/50 flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
-                  >
-                    {isLoading ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin text-slate-950" />
-                        <span>{pick('Đang tạo tài khoản...', 'Creating account...', '正在创建账号...')}</span>
-                      </>
-                    ) : (
-                      <>
-                        <UserPlus className="w-4 h-4 stroke-[2.25]" />
-                        <span>{pick('Đăng Ký Tài Khoản', 'Create Account', '注册账号')}</span>
-                      </>
-                    )}
-                  </button>
-                </form>
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-200 mb-1">
+                              {pick('Tên hiển thị (Tùy chọn)', 'Display Name (Optional)', '显示名称（可选）')}
+                            </label>
+                            <div className="relative">
+                              <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                              <input
+                                type="text"
+                                value={username}
+                                onChange={(e) => setUsername(e.target.value)}
+                                placeholder={pick('Tên bạn muốn hiển thị', 'Your display name', '您想显示的名称')}
+                                className="smooth-input min-h-[44px] w-full pl-9 pr-3 py-2 bg-slate-950/80 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                              <label className="block text-xs font-semibold text-slate-200 mb-1">
+                                {pick('Mật khẩu', 'Password', '密码')}
+                              </label>
+                              <input
+                                type={showPassword ? 'text' : 'password'}
+                                required
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                placeholder={pick('Tối thiểu 6 ký tự', 'At least 6 characters', '至少 6 个字符')}
+                                className="smooth-input min-h-[44px] w-full px-3 py-2 bg-slate-950/80 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-semibold text-slate-200 mb-1">
+                                {pick('Xác nhận mật khẩu', 'Confirm password', '确认密码')}
+                              </label>
+                              <input
+                                type={showConfirmPassword ? 'text' : 'password'}
+                                required
+                                value={confirmPassword}
+                                onChange={(e) => setConfirmPassword(e.target.value)}
+                                placeholder={pick('Nhập lại mật khẩu', 'Re-enter password', '再次输入密码')}
+                                className="smooth-input min-h-[44px] w-full px-3 py-2 bg-slate-950/80 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                              />
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div style={{ '--stagger-index': 1 } as React.CSSProperties} className="clsend-field-enter">
+                            <label className="block text-xs font-semibold text-slate-200 mb-1">
+                              {pick('Tên tài khoản mới', 'New username', '新用户名')}
+                            </label>
+                            <div className="relative">
+                              <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                              <input
+                                id="reg-input-username"
+                                type="text"
+                                required
+                                value={username}
+                                onChange={(e) => setUsername(e.target.value)}
+                                placeholder={pick('Tối thiểu 3 ký tự', 'At least 3 characters', '至少 3 个字符')}
+                                className="smooth-input min-h-[44px] w-full pl-9 pr-3 py-2 bg-slate-950/80 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div style={{ '--stagger-index': 2 } as React.CSSProperties} className="clsend-field-enter">
+                              <label className="block text-xs font-semibold text-slate-200 mb-1">
+                                {pick('Mật khẩu', 'Password', '密码')}
+                              </label>
+                              <input
+                                type={showPassword ? 'text' : 'password'}
+                                required
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                placeholder={pick('Tối thiểu 6 ký tự', 'At least 6 characters', '至少 6 个字符')}
+                                className="smooth-input min-h-[44px] w-full px-3 py-2 bg-slate-950/80 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                              />
+                            </div>
+                            <div style={{ '--stagger-index': 3 } as React.CSSProperties} className="clsend-field-enter">
+                              <label className="block text-xs font-semibold text-slate-200 mb-1">
+                                {pick('Xác nhận mật khẩu', 'Confirm password', '确认密码')}
+                              </label>
+                              <input
+                                type={showConfirmPassword ? 'text' : 'password'}
+                                required
+                                value={confirmPassword}
+                                onChange={(e) => setConfirmPassword(e.target.value)}
+                                placeholder={pick('Nhập lại mật khẩu', 'Re-enter password', '再次输入密码')}
+                                className="smooth-input min-h-[44px] w-full px-3 py-2 bg-slate-950/80 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                              />
+                            </div>
+                          </div>
+
+                          {/* Email & Số điện thoại liên kết (Tùy chọn) */}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div style={{ '--stagger-index': 4 } as React.CSSProperties} className="clsend-field-enter">
+                              <label className="block text-xs font-semibold text-slate-200 mb-1">
+                                {pick('Email (Tùy chọn)', 'Email (Optional)', '邮箱（可选）')}
+                              </label>
+                              <input
+                                id="reg-input-email"
+                                type="email"
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                                placeholder="example@gmail.com"
+                                className="smooth-input min-h-[44px] w-full px-3 py-2 bg-slate-950/80 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                              />
+                            </div>
+                            <div style={{ '--stagger-index': 5 } as React.CSSProperties} className="clsend-field-enter">
+                              <label className="block text-xs font-semibold text-slate-200 mb-1">
+                                {pick('Số điện thoại (Tùy chọn)', 'Phone Number (Optional)', '手机号（可选）')}
+                              </label>
+                              <input
+                                id="reg-input-phone"
+                                type="tel"
+                                value={phone}
+                                onChange={(e) => setPhone(e.target.value)}
+                                placeholder="09xx xxx xxx"
+                                className="smooth-input min-h-[44px] w-full px-3 py-2 bg-slate-950/80 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                              />
+                            </div>
+                          </div>
+
+                          {/* Ngày sinh & Giới tính */}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div style={{ '--stagger-index': 6 } as React.CSSProperties} className="clsend-field-enter">
+                              <label className="block text-xs font-semibold text-slate-200 mb-1">
+                                {pick('Ngày sinh (Tùy chọn)', 'Date of Birth (Optional)', '出生日期（可选）')}
+                              </label>
+                              <button
+                                type="button"
+                                onClick={() => setShowWheelDatePicker(true)}
+                                className="clsend-chip-interactive min-h-[44px] w-full px-3 py-2 rounded-xl bg-slate-950/80 border border-slate-700 text-xs sm:text-sm text-left text-slate-300 hover:text-white flex items-center justify-between cursor-pointer"
+                              >
+                                <span>{dob || pick('Chọn ngày sinh', 'Select date of birth', '选择出生日期')}</span>
+                                <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                              </button>
+                            </div>
+
+                            <div style={{ '--stagger-index': 7 } as React.CSSProperties} className="clsend-field-enter">
+                              <label className="block text-xs font-semibold text-slate-200 mb-1">
+                                {pick('Giới tính (Tùy chọn)', 'Gender (Optional)', '性别（可选）')}
+                              </label>
+                              <div className="grid grid-cols-3 gap-1">
+                                {(['Nam', 'Nữ', 'Không Muốn Trả Lời'] as GenderOption[]).map((opt) => (
+                                  <button
+                                    key={opt}
+                                    type="button"
+                                    onClick={() => setGender(opt)}
+                                    className={`clsend-chip-interactive min-h-[44px] py-1.5 px-1 rounded-lg text-[11px] font-semibold border cursor-pointer ${
+                                      gender === opt
+                                        ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300'
+                                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                                    }`}
+                                  >
+                                    {opt === 'Nam'
+                                      ? pick('Nam', 'Male', '男')
+                                      : opt === 'Nữ'
+                                      ? pick('Nữ', 'Female', '女')
+                                      : pick('Khác', 'Other', '其他')}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                        </>
+                      )}
+
+                      <button
+                        id="submit-register-btn"
+                        type="submit"
+                        disabled={isLoading}
+                        style={{ '--stagger-index': 8 } as React.CSSProperties}
+                        className="clsend-btn-pop clsend-chip-interactive w-full min-h-[46px] mt-2 py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-sm shadow-lg shadow-emerald-950/50 flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                      >
+                        {isLoading ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin text-slate-950" />
+                            <span>{pick('Đang tạo tài khoản...', 'Creating account...', '正在创建账号...')}</span>
+                          </>
+                        ) : (
+                          <>
+                            <UserPlus className="w-4 h-4 stroke-[2.25]" />
+                            <span>
+                              {registerMethod === 'email'
+                                ? pick('Đăng Ký Bằng Email', 'Sign Up with Email', '使用邮箱注册')
+                                : pick('Đăng Ký Tài Khoản', 'Create Account', '注册账号')}
+                            </span>
+                          </>
+                        )}
+                      </button>
+                    </form>
+                  )}
+                </div>
               )}
             </div>
         </div>

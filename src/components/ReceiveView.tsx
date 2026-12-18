@@ -139,7 +139,6 @@ const ReceiveViewComponent: React.FC = () => {
   } | null>(null);
   const previewAnim = useAnimatedUnmount(Boolean(previewMedia), 180);
   const activePreviewRef = useRef<typeof previewMedia>(null);
-  const autoAcceptedIdsRef = useRef<Set<string>>(new Set());
   if (previewMedia) activePreviewRef.current = previewMedia;
   const displayPreviewMedia = previewMedia || activePreviewRef.current;
   const setPreviewImage = (url: string | null) => setPreviewMedia(url ? { type: 'image', url } : null);
@@ -223,26 +222,9 @@ const ReceiveViewComponent: React.FC = () => {
         items.push(data);
         const isSenderBlocked = Boolean(data.senderId && blockedSet.has(data.senderId));
         const isGuestFiltered = guardMode === 'verified_only' && Boolean(data.senderId?.startsWith('guest_'));
-        const isUnsafeAttachment = data.fileName
-          ? !inspectFileSecurity({ name: data.fileName, type: data.fileType }).isSafe
-          : false;
 
         if (data.status === 'pending' && !isSenderBlocked && !isGuestFiltered) {
           hasNewPending = true;
-          // Only auto-accept if safe file and sender is not filtered/blocked (deduped per transfer ID)
-          if (
-            settings.autoAccept &&
-            !isUnsafeAttachment &&
-            !autoAcceptedIdsRef.current.has(docSnap.id) &&
-            !isFirestoreQuotaCooldownActive()
-          ) {
-            autoAcceptedIdsRef.current.add(docSnap.id);
-            updateDoc(doc(db, 'transfers', docSnap.id), { status: 'completed' }).catch((err) => {
-              if (!markFirestoreWriteError(err)) {
-                console.error(err);
-              }
-            });
-          }
         }
       });
 
@@ -259,7 +241,7 @@ const ReceiveViewComponent: React.FC = () => {
     });
 
     return () => unsubscribe();
-  }, [currentUser, settings.autoAccept, settings.soundEnabled, blockedSet, guardMode]);
+  }, [currentUser, settings.soundEnabled, blockedSet, guardMode]);
 
   // Listen to live WebRTC P2P received files & instant text so user gets them without touching the server
   useEffect(() => {
@@ -455,7 +437,11 @@ const ReceiveViewComponent: React.FC = () => {
     }
 
     setDownloadingIds(prev => ({ ...prev, [item.id]: 'downloading' }));
-    const success = await downloadFileSafely(fileSource, name, undefined, [item.id]);
+    const success = await downloadFileSafely(fileSource, name, undefined, [item.id], {
+      mimeType: item.fileType,
+      isUrlLink: Boolean(item.isUrlLink || item.fileType === 'text/uri-list'),
+      fallbackDataUrl: item.fileData,
+    });
     if (success) {
       setDownloadingIds(prev => ({ ...prev, [item.id]: 'done' }));
       showToast(pick('Đã tải xuống "{name}" thành công!', 'Downloaded "{name}" successfully!', '已成功下载 “{name}”！').replace('{name}', name), 'success');
@@ -751,9 +737,6 @@ const ReceiveViewComponent: React.FC = () => {
               🎮 <strong>{pick('Điều khiển từ xa (Remote):', 'Remote Control:', '遥控器操作：')}</strong>{' '}
               {pick('Dùng phím Mũi tên [⬅️ ➡️] chuyển Tab, [OK] chọn nút, [Back] quay lại.', 'Use Arrow keys [⬅️ ➡️] to switch tabs, [OK] to select, [Back] to return.', '使用方向键 [⬅️ ➡️] 切换标签页，[OK] 确认选择，[返回] 返回。')}
             </span>
-            <span className="flex items-center gap-1 text-emerald-400 font-semibold">
-              {pick('⚡ Tự động nhận tệp (Auto Accept) đang bật cho TV.', '⚡ Auto-accept incoming files is enabled for TV.', '⚡ 已为电视开启自动接收传入文件。')}
-            </span>
           </div>
         </div>
       )}
@@ -796,25 +779,6 @@ const ReceiveViewComponent: React.FC = () => {
 
           {/* Compact Inline Toggles */}
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-3 px-3.5 py-2 rounded-xl bg-slate-950/75 border border-slate-800">
-              <span className="text-xs font-semibold text-slate-200">{t('receive.auto_accept')}</span>
-              <button
-                id="toggle-quick-save-btn"
-                type="button"
-                onClick={() => updateSettings({ autoAccept: !settings.autoAccept })}
-                title={t('receive.auto_accept_sub')}
-                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${
-                  settings.autoAccept ? 'bg-emerald-500' : 'bg-slate-700'
-                }`}
-              >
-                <span
-                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition duration-200 ${
-                    settings.autoAccept ? 'translate-x-4' : 'translate-x-0'
-                  }`}
-                />
-              </button>
-            </div>
-
             <div className="flex items-center gap-3 px-3.5 py-2 rounded-xl bg-slate-950/75 border border-slate-800">
               <span className="text-xs font-semibold text-sky-300 flex items-center gap-1.5">
                 <Cloud className="w-3.5 h-3.5 text-sky-400" />
@@ -1099,7 +1063,7 @@ const ReceiveViewComponent: React.FC = () => {
               const isPresentationDoc = !isImage && !isVideo && !isAudio && !isPdfDoc && hasFile && isPresentationPreviewableFile(item.fileName, item.fileType);
               const isWordDoc = !isImage && !isVideo && !isAudio && !isPdfDoc && !isPresentationDoc && hasFile && isWordPreviewableFile(item.fileName, item.fileType);
               const isSheetDoc = !isImage && !isVideo && !isAudio && !isPdfDoc && !isPresentationDoc && !isWordDoc && hasFile && isSpreadsheetPreviewableFile(item.fileName, item.fileType);
-              const isTextDoc = !isImage && !isVideo && !isAudio && !isPdfDoc && !isPresentationDoc && !isWordDoc && !isSheetDoc && hasFile && isTextPreviewableFile(item.fileName, item.fileType);
+              const isTextDoc = !isImage && !isVideo && !isAudio && !isPdfDoc && !isPresentationDoc && !isWordDoc && !isSheetDoc && hasFile && (item.isUrlLink || item.fileType === 'text/uri-list' || isTextPreviewableFile(item.fileName, item.fileType));
               const viewUrl = item.fileUrl
                 ? item.fileUrl.replace('/api/files/download/', '/api/files/view/').replace('/api/storage/download/', '/api/storage/view/')
                 : '';
@@ -1117,6 +1081,7 @@ const ReceiveViewComponent: React.FC = () => {
               const isUnsafeFile = !fileSafety.isSafe;
               const isGuestSender = Boolean(item.senderId?.startsWith('guest_'));
               const isTeraBox = Boolean(item.isTeraBox || /terabox|1024tera|mirrobox|nephobox|teraboxapp/i.test(item.fileUrl || ''));
+              const isUrlLink = Boolean((item.isUrlLink || item.fileType === 'text/uri-list') && !isTeraBox && !isImage && !isVideo);
               const timeStr = new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
               const senderLabel = item.senderDevice || item.senderName || pick('Thiết bị', 'Device', '设备');
               const firstUrl = item.textContent ? extractUrls(item.textContent)[0] : undefined;
@@ -1454,6 +1419,31 @@ const ReceiveViewComponent: React.FC = () => {
                                 <ExternalLink className="w-3.5 h-3.5" />
                                 <span>TeraBox</span>
                               </a>
+                            ) : isUrlLink && item.fileUrl ? (
+                              <>
+                                <a
+                                  href={item.fileUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                                  title={item.fileUrl}
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                  <span>{pick('Mở link', 'Open link', '打开链接')}</span>
+                                </a>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyText(item.id, item.fileUrl)}
+                                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                                    copiedId === item.id
+                                      ? 'bg-emerald-600 text-white'
+                                      : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
+                                  }`}
+                                >
+                                  {copiedId === item.id ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                                  <span>{copiedId === item.id ? t('receive.copied') : pick('Sao chép', 'Copy', '复制')}</span>
+                                </button>
+                              </>
                             ) : (
                               <button
                                 id={`download-file-${item.id}`}
@@ -1624,7 +1614,7 @@ const ReceiveViewComponent: React.FC = () => {
                   fileName={displayPreviewMedia.name || 'document.txt'}
                   fileSize={displayPreviewMedia.size}
                   mimeType={displayPreviewMedia.mimeType}
-                  onDownload={() => downloadFileSafely(displayPreviewMedia.url, displayPreviewMedia.name || 'document.txt', undefined, displayPreviewMedia.fileId ? [displayPreviewMedia.fileId] : undefined)}
+                  onDownload={() => downloadFileSafely(displayPreviewMedia.url, displayPreviewMedia.name || 'document.txt', undefined, displayPreviewMedia.fileId ? [displayPreviewMedia.fileId] : undefined, { mimeType: displayPreviewMedia.mimeType })}
                 />
               ) : (
                 <img 

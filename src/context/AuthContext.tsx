@@ -16,6 +16,12 @@ import {
   updateProfile,
   getRedirectResult,
   getAdditionalUserInfo,
+  signInWithSupabaseEmailPassword,
+  signUpWithSupabaseEmailPassword,
+  sendSupabaseEmailOtp,
+  verifySupabaseEmailOtp,
+  OAUTH_PROVIDER_LABELS,
+  type SupportedOAuthProvider,
   User as FirebaseUser
 } from '../supabase/authCompat';
 import { 
@@ -31,7 +37,16 @@ import {
   onSnapshot,
   serverTimestamp
 } from '../supabase/firestoreCompat';
-import { auth, db, googleProvider, facebookProvider, githubProvider, handleFirestoreError, OperationType } from '../supabase/config';
+import {
+  auth,
+  db,
+  googleProvider,
+  facebookProvider,
+  githubProvider,
+  OAUTH_PROVIDERS_MAP,
+  handleFirestoreError,
+  OperationType,
+} from '../supabase/config';
 import { UserDevice, DeviceType, AppSettings, AppUser, LoginSession, EmailVerificationRecord, AuthProviderType } from '../types';
 import { detectDeviceType, generateDefaultDeviceName, getRandomColor, isSmartTv, getRecommendedTvDpi, detectBrowserInfo, detectLocationInfo, fetchSpecificLocation } from '../utils/device';
 import { getClientNetworkFingerprint, getCachedClientNetworkFingerprint } from '../utils/networkContext';
@@ -76,16 +91,31 @@ interface AuthContextType {
   loginWithGoogle: () => Promise<void>;
   loginWithFacebook: () => Promise<void>;
   loginWithGithub: () => Promise<void>;
+  loginWithDiscord: () => Promise<void>;
+  loginWithSpotify: () => Promise<void>;
+  loginWithTwitch: () => Promise<void>;
+  loginWithGitlab: () => Promise<void>;
+  loginWithFigma: () => Promise<void>;
+  loginWithBitbucket: () => Promise<void>;
+  loginWithOAuthProvider: (provider: SupportedOAuthProvider) => Promise<void>;
   pendingCredentialLink: {
     email: string;
     providerLabel: string;
-    suggestedProvider: 'google' | 'github' | 'facebook' | null;
+    suggestedProvider: SupportedOAuthProvider | null;
   } | null;
-  confirmPendingCredentialLink: (existingProvider: 'google' | 'facebook' | 'github') => Promise<void>;
+  confirmPendingCredentialLink: (existingProvider: SupportedOAuthProvider) => Promise<void>;
   clearPendingCredentialLink: () => void;
   loginWithEmail: (emailOrUsername: string, pass: string) => Promise<void>;
   loginWithAccount: (usernameOrEmail: string, pass: string) => Promise<void>;
   registerWithEmail: (email: string, pass: string, name: string, deviceName?: string) => Promise<void>;
+  registerWithSupabaseEmail: (
+    email: string,
+    pass: string,
+    displayName?: string,
+    deviceName?: string
+  ) => Promise<{ needsEmailConfirmation: boolean; email: string }>;
+  sendSupabaseEmailMagicOrOtp: (targetEmail: string) => Promise<{ recipientEmail: string }>;
+  verifySupabaseEmailOtpCode: (targetEmail: string, token: string) => Promise<void>;
   registerWithAccount: (
     dataOrUsername: string | {
       username: string;
@@ -217,7 +247,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [pendingCredentialLink, setPendingCredentialLink] = useState<{
     email: string;
     providerLabel: string;
-    suggestedProvider: 'google' | 'github' | 'facebook' | null;
+    suggestedProvider: SupportedOAuthProvider | null;
   } | null>(null);
   useEffect(() => {
     currentUserRef.current = currentUser;
@@ -360,7 +390,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           deviceType: currentType,
           tvModeEnabled: tvActive,
           tvDpiScale: parsed.tvDpiScale || (tvActive ? getRecommendedTvDpi() : 1.0),
-          autoAccept: tvActive ? (parsed.autoAccept ?? true) : (parsed.autoAccept ?? false),
+          autoAccept: false,
           soundEnabled: parsed.soundEnabled ?? true,
           notifyFileTransfer: parsed.notifyFileTransfer ?? true,
           notifyChatMessages: parsed.notifyChatMessages ?? true,
@@ -391,7 +421,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       deviceName: generateDefaultDeviceName(effectiveType),
       deviceType: effectiveType,
       avatarColor: getRandomColor(),
-      autoAccept: isTvEffective,
+      autoAccept: false,
       soundEnabled: true,
       notifyFileTransfer: true,
       notifyChatMessages: true,
@@ -610,50 +640,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
 
-    // Detect Firebase Auth provider ('google' | 'facebook' | 'github' | 'phone')
-    const rawProviderId = user.providerData?.[0]?.providerId || '';
+    // Detect Supabase Auth provider ('google' | 'facebook' | 'github' | 'discord' | 'spotify' | 'twitch' | 'gitlab' | 'figma' | 'bitbucket' | 'email' | 'phone')
+    const rawProviderId = (user.providerData?.[0]?.providerId || '').toLowerCase();
     const detectedAuthProvider: AuthProviderType =
-      rawProviderId === 'facebook.com'
+      rawProviderId === 'facebook.com' || rawProviderId === 'facebook'
         ? 'facebook'
-        : rawProviderId === 'github.com'
+        : rawProviderId === 'github.com' || rawProviderId === 'github'
         ? 'github'
+        : rawProviderId === 'discord' || rawProviderId === 'discord.com'
+        ? 'discord'
+        : rawProviderId === 'spotify' || rawProviderId === 'spotify.com'
+        ? 'spotify'
+        : rawProviderId === 'twitch' || rawProviderId === 'twitch.tv'
+        ? 'twitch'
+        : rawProviderId === 'gitlab' || rawProviderId === 'gitlab.com'
+        ? 'gitlab'
+        : rawProviderId === 'figma' || rawProviderId === 'figma.com'
+        ? 'figma'
+        : rawProviderId === 'bitbucket' || rawProviderId === 'bitbucket.org'
+        ? 'bitbucket'
+        : rawProviderId === 'password' || rawProviderId === 'email'
+        ? 'email'
         : rawProviderId === 'phone' || (!!normFirebasePhone && !user.email)
         ? 'phone'
         : 'google';
 
-    // Discover any sibling ClSend account UIDs linked to this email or phone so cloud files & bans stay synced
+    // Keep each OAuth / Email provider strictly isolated to its own account UID
+    // (never auto-merge sibling accounts or files just because they share an email address)
     const discoveredLinkedUids = new Set<string>();
     const cleanAuthEmail = (user.email || '').trim().toLowerCase();
-    const emailQueries: Promise<void>[] = [];
-    if (cleanAuthEmail) {
-      emailQueries.push(
-        getDocs(query(collection(db, 'accounts'), where('linkedEmail', '==', cleanAuthEmail)))
-          .then((snap) => snap.forEach((d) => { const uid = d.data()?.uid; if (uid && uid !== user.uid) discoveredLinkedUids.add(uid); }))
-          .catch(() => {}),
-        getDocs(query(collection(db, 'accounts'), where('email', '==', cleanAuthEmail)))
-          .then((snap) => snap.forEach((d) => { const uid = d.data()?.uid; if (uid && uid !== user.uid) discoveredLinkedUids.add(uid); }))
-          .catch(() => {}),
-        getDocs(query(collection(db, 'users'), where('linkedEmail', '==', cleanAuthEmail)))
-          .then((snap) => snap.forEach((d) => { if (d.id !== user.uid) discoveredLinkedUids.add(d.id); }))
-          .catch(() => {})
-      );
-    }
-    if (normFirebasePhone) {
-      emailQueries.push(
-        getDocs(query(collection(db, 'accounts'), where('phone', '==', normFirebasePhone)))
-          .then((snap) => snap.forEach((d) => { const uid = d.data()?.uid; if (uid && uid !== user.uid) discoveredLinkedUids.add(uid); }))
-          .catch(() => {}),
-        getDocs(query(collection(db, 'users'), where('phone', '==', normFirebasePhone)))
-          .then((snap) => snap.forEach((d) => { if (d.id !== user.uid) discoveredLinkedUids.add(d.id); }))
-          .catch(() => {}),
-        getDocs(query(collection(db, 'users'), where('linkedPhone', '==', normFirebasePhone)))
-          .then((snap) => snap.forEach((d) => { if (d.id !== user.uid) discoveredLinkedUids.add(d.id); }))
-          .catch(() => {})
-      );
-    }
-    if (emailQueries.length > 0) {
-      await Promise.all(emailQueries);
-    }
 
     const fallbackEmail =
       cleanAuthEmail ||
@@ -783,6 +798,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (detectedAuthProvider === 'facebook') updatePatch.facebookUid = user.uid;
         if (detectedAuthProvider === 'github') updatePatch.githubUid = user.uid;
         if (detectedAuthProvider === 'google') updatePatch.googleUid = user.uid;
+        if (detectedAuthProvider === 'discord') updatePatch.discordUid = user.uid;
+        if (detectedAuthProvider === 'spotify') updatePatch.spotifyUid = user.uid;
+        if (detectedAuthProvider === 'twitch') updatePatch.twitchUid = user.uid;
+        if (detectedAuthProvider === 'gitlab') updatePatch.gitlabUid = user.uid;
+        if (detectedAuthProvider === 'figma') updatePatch.figmaUid = user.uid;
+        if (detectedAuthProvider === 'bitbucket') updatePatch.bitbucketUid = user.uid;
         if (normFirebasePhone) {
           updatePatch.phone = profileData.phone;
           updatePatch.linkedPhone = profileData.linkedPhone;
@@ -821,6 +842,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ...(detectedAuthProvider === 'google' ? { googleUid: user.uid } : {}),
           ...(detectedAuthProvider === 'facebook' ? { facebookUid: user.uid } : {}),
           ...(detectedAuthProvider === 'github' ? { githubUid: user.uid } : {}),
+          ...(detectedAuthProvider === 'discord' ? { discordUid: user.uid } : {}),
+          ...(detectedAuthProvider === 'spotify' ? { spotifyUid: user.uid } : {}),
+          ...(detectedAuthProvider === 'twitch' ? { twitchUid: user.uid } : {}),
+          ...(detectedAuthProvider === 'gitlab' ? { gitlabUid: user.uid } : {}),
+          ...(detectedAuthProvider === 'figma' ? { figmaUid: user.uid } : {}),
+          ...(detectedAuthProvider === 'bitbucket' ? { bitbucketUid: user.uid } : {}),
           authProvider: detectedAuthProvider,
           lastBrowser: detectBrowserInfo(),
           linkedUids: Array.from(discoveredLinkedUids),
@@ -841,7 +868,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         } catch (err) {
           handleFirestoreError(err, OperationType.WRITE, `users/${user.uid}`);
         }
-        setSettings((prev) => ({ ...prev, customAvatarUrl: providerAvatar || undefined }));
+        setSettings((prev) => ({
+          ...prev,
+          customAvatarUrl: providerAvatar || undefined,
+          bannerUrl: undefined,
+          customBio: undefined,
+          customBadgeText: undefined,
+          equippedBadgeId: null,
+        }));
       }
 
       userProfileRef.current = profileData;
@@ -1001,7 +1035,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 const mergedLinkedUids = Array.from(new Set([
                   ...(session.linkedUids || []),
                   ...(profileData.linkedUids || []),
-                  ...(profileData.googleUid ? [profileData.googleUid] : []),
                 ].filter(Boolean)));
                 const enrichedSession: AppUser = {
                   ...session,
@@ -1252,6 +1285,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         throw error;
       }
       if (error?.code === 'auth/popup-blocked') {
+        const isInIframe = typeof window !== 'undefined' && window.self !== window.top;
+        if (isInIframe) {
+          throw error;
+        }
         console.warn(`${providerLabel} popup blocked, falling back to signInWithRedirect...`);
         await signInWithRedirect(auth, provider);
         return;
@@ -1262,7 +1299,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           GithubAuthProvider.credentialFromError(error) ||
           OAuthProvider.credentialFromError(error);
         const conflictEmail = (error?.customData?.email as string) || '';
-        let suggestedProvider: 'google' | 'github' | 'facebook' | null =
+        let suggestedProvider: SupportedOAuthProvider | null =
           providerLabel === 'Google' ? 'facebook' : 'google';
         if (conflictEmail) {
           try {
@@ -1300,14 +1337,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setPendingCredentialLink(null);
   };
 
-  const confirmPendingCredentialLink = async (existingProvider: 'google' | 'facebook' | 'github') => {
+  const confirmPendingCredentialLink = async (existingProvider: SupportedOAuthProvider) => {
     const pending = pendingCredentialRef.current;
-    const targetProvider =
-      existingProvider === 'google'
-        ? googleProvider
-        : existingProvider === 'facebook'
-        ? facebookProvider
-        : githubProvider;
+    const targetProvider = OAUTH_PROVIDERS_MAP[existingProvider] || googleProvider;
 
     isExplicitGoogleLoginRef.current = true;
     try {
@@ -1325,6 +1357,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (pending.providerLabel === 'Facebook') providerPatch.facebookUid = res.user.uid;
           if (pending.providerLabel === 'GitHub') providerPatch.githubUid = res.user.uid;
           if (pending.providerLabel === 'Google') providerPatch.googleUid = res.user.uid;
+          if (pending.providerLabel === 'Discord') providerPatch.discordUid = res.user.uid;
+          if (pending.providerLabel === 'Spotify') providerPatch.spotifyUid = res.user.uid;
+          if (pending.providerLabel === 'Twitch') providerPatch.twitchUid = res.user.uid;
+          if (pending.providerLabel === 'GitLab') providerPatch.gitlabUid = res.user.uid;
+          if (pending.providerLabel === 'Figma') providerPatch.figmaUid = res.user.uid;
+          if (pending.providerLabel === 'Bitbucket') providerPatch.bitbucketUid = res.user.uid;
           if (Object.keys(providerPatch).length > 0) {
             await setDoc(doc(db, 'users', res.user.uid), providerPatch, { merge: true }).catch(() => {});
           }
@@ -1338,22 +1376,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const loginWithGoogle = async () => {
-    return loginWithFirebaseProvider(googleProvider, 'Google');
+  const loginWithOAuthProvider = async (providerId: SupportedOAuthProvider) => {
+    const providerInstance = OAUTH_PROVIDERS_MAP[providerId] || googleProvider;
+    const label = OAUTH_PROVIDER_LABELS[providerId] || providerId;
+    return loginWithFirebaseProvider(providerInstance, label);
   };
 
-  const loginWithFacebook = async () => {
-    return loginWithFirebaseProvider(facebookProvider, 'Facebook');
-  };
-
-  const loginWithGithub = async () => {
-    return loginWithFirebaseProvider(githubProvider, 'GitHub');
-  };
+  const loginWithGoogle = async () => loginWithOAuthProvider('google');
+  const loginWithFacebook = async () => loginWithOAuthProvider('facebook');
+  const loginWithGithub = async () => loginWithOAuthProvider('github');
+  const loginWithDiscord = async () => loginWithOAuthProvider('discord');
+  const loginWithSpotify = async () => loginWithOAuthProvider('spotify');
+  const loginWithTwitch = async () => loginWithOAuthProvider('twitch');
+  const loginWithGitlab = async () => loginWithOAuthProvider('gitlab');
+  const loginWithFigma = async () => loginWithOAuthProvider('figma');
+  const loginWithBitbucket = async () => loginWithOAuthProvider('bitbucket');
 
   const loginWithAccount = async (usernameOrEmail: string, pass: string) => {
     const cleanIdentifier = usernameOrEmail.trim();
     if (!cleanIdentifier) {
-      throw new Error(pickAuth('Vui lòng nhập tên tài khoản.', 'Please enter your username.', '请输入用户名。'));
+      throw new Error(pickAuth('Vui lòng nhập tên tài khoản hoặc Email.', 'Please enter your username or email.', '请输入用户名或邮箱。'));
     }
     if (!pass) {
       throw new Error(pickAuth('Vui lòng nhập mật khẩu tài khoản.', 'Please enter your account password.', '请输入账号密码。'));
@@ -1405,7 +1447,48 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     if (!accountSnap.exists()) {
-      const err = new Error(pickAuth('Tên tài khoản hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại.', 'Incorrect username or password. Please check and try again.', '用户名或密码不正确，请检查后重试。'));
+      // Fallback to native Supabase Email + Password auth when logging in with an Email address
+      if (normalized.includes('@') && isRealEmail(normalized)) {
+        try {
+          isExplicitGoogleLoginRef.current = true;
+          isSuppressingAuthListenerRef.current = true;
+          const supaRes = await signInWithSupabaseEmailPassword(normalized, pass);
+          if (supaRes.user) {
+            const supaBan = await checkUserBanStatus(supaRes.user.email, supaRes.user.uid, {
+              linkedEmail: supaRes.user.email || normalized,
+            });
+            if (supaBan.isBanned) {
+              await signOut(auth);
+              throw new Error(
+                supaBan.message ||
+                  pickAuth('Tài khoản của bạn đã bị DEV cấm tham gia hệ thống.', 'Your account has been banned by DEV.', '您的账号已被 DEV 封禁。')
+              );
+            }
+            await hydrateFirebaseUser(supaRes.user);
+            return;
+          }
+        } catch (supaErr: any) {
+          if (supaErr?.code === 'auth/email-not-confirmed') {
+            throw new Error(
+              pickAuth(
+                'Email này chưa được xác nhận. Vui lòng kiểm tra hộp thư để nhấn liên kết xác nhận hoặc đăng nhập bằng Mã OTP / Magic Link.',
+                'This email is not confirmed yet. Check your inbox or sign in with Magic Link / Email OTP.',
+                '该邮箱尚未验证，请检查收件箱或使用 Magic Link / 邮箱验证码登录。'
+              )
+            );
+          }
+          if (supaErr?.message && !String(supaErr?.code || '').includes('invalid-credential')) {
+            throw supaErr;
+          }
+        } finally {
+          isSuppressingAuthListenerRef.current = false;
+          setTimeout(() => {
+            isExplicitGoogleLoginRef.current = false;
+          }, 1500);
+        }
+      }
+
+      const err = new Error(pickAuth('Tên tài khoản, Email hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại.', 'Incorrect username, email or password. Please check and try again.', '用户名、邮箱或密码不正确，请检查后重试。'));
       (err as any).code = 'auth/user-not-found';
       throw err;
     }
@@ -1430,17 +1513,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw err;
     }
 
-    // Sign out any lingering Firebase Google session on this Chrome profile so it can never hijack this ClSend account
-    if (auth.currentUser) {
-      isSuppressingAuthListenerRef.current = true;
-      try {
-        await signOut(auth);
-      } catch {
-      } finally {
-        setTimeout(() => {
-          isSuppressingAuthListenerRef.current = false;
-        }, 1000);
-      }
+    // Sign out any lingering Supabase OAuth/Email session on this browser so it can never hijack this ClSend account
+    isSuppressingAuthListenerRef.current = true;
+    try {
+      await signOut(auth);
+    } catch {
+    } finally {
+      setTimeout(() => {
+        isSuppressingAuthListenerRef.current = false;
+      }, 1000);
     }
 
     // Load or generate user profile
@@ -1629,8 +1710,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       removePresence(previousUid).catch(() => {});
     }
 
-    // Sign out any lingering Firebase Auth user so it doesn't hijack this switched account on reload
-    if (auth.currentUser && auth.currentUser.uid !== cleanUid) {
+    // Clear any lingering Supabase Auth session if switching to a different UID so it never hijacks on reload
+    if (!auth.currentUser || auth.currentUser.uid !== cleanUid) {
       isSuppressingAuthListenerRef.current = true;
       try {
         await signOut(auth);
@@ -1885,16 +1966,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     await setDoc(doc(db, 'users', uid), newProfile);
 
-    if (auth.currentUser) {
-      isSuppressingAuthListenerRef.current = true;
-      try {
-        await signOut(auth);
-      } catch {
-      } finally {
-        setTimeout(() => {
-          isSuppressingAuthListenerRef.current = false;
-        }, 1000);
-      }
+    isSuppressingAuthListenerRef.current = true;
+    try {
+      await signOut(auth);
+    } catch {
+    } finally {
+      setTimeout(() => {
+        isSuppressingAuthListenerRef.current = false;
+      }, 1000);
     }
 
     const userSession: AppUser = {
@@ -1912,7 +1991,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setCurrentUser(userSession);
     currentUserRef.current = userSession;
     setUserProfile(newProfile);
-    setSettings((prev) => ({ ...prev, deviceName: devName }));
+    setSettings((prev) => ({
+      ...prev,
+      deviceName: devName,
+      customAvatarUrl: undefined,
+      bannerUrl: undefined,
+      customBio: undefined,
+      customBadgeText: undefined,
+      equippedBadgeId: null,
+    }));
     await updatePresence(uid, newProfile);
   };
 
@@ -1920,21 +2007,159 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return registerWithAccount({
       username: name || email,
       pass,
+      email,
       deviceName: customDeviceName,
     });
   };
 
-  const loginAsGuest = async (customDisplayName?: string, customDeviceName?: string) => {
-    if (auth.currentUser) {
-      isSuppressingAuthListenerRef.current = true;
-      try {
-        await signOut(auth);
-      } catch {
-      } finally {
-        setTimeout(() => {
-          isSuppressingAuthListenerRef.current = false;
-        }, 1000);
+  const registerWithSupabaseEmail = async (
+    email: string,
+    pass: string,
+    displayName?: string,
+    customDeviceName?: string
+  ): Promise<{ needsEmailConfirmation: boolean; email: string }> => {
+    const cleanEmail = (email || '').trim().toLowerCase();
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!cleanEmail || !emailRegex.test(cleanEmail) || !isRealEmail(cleanEmail)) {
+      throw new Error(
+        pickAuth(
+          'Địa chỉ Email không hợp lệ. Vui lòng nhập đúng định dạng email.',
+          'Invalid email address format.',
+          '邮箱格式无效。'
+        )
+      );
+    }
+    if (!pass || pass.length < 6) {
+      throw new Error(
+        pickAuth(
+          'Mật khẩu phải có tối thiểu 6 ký tự.',
+          'Password must be at least 6 characters.',
+          '密码至少需要 6 个字符。'
+        )
+      );
+    }
+
+    const banCheck = await checkUserBanStatus(cleanEmail, null, { linkedEmail: cleanEmail });
+    if (banCheck.isBanned) {
+      throw new Error(
+        banCheck.message ||
+          pickAuth('Email này đang bị DEV cấm đăng ký.', 'This email is banned by DEV.', '此邮箱已被 DEV 禁止注册。')
+      );
+    }
+
+    const cleanName = (displayName || '').trim() || cleanEmail.split('@')[0];
+    isExplicitGoogleLoginRef.current = true;
+    isSuppressingAuthListenerRef.current = true;
+    try {
+      const res = await signUpWithSupabaseEmailPassword(cleanEmail, pass, {
+        full_name: cleanName,
+        device_name: customDeviceName?.trim() || settings.deviceName,
+      });
+      if (res.user && !res.needsEmailConfirmation) {
+        await hydrateFirebaseUser(res.user);
       }
+      return { needsEmailConfirmation: res.needsEmailConfirmation, email: cleanEmail };
+    } finally {
+      isSuppressingAuthListenerRef.current = false;
+      setTimeout(() => {
+        isExplicitGoogleLoginRef.current = false;
+      }, 1500);
+    }
+  };
+
+  const sendSupabaseEmailMagicOrOtp = async (targetEmail: string): Promise<{ recipientEmail: string }> => {
+    const cleanEmail = (targetEmail || '').trim().toLowerCase();
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!cleanEmail || !emailRegex.test(cleanEmail) || !isRealEmail(cleanEmail)) {
+      throw new Error(
+        pickAuth(
+          'Email nhập sai định dạng. Vui lòng nhập đúng địa chỉ email (ví dụ: tenban@gmail.com).',
+          'Email address format is invalid. Please enter a valid email address.',
+          '邮箱格式不正确，请输入有效的邮箱地址。'
+        )
+      );
+    }
+
+    const banCheck = await checkUserBanStatus(cleanEmail, null, { linkedEmail: cleanEmail });
+    if (banCheck.isBanned) {
+      throw new Error(
+        banCheck.message ||
+          pickAuth(
+            'Email này đang bị DEV cấm đăng nhập.',
+            'This email has been banned by DEV.',
+            '此邮箱已被 DEV 禁止登录。'
+          )
+      );
+    }
+
+    await sendSupabaseEmailOtp(cleanEmail, { shouldCreateUser: true });
+    return { recipientEmail: cleanEmail };
+  };
+
+  const verifySupabaseEmailOtpCode = async (targetEmail: string, token: string): Promise<void> => {
+    const cleanEmail = (targetEmail || '').trim().toLowerCase();
+    const cleanToken = (token || '').trim().replace(/\s+/g, '');
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!cleanEmail || !emailRegex.test(cleanEmail)) {
+      throw new Error(pickAuth('Email không hợp lệ.', 'Invalid email address.', '邮箱无效。'));
+    }
+    if (!cleanToken || cleanToken.length < 4) {
+      throw new Error(
+        pickAuth(
+          'Vui lòng nhập đầy đủ mã OTP trong hộp thư.',
+          'Please enter the full OTP code from your email.',
+          '请输入邮箱中的完整验证码。'
+        )
+      );
+    }
+
+    isExplicitGoogleLoginRef.current = true;
+    isSuppressingAuthListenerRef.current = true;
+    try {
+      const cred = await verifySupabaseEmailOtp(cleanEmail, cleanToken);
+      if (cred.user) {
+        const banCheck = await checkUserBanStatus(cleanEmail, cred.user.uid, {
+          linkedEmail: cleanEmail,
+        });
+        if (banCheck.isBanned) {
+          await signOut(auth);
+          throw new Error(
+            banCheck.message ||
+              pickAuth('Tài khoản này đã bị DEV cấm đăng nhập.', 'This account is banned by DEV.', '此账号已被 DEV 禁止登录。')
+          );
+        }
+        await hydrateFirebaseUser(cred.user);
+      }
+    } catch (err: any) {
+      const rawMsg = String(err?.message || '').toLowerCase();
+      if (rawMsg.includes('expired') || rawMsg.includes('invalid')) {
+        throw new Error(
+          pickAuth(
+            'Mã OTP không đúng hoặc đã hết hạn. Vui lòng kiểm tra lại hoặc gửi lại mã mới.',
+            'OTP code is incorrect or expired. Please try again or request a new one.',
+            '验证码错误或已过期，请检查或重新发送。'
+          )
+        );
+      }
+      throw err;
+    } finally {
+      isSuppressingAuthListenerRef.current = false;
+      setTimeout(() => {
+        isExplicitGoogleLoginRef.current = false;
+      }, 1500);
+    }
+  };
+
+  const loginAsGuest = async (customDisplayName?: string, customDeviceName?: string) => {
+    isSuppressingAuthListenerRef.current = true;
+    try {
+      await signOut(auth);
+    } catch {
+    } finally {
+      setTimeout(() => {
+        isSuppressingAuthListenerRef.current = false;
+      }, 1000);
     }
 
     // Reuse existing guest UID if already created on this browser to avoid ghost duplicate devices
@@ -1974,7 +2199,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     setUserProfile(profileData);
     localStorage.setItem('cloudsend_user_profile', JSON.stringify(profileData));
-    setSettings((prev) => ({ ...prev, deviceName: devName }));
+    setSettings((prev) => ({
+      ...prev,
+      deviceName: devName,
+      customAvatarUrl: undefined,
+      bannerUrl: undefined,
+      customBio: undefined,
+      customBadgeText: undefined,
+      equippedBadgeId: null,
+    }));
 
     // Persist to users collection in Firestore so guest accounts are first-class peers
     try {
@@ -2120,9 +2353,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     localStorage.removeItem('cloudsend_custom_session');
     localStorage.removeItem('cloudsend_user_profile');
-    if (auth.currentUser) {
-      await signOut(auth);
-    }
+    await signOut(auth).catch(() => {});
+    setSettings((prev) => ({
+      ...prev,
+      customAvatarUrl: undefined,
+      bannerUrl: undefined,
+      customBio: undefined,
+      customBadgeText: undefined,
+      equippedBadgeId: null,
+    }));
     setCurrentUser(null);
     currentUserRef.current = null;
     setUserProfile(null);
@@ -3683,11 +3922,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     loginWithGoogle,
     loginWithFacebook,
     loginWithGithub,
+    loginWithDiscord,
+    loginWithSpotify,
+    loginWithTwitch,
+    loginWithGitlab,
+    loginWithFigma,
+    loginWithBitbucket,
+    loginWithOAuthProvider,
     confirmPendingCredentialLink,
     clearPendingCredentialLink,
     loginWithEmail,
     loginWithAccount,
     registerWithEmail,
+    registerWithSupabaseEmail,
+    sendSupabaseEmailMagicOrOtp,
+    verifySupabaseEmailOtpCode,
     registerWithAccount,
     loginAsGuest,
     logout,
@@ -3717,11 +3966,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     loginWithGoogle,
     loginWithFacebook,
     loginWithGithub,
+    loginWithDiscord,
+    loginWithSpotify,
+    loginWithTwitch,
+    loginWithGitlab,
+    loginWithFigma,
+    loginWithBitbucket,
+    loginWithOAuthProvider,
     confirmPendingCredentialLink,
     clearPendingCredentialLink,
     loginWithEmail,
     loginWithAccount,
     registerWithEmail,
+    registerWithSupabaseEmail,
+    sendSupabaseEmailMagicOrOtp,
+    verifySupabaseEmailOtpCode,
     registerWithAccount,
     loginAsGuest,
     logout,
@@ -3752,11 +4011,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       loginWithGoogle: (...args: Parameters<typeof loginWithGoogle>) => authMethodsRef.current.loginWithGoogle(...args),
       loginWithFacebook: (...args: Parameters<typeof loginWithFacebook>) => authMethodsRef.current.loginWithFacebook(...args),
       loginWithGithub: (...args: Parameters<typeof loginWithGithub>) => authMethodsRef.current.loginWithGithub(...args),
+      loginWithDiscord: (...args: Parameters<typeof loginWithDiscord>) => authMethodsRef.current.loginWithDiscord(...args),
+      loginWithSpotify: (...args: Parameters<typeof loginWithSpotify>) => authMethodsRef.current.loginWithSpotify(...args),
+      loginWithTwitch: (...args: Parameters<typeof loginWithTwitch>) => authMethodsRef.current.loginWithTwitch(...args),
+      loginWithGitlab: (...args: Parameters<typeof loginWithGitlab>) => authMethodsRef.current.loginWithGitlab(...args),
+      loginWithFigma: (...args: Parameters<typeof loginWithFigma>) => authMethodsRef.current.loginWithFigma(...args),
+      loginWithBitbucket: (...args: Parameters<typeof loginWithBitbucket>) => authMethodsRef.current.loginWithBitbucket(...args),
+      loginWithOAuthProvider: (...args: Parameters<typeof loginWithOAuthProvider>) => authMethodsRef.current.loginWithOAuthProvider(...args),
       confirmPendingCredentialLink: (...args: Parameters<typeof confirmPendingCredentialLink>) => authMethodsRef.current.confirmPendingCredentialLink(...args),
       clearPendingCredentialLink: (...args: Parameters<typeof clearPendingCredentialLink>) => authMethodsRef.current.clearPendingCredentialLink(...args),
       loginWithEmail: (...args: Parameters<typeof loginWithEmail>) => authMethodsRef.current.loginWithEmail(...args),
       loginWithAccount: (...args: Parameters<typeof loginWithAccount>) => authMethodsRef.current.loginWithAccount(...args),
       registerWithEmail: (...args: Parameters<typeof registerWithEmail>) => authMethodsRef.current.registerWithEmail(...args),
+      registerWithSupabaseEmail: (...args: Parameters<typeof registerWithSupabaseEmail>) => authMethodsRef.current.registerWithSupabaseEmail(...args),
+      sendSupabaseEmailMagicOrOtp: (...args: Parameters<typeof sendSupabaseEmailMagicOrOtp>) => authMethodsRef.current.sendSupabaseEmailMagicOrOtp(...args),
+      verifySupabaseEmailOtpCode: (...args: Parameters<typeof verifySupabaseEmailOtpCode>) => authMethodsRef.current.verifySupabaseEmailOtpCode(...args),
       registerWithAccount: (...args: Parameters<typeof registerWithAccount>) => authMethodsRef.current.registerWithAccount(...args),
       loginAsGuest: (...args: Parameters<typeof loginAsGuest>) => authMethodsRef.current.loginAsGuest(...args),
       logout: (...args: Parameters<typeof logout>) => authMethodsRef.current.logout(...args),

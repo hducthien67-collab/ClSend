@@ -41,8 +41,6 @@ interface AccountSettingsTabProps {
   pairingCode: string;
   copiedPairingCode: boolean;
   onCopyPairingCode: () => void;
-  autoAccept: boolean;
-  onChangeAutoAccept: (checked: boolean) => void;
   soundEnabled: boolean;
   onChangeSoundEnabled: (checked: boolean) => void;
   guardMode: 'standard' | 'verified_only';
@@ -75,8 +73,6 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
   pairingCode,
   copiedPairingCode,
   onCopyPairingCode,
-  autoAccept,
-  onChangeAutoAccept,
   soundEnabled,
   onChangeSoundEnabled,
   guardMode,
@@ -182,20 +178,7 @@ export const AccountSettingsTab: React.FC<AccountSettingsTabProps> = ({
 
       {/* Tùy chọn hoạt động */}
       <div style={{ '--stagger-index': 2 } as React.CSSProperties} className="clsend-enter-stagger bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-3.5">
-        <label className="flex items-center justify-between cursor-pointer">
-          <div>
-            <div className="text-xs font-semibold text-white">{t('settings.auto_accept_title')}</div>
-            <div className="text-[10px] text-slate-400">{t('settings.auto_accept_desc')}</div>
-          </div>
-          <input
-            type="checkbox"
-            checked={autoAccept}
-            onChange={(e) => onChangeAutoAccept(e.target.checked)}
-            className="w-4 h-4 rounded text-emerald-500 bg-slate-950 border-slate-700 cursor-pointer"
-          />
-        </label>
-
-        <div className="flex items-center justify-between pt-3 border-t border-slate-800">
+        <div className="flex items-center justify-between">
           <div>
             <div className="text-xs font-semibold text-white flex items-center gap-1.5">
               {soundEnabled ? <Volume2 className="w-3.5 h-3.5 text-emerald-400" /> : <VolumeX className="w-3.5 h-3.5 text-slate-500" />}

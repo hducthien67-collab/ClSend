@@ -1186,7 +1186,7 @@ export async function uploadFileToServer(
 
   // Compute hardware WebCrypto SHA-256 fast for small/medium files, skipping heavy pre-upload hashing on large files so uploads start at t=0ms
   let sha256 = '';
-  const shouldPreHash = isJsReadable && (isTemporary ? file.size <= 16 * 1024 * 1024 : file.size <= 64 * 1024 * 1024);
+  const shouldPreHash = isJsReadable && (isTemporary ? file.size <= 4 * 1024 * 1024 : file.size <= 32 * 1024 * 1024);
   if (shouldPreHash) {
     try {
       sha256 = await calculateFullFileSha256(file, (hashPct) => {
@@ -1204,9 +1204,12 @@ export async function uploadFileToServer(
   // -------------------------------------------------------------
   if (sha256) {
     try {
+      const dedupController = new AbortController();
+      const dedupTimeout = setTimeout(() => dedupController.abort(), 1600);
       const tgDedupRes = await fetch('/api/storage/check-telegram-dedup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: dedupController.signal,
         body: JSON.stringify({
           userId,
           sha256,
@@ -1214,8 +1217,9 @@ export async function uploadFileToServer(
           fileName: file.name,
           mimeType,
         }),
-      });
-      const tgDedupJson = await tgDedupRes.json().catch(() => null);
+      }).finally(() => clearTimeout(dedupTimeout));
+      const tgDedupCt = tgDedupRes.headers.get('content-type') || '';
+      const tgDedupJson = tgDedupCt.includes('application/json') ? await tgDedupRes.json().catch(() => null) : null;
       if (tgDedupRes.ok && tgDedupJson?.matched && tgDedupJson.file) {
         if (onProgress) onProgress(100);
         return await cacheAndReturn(file, tgDedupJson.file);
@@ -1568,8 +1572,22 @@ export async function uploadFileToServer(
       }
     }
     if (onProgress) onProgress(100);
+    const shouldPrefixOrigin =
+      typeof window !== 'undefined' &&
+      window.location.protocol === 'https:' &&
+      !/^(localhost|127\.0\.0\.1|tauri\.localhost)$/i.test(window.location.hostname || '');
+    const qualifiedUrl =
+      shouldPrefixOrigin && localRes.url?.startsWith('/')
+        ? `${window.location.origin}${localRes.url}`
+        : localRes.url;
+    const qualifiedViewUrl =
+      shouldPrefixOrigin && localRes.viewUrl?.startsWith('/')
+        ? `${window.location.origin}${localRes.viewUrl}`
+        : localRes.viewUrl;
     return await cacheAndReturn(file, {
       ...localRes,
+      url: qualifiedUrl,
+      viewUrl: qualifiedViewUrl,
       storageType: 'local_disk',
       sha256: sha256 || undefined,
     });

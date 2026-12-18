@@ -168,7 +168,7 @@ export function subscribeUserCloudFiles(
     true
   );
 
-  // 2. Linked UIDs (e.g. from previous Google login linked to this ClSend account)
+  // 2. Explicitly linked UIDs (if the user manually linked another account inside Settings)
   uidList.slice(1, 6).forEach((linkedUid) => {
     subscribeBucket(
       `uid:${linkedUid}`,
@@ -177,25 +177,27 @@ export function subscribeUserCloudFiles(
     );
   });
 
-  // 3. Matching account emails (both lowercase & original casing if different)
-  const rawEmailCandidates = new Set<string>();
-  emailSet.forEach((em) => rawEmailCandidates.add(em));
-  if (currentUser.email && emailSet.has(currentUser.email.trim().toLowerCase())) {
-    rawEmailCandidates.add(currentUser.email.trim());
+  // 3. Only query by email for legacy custom/guest ClSend accounts that lack a linked email collision across OAuth providers
+  const isLegacyCustomAccount =
+    currentUser.authProvider === 'account' ||
+    currentUser.uid.startsWith('u_');
+  if (isLegacyCustomAccount) {
+    const rawEmailCandidates = new Set<string>();
+    emailSet.forEach((em) => rawEmailCandidates.add(em));
+    if (currentUser.email && emailSet.has(currentUser.email.trim().toLowerCase())) {
+      rawEmailCandidates.add(currentUser.email.trim());
+    }
+    Array.from(rawEmailCandidates)
+      .slice(0, 2)
+      .forEach((em) => {
+        if (!em.endsWith('@cloudsend.local')) return;
+        subscribeBucket(
+          `email:${em}`,
+          query(collection(db, 'cloud_files'), where('userEmail', '==', em)),
+          false
+        );
+      });
   }
-  if (userProfile?.linkedEmail && emailSet.has(userProfile.linkedEmail.trim().toLowerCase())) {
-    rawEmailCandidates.add(userProfile.linkedEmail.trim());
-  }
-
-  Array.from(rawEmailCandidates)
-    .slice(0, 4)
-    .forEach((em) => {
-      subscribeBucket(
-        `email:${em}`,
-        query(collection(db, 'cloud_files'), where('userEmail', '==', em)),
-        false
-      );
-    });
 
   return () => {
     isDisposed = true;

@@ -24,6 +24,8 @@ import { useLanguage, pickLang } from '../../context/LanguageContext';
 import { SavedAccountEntry } from '../../utils/savedAccounts';
 import { showGlobalToast } from '../../utils/toast';
 import { AuthProviderType } from '../../types';
+import { OAuthProvidersGrid } from './OAuthProvidersGrid';
+import { type SupportedOAuthProvider } from '../../supabase/authCompat';
 
 interface AccountSwitcherModalProps {
   isOpen: boolean;
@@ -45,9 +47,7 @@ export const AccountSwitcherModal: React.FC<AccountSwitcherModalProps> = ({
     removeSavedAccount,
     loginWithAccount,
     registerWithAccount,
-    loginWithGoogle,
-    loginWithFacebook,
-    loginWithGithub,
+    loginWithOAuthProvider,
     loginAsGuest,
     pendingCredentialLink,
     confirmPendingCredentialLink,
@@ -69,7 +69,7 @@ export const AccountSwitcherModal: React.FC<AccountSwitcherModalProps> = ({
   const [phone, setPhone] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [activeSocialLoading, setActiveSocialLoading] = useState<'google' | 'facebook' | 'github' | null>(null);
+  const [activeSocialLoading, setActiveSocialLoading] = useState<SupportedOAuthProvider | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -117,6 +117,20 @@ export const AccountSwitcherModal: React.FC<AccountSwitcherModalProps> = ({
         return 'Facebook';
       case 'github':
         return 'GitHub';
+      case 'discord':
+        return 'Discord';
+      case 'spotify':
+        return 'Spotify';
+      case 'twitch':
+        return 'Twitch';
+      case 'gitlab':
+        return 'GitLab';
+      case 'figma':
+        return 'Figma';
+      case 'bitbucket':
+        return 'Bitbucket';
+      case 'email':
+        return 'Email';
       case 'guest':
         return pick('Khách', 'Guest', '访客');
       case 'sync':
@@ -241,15 +255,13 @@ export const AccountSwitcherModal: React.FC<AccountSwitcherModalProps> = ({
     }
   };
 
-  const handleSocialSwitch = async (provider: 'google' | 'facebook' | 'github') => {
+  const handleSocialSwitch = async (provider: SupportedOAuthProvider) => {
     setErrorMsg(null);
     clearPendingCredentialLink();
     setIsSubmitting(true);
     setActiveSocialLoading(provider);
     try {
-      if (provider === 'google') await loginWithGoogle();
-      else if (provider === 'facebook') await loginWithFacebook();
-      else await loginWithGithub();
+      await loginWithOAuthProvider(provider);
       showGlobalToast(pick('Đã đăng nhập và lưu vào danh sách đổi nhanh!', 'Signed in and added to quick switcher!', '已登录并加入快速切换列表！'), 'success');
       onClose();
     } catch (err: any) {
@@ -279,7 +291,7 @@ export const AccountSwitcherModal: React.FC<AccountSwitcherModalProps> = ({
     }
   };
 
-  const handleConfirmLink = async (existingProvider: 'google' | 'facebook' | 'github') => {
+  const handleConfirmLink = async (existingProvider: SupportedOAuthProvider) => {
     setErrorMsg(null);
     setIsSubmitting(true);
     setActiveSocialLoading(existingProvider);
@@ -577,32 +589,12 @@ export const AccountSwitcherModal: React.FC<AccountSwitcherModalProps> = ({
                 <div className="flex-1 border-t border-slate-800" />
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => handleSocialSwitch('google')}
-                  className="py-2 px-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 flex items-center justify-center gap-1.5 text-[11px] font-semibold text-slate-200 cursor-pointer disabled:opacity-50"
-                >
-                  {activeSocialLoading === 'google' ? <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" /> : <span>Google</span>}
-                </button>
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => handleSocialSwitch('facebook')}
-                  className="py-2 px-2 rounded-xl bg-slate-950 hover:bg-[#1877F2]/15 border border-slate-800 flex items-center justify-center gap-1.5 text-[11px] font-semibold text-slate-200 cursor-pointer disabled:opacity-50"
-                >
-                  {activeSocialLoading === 'facebook' ? <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1877F2]" /> : <span>Facebook</span>}
-                </button>
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => handleSocialSwitch('github')}
-                  className="py-2 px-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 flex items-center justify-center gap-1.5 text-[11px] font-semibold text-slate-200 cursor-pointer disabled:opacity-50"
-                >
-                  {activeSocialLoading === 'github' ? <Loader2 className="w-3.5 h-3.5 animate-spin text-white" /> : <span>GitHub</span>}
-                </button>
-              </div>
+              <OAuthProvidersGrid
+                compact
+                onSelect={handleSocialSwitch}
+                activeLoading={activeSocialLoading}
+                disabled={isSubmitting}
+              />
 
               <button
                 type="button"
@@ -683,32 +675,12 @@ export const AccountSwitcherModal: React.FC<AccountSwitcherModalProps> = ({
                 <div className="flex-1 border-t border-slate-800" />
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => handleSocialSwitch('google')}
-                  className="py-2 px-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 flex items-center justify-center gap-1.5 text-[11px] font-semibold text-slate-200 cursor-pointer disabled:opacity-50"
-                >
-                  {activeSocialLoading === 'google' ? <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" /> : <span>Google</span>}
-                </button>
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => handleSocialSwitch('facebook')}
-                  className="py-2 px-2 rounded-xl bg-slate-950 hover:bg-[#1877F2]/15 border border-slate-800 flex items-center justify-center gap-1.5 text-[11px] font-semibold text-slate-200 cursor-pointer disabled:opacity-50"
-                >
-                  {activeSocialLoading === 'facebook' ? <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1877F2]" /> : <span>Facebook</span>}
-                </button>
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => handleSocialSwitch('github')}
-                  className="py-2 px-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 flex items-center justify-center gap-1.5 text-[11px] font-semibold text-slate-200 cursor-pointer disabled:opacity-50"
-                >
-                  {activeSocialLoading === 'github' ? <Loader2 className="w-3.5 h-3.5 animate-spin text-white" /> : <span>GitHub</span>}
-                </button>
-              </div>
+              <OAuthProvidersGrid
+                compact
+                onSelect={handleSocialSwitch}
+                activeLoading={activeSocialLoading}
+                disabled={isSubmitting}
+              />
 
               <button
                 type="button"

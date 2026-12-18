@@ -13,6 +13,7 @@ export interface LoadPreviewFileOptions {
   fileId?: string;
   fileName: string;
   fileSize?: number;
+  mimeType?: string;
   maxBytes?: number;
   signal?: AbortSignal;
 }
@@ -69,7 +70,7 @@ function buildSizeLimitError(maxBytes: number): Error {
  * - HTML 404 / JSON API error detection
  */
 export async function loadPreviewFileBlob(options: LoadPreviewFileOptions): Promise<Blob> {
-  const { src, fileId, fileName, fileSize, maxBytes = 60 * 1024 * 1024, signal } = options;
+  const { src, fileId, fileName, fileSize, mimeType, maxBytes = 60 * 1024 * 1024, signal } = options;
 
   if (fileSize && fileSize > maxBytes) {
     throw buildSizeLimitError(maxBytes);
@@ -107,6 +108,10 @@ export async function loadPreviewFileBlob(options: LoadPreviewFileOptions): Prom
     );
   }
 
+  const isUriListLink =
+    mimeType === 'text/uri-list' ||
+    (Boolean(fileName?.endsWith('_link')) && /^https?:\/\//i.test(rawSrc) && !rawSrc.includes('/api/'));
+
   // 2. Data URL
   if (rawSrc.startsWith('data:')) {
     const blob = dataUrlToBlob(rawSrc);
@@ -138,6 +143,11 @@ export async function loadPreviewFileBlob(options: LoadPreviewFileOptions): Prom
     return blob;
   }
 
+  // 3b. Direct URL link item (e.g. x.com_link / text/uri-list): return URL text cleanly without scraping webpage HTML
+  if (isUriListLink && /^https?:\/\//i.test(rawSrc)) {
+    return new Blob([rawSrc], { type: 'text/uri-list;charset=utf-8' });
+  }
+
   // 4. Remote / API URL via verified downloader (handles HTTP 206 + Telegram manifest v2)
   const resolvedUrl = resolveApiUrl(rawSrc);
   const tryFetchVerified = async (urlToFetch: string): Promise<Blob> => {
@@ -160,21 +170,12 @@ export async function loadPreviewFileBlob(options: LoadPreviewFileOptions): Prom
     return blob;
   } catch (err: any) {
     lastErr = err;
-    if (err?.message === 'FILE_NOT_FOUND_ON_SERVER') {
-      throw new Error(
-        pickActiveLang(
-          'Tệp không còn tồn tại trên máy chủ (có thể bộ nhớ tạm đã làm mới hoặc tệp bị xóa).',
-          'File no longer exists on the server (temporary storage may have refreshed or file was deleted).',
-          '文件在服务器上已不存在（临时存储可能已刷新或文件已删除）。'
-        )
-      );
-    }
     if (err?.message && err.message.includes('MB')) throw err;
   }
 
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
 
-  // 5. Fallback A: Proxy stream for Backblaze / Storage endpoints (avoids presigned redirect CORS error)
+  // 5. Fallback A: Proxy stream for Backblaze / Storage / Files endpoints (avoids presigned redirect CORS error)
   if ((resolvedUrl.includes('/api/storage/') || resolvedUrl.includes('/api/files/')) && !resolvedUrl.includes('proxy=1')) {
     try {
       const proxyUrl = `${resolvedUrl}${resolvedUrl.includes('?') ? '&' : '?'}proxy=1`;
@@ -190,7 +191,13 @@ export async function loadPreviewFileBlob(options: LoadPreviewFileOptions): Prom
 
   // 6. Fallback B: External CORS URL proxy via Express /api/proxy-download
   const runtimeOrigin = typeof window !== 'undefined' ? window.location.origin : '';
-  if (/^https?:\/\//i.test(resolvedUrl) && runtimeOrigin && !resolvedUrl.startsWith(runtimeOrigin) && !resolvedUrl.includes('api.telegram.org')) {
+  if (
+    /^https?:\/\//i.test(resolvedUrl) &&
+    runtimeOrigin &&
+    !resolvedUrl.startsWith(runtimeOrigin) &&
+    !resolvedUrl.includes('api.telegram.org') &&
+    !resolvedUrl.includes('/api/telegram/download')
+  ) {
     try {
       const externalProxyUrl = resolveApiUrl(
         `/api/proxy-download?url=${encodeURIComponent(resolvedUrl)}&name=${encodeURIComponent(fileName)}`
@@ -236,6 +243,16 @@ export async function loadPreviewFileBlob(options: LoadPreviewFileOptions): Prom
     }
   } catch (fbErr: any) {
     lastErr = fbErr;
+  }
+
+  if (lastErr?.message === 'FILE_NOT_FOUND_ON_SERVER') {
+    throw new Error(
+      pickActiveLang(
+        'Tệp không còn tồn tại trên máy chủ (có thể bộ nhớ tạm đã làm mới hoặc tệp bị xóa).',
+        'File no longer exists on the server (temporary storage may have refreshed or file was deleted).',
+        '文件在服务器上已不存在（临时存储可能已刷新或文件已删除）。'
+      )
+    );
   }
 
   throw lastErr || new Error(

@@ -1247,6 +1247,8 @@ export async function uploadToTelegram(
         ? Math.min(10, totalParts)
         : !isMobileDevice && candidates.length >= 5
         ? Math.min(7, totalParts)
+        : isMobileDevice && candidates.length >= 12
+        ? Math.min(6, totalParts)
         : isVid || candidates.length >= 5
         ? Math.min(5, totalParts)
         : candidates.length >= 4

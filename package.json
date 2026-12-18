@@ -20,6 +20,7 @@
     "@aws-sdk/client-s3": "^3.1175.0",
     "@aws-sdk/s3-request-presigner": "^3.1175.0",
     "@google/genai": "^2.4.0",
+    "@supabase/server": "^1.10.0",
     "@supabase/supabase-js": "^2.120.1",
     "@tailwindcss/vite": "^4.3.3",
     "@tauri-apps/api": "^2.13.0",

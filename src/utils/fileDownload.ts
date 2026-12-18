@@ -1072,6 +1072,12 @@ async function tryStreamLargeFileToSavePicker(
   }
 }
 
+export interface DownloadOptions {
+  mimeType?: string;
+  isUrlLink?: boolean;
+  fallbackDataUrl?: string;
+}
+
 /**
  * Main safe download function
  */
@@ -1079,7 +1085,8 @@ export async function downloadFileSafely(
   source: string,
   fileName: string,
   onProgress?: (status: 'starting' | 'downloading' | 'completed' | 'error', pct?: number) => void,
-  fallbackCacheKeys?: string[]
+  fallbackCacheKeys?: string[],
+  options?: DownloadOptions
 ): Promise<boolean> {
   if (!source || !source.trim()) {
     notifyDownload(pickActiveLang('Không tìm thấy nguồn dữ liệu tệp để tải về.', 'No file source found to download.', '未找到可下载的文件来源。'), 'error');
@@ -1171,16 +1178,33 @@ export async function downloadFileSafely(
       }
     };
 
+    const isUriListLink =
+      options?.isUrlLink ||
+      options?.mimeType === 'text/uri-list' ||
+      (safeFileName.endsWith('_link') && /^https?:\/\//i.test(fetchUrl) && !fetchUrl.includes('/api/'));
+
+    if (isUriListLink && /^https?:\/\//i.test(fetchUrl)) {
+      const shortcutContent = `[InternetShortcut]\r\nURL=${fetchUrl}\r\n`;
+      const shortcutName = safeFileName.toLowerCase().endsWith('.url') ? safeFileName : `${safeFileName}.url`;
+      const shortcutBlob = new Blob([shortcutContent], { type: 'text/plain;charset=utf-8' });
+      const blobUrl = URL.createObjectURL(shortcutBlob);
+      triggerBrowserSaveHref(blobUrl, shortcutName, 30000);
+      if (onProgress) onProgress('completed', 100);
+      notifyDownload(
+        pickActiveLang('Đã lưu lối tắt liên kết "{name}"!', 'Saved link shortcut "{name}"!', '已保存链接快捷方式“{name}”！').replace('{name}', shortcutName),
+        'success'
+      );
+      return true;
+    }
+
     try {
       const headRes = await fetchWithTimeout(fetchUrl, { method: 'HEAD', cache: 'no-cache' }, 5000);
       if (headRes.ok) {
         const headCt = (headRes.headers.get('content-type') || '').toLowerCase();
-        if (headCt.includes('text/html') && !isHtmlOrMarkupFilename(safeFileName)) {
-          throw new Error('FILE_NOT_FOUND_ON_SERVER');
-        }
-        headSize = Number(headRes.headers.get('content-length') || 0);
-        acceptsRanges = (headRes.headers.get('accept-ranges') || '').toLowerCase().includes('bytes');
-        isExpressStream = (headRes.headers.get('x-clsend-stream') || '').toLowerCase() === 'express';
+        if (!headCt.includes('text/html') || isHtmlOrMarkupFilename(safeFileName)) {
+          headSize = Number(headRes.headers.get('content-length') || 0);
+          acceptsRanges = (headRes.headers.get('accept-ranges') || '').toLowerCase().includes('bytes');
+          isExpressStream = (headRes.headers.get('x-clsend-stream') || '').toLowerCase() === 'express';
 
         const runtimeOrigin = getRuntimeApiOrigin();
         const isClsendBackendEndpoint =
@@ -1253,13 +1277,10 @@ export async function downloadFileSafely(
           );
           return true;
         }
-      } else if (headRes.status === 404 && !telegramOriginalUrl) {
-        throw new Error('FILE_NOT_FOUND_ON_SERVER');
+        }
       }
-    } catch (headErr: any) {
-      if (headErr?.message === 'FILE_NOT_FOUND_ON_SERVER') {
-        throw headErr;
-      }
+    } catch {
+      // Allow GET + fallback resolution even if HEAD fails or returns 404/405
     }
 
     try {
@@ -1281,7 +1302,7 @@ export async function downloadFileSafely(
           isExpressStream
         });
       } catch (primaryErr: any) {
-        if (primaryErr?.message !== 'FILE_NOT_FOUND_ON_SERVER' && fetchUrl.includes('/api/storage/')) {
+        if ((fetchUrl.includes('/api/storage/') || fetchUrl.includes('/api/files/')) && !fetchUrl.includes('proxy=1')) {
           const proxyUrl = `${fetchUrl}${fetchUrl.includes('?') ? '&' : '?'}proxy=1`;
           verifiedBlob = await fetchVerifiedBlobFromUrl(proxyUrl, safeFileName, headSize || undefined, {
             forceRangeProbe: shouldRangeProbe,
@@ -1309,48 +1330,6 @@ export async function downloadFileSafely(
       );
       return true;
     } catch (fetchErr: any) {
-      if (fetchErr?.message === 'FILE_NOT_FOUND_ON_SERVER') {
-        throw fetchErr;
-      }
-
-      // If cross-origin external file URL failed browser CORS fetch, try Express /api/proxy-download then direct save
-      const runtimeOriginForExt = getRuntimeApiOrigin();
-      const isCrossOriginExternal =
-        /^https?:\/\//i.test(fetchUrl) &&
-        !fetchUrl.startsWith(window.location.origin) &&
-        !fetchUrl.startsWith(runtimeOriginForExt) &&
-        !telegramOriginalUrl;
-
-      if (isCrossOriginExternal) {
-        try {
-          const proxyUrl = resolveApiUrl(`/api/proxy-download?url=${encodeURIComponent(fetchUrl)}&name=${encodeURIComponent(safeFileName)}`);
-          const proxiedBlob = await fetchVerifiedBlobFromUrl(proxyUrl, safeFileName, headSize || undefined, {
-            forceRangeProbe: headSize > MAX_PROXY_RANGE_SLICE_BYTES,
-            onProgress: handleSliceProgress
-          });
-          if (cacheKey && proxiedBlob.size <= 15 * 1024 * 1024) {
-            storeFileBlobLocally(cacheKey, proxiedBlob).catch(() => {});
-          }
-          const blobUrl = URL.createObjectURL(proxiedBlob);
-          triggerBrowserSaveHref(blobUrl, safeFileName, 60000);
-          if (onProgress) onProgress('completed');
-          notifyDownload(
-            pickActiveLang('Đã tải về thành công "{name}"!', 'Successfully downloaded "{name}"!', '“{name}”下载成功！').replace('{name}', safeFileName),
-            'success'
-          );
-          return true;
-        } catch {
-          // Proxy absent on static hosting -> delegate to native browser download
-          triggerBrowserSaveHref(fetchUrl, safeFileName, 0);
-          if (onProgress) onProgress('completed');
-          notifyDownload(
-            pickActiveLang('Đang tải xuống "{name}"...', 'Downloading "{name}"...', '正在下载“{name}”...').replace('{name}', safeFileName),
-            'success'
-          );
-          return true;
-        }
-      }
-
       const saveDirectTelegramUrl = async (directUrl: string) => {
         try {
           const directRes = await fetchWithTimeout(directUrl, { method: 'GET', cache: 'no-cache' }, 45000);
@@ -1374,7 +1353,7 @@ export async function downloadFileSafely(
         triggerBrowserSaveHref(directUrl, safeFileName, 0);
       };
 
-      // Only allow raw Telegram CDN direct link fallback if we genuinely extracted a direct api.telegram.org/file/bot URL
+      // Priority Fallback 1: Direct Telegram CDN URL if extracted from legacy URL
       if (telegramOriginalUrl) {
         await saveDirectTelegramUrl(telegramOriginalUrl);
         if (onProgress) onProgress('completed');
@@ -1385,7 +1364,7 @@ export async function downloadFileSafely(
         return true;
       }
 
-      // If `/api/telegram/download?fileId=...&botToken=...` failed, resolve direct Telegram CDN URL via getFile
+      // Priority Fallback 2: Resolve direct Telegram CDN URL via getFile even if /api/telegram/download failed
       const tgParams = extractTelegramParamsFromUrl(fetchUrl);
       if (tgParams) {
         const resolved = await resolveDirectTelegramFileUrl(tgParams.fileId, tgParams.botToken);
@@ -1415,6 +1394,60 @@ export async function downloadFileSafely(
             );
             return true;
           }
+        }
+      }
+
+      // Priority Fallback 3: Inline fallbackDataUrl when provided and remote server endpoint expired
+      if (options?.fallbackDataUrl && options.fallbackDataUrl.startsWith('data:')) {
+        try {
+          const fallbackBlob = dataUrlToBlob(options.fallbackDataUrl);
+          if (fallbackBlob.size > 0) {
+            const blobUrl = URL.createObjectURL(fallbackBlob);
+            triggerBrowserSaveHref(blobUrl, safeFileName, 60000);
+            if (onProgress) onProgress('completed', 100);
+            notifyDownload(
+              pickActiveLang('Đã tải về thành công "{name}"!', 'Successfully downloaded "{name}"!', '“{name}”下载成功！').replace('{name}', safeFileName),
+              'success'
+            );
+            return true;
+          }
+        } catch {}
+      }
+
+      // Priority Fallback 4: Cross-origin external file URL -> Express /api/proxy-download -> native browser save
+      const runtimeOriginForExt = getRuntimeApiOrigin();
+      const isCrossOriginExternal =
+        /^https?:\/\//i.test(fetchUrl) &&
+        !fetchUrl.startsWith(window.location.origin) &&
+        !fetchUrl.startsWith(runtimeOriginForExt) &&
+        !telegramOriginalUrl;
+
+      if (isCrossOriginExternal && fetchErr?.message !== 'FILE_NOT_FOUND_ON_SERVER') {
+        try {
+          const proxyUrl = resolveApiUrl(`/api/proxy-download?url=${encodeURIComponent(fetchUrl)}&name=${encodeURIComponent(safeFileName)}`);
+          const proxiedBlob = await fetchVerifiedBlobFromUrl(proxyUrl, safeFileName, headSize || undefined, {
+            forceRangeProbe: headSize > MAX_PROXY_RANGE_SLICE_BYTES,
+            onProgress: handleSliceProgress
+          });
+          if (cacheKey && proxiedBlob.size <= 15 * 1024 * 1024) {
+            storeFileBlobLocally(cacheKey, proxiedBlob).catch(() => {});
+          }
+          const blobUrl = URL.createObjectURL(proxiedBlob);
+          triggerBrowserSaveHref(blobUrl, safeFileName, 60000);
+          if (onProgress) onProgress('completed');
+          notifyDownload(
+            pickActiveLang('Đã tải về thành công "{name}"!', 'Successfully downloaded "{name}"!', '“{name}”下载成功！').replace('{name}', safeFileName),
+            'success'
+          );
+          return true;
+        } catch {
+          triggerBrowserSaveHref(fetchUrl, safeFileName, 0);
+          if (onProgress) onProgress('completed');
+          notifyDownload(
+            pickActiveLang('Đang tải xuống "{name}"...', 'Downloading "{name}"...', '正在下载“{name}”...').replace('{name}', safeFileName),
+            'success'
+          );
+          return true;
         }
       }
 

@@ -1,9 +1,10 @@
 import { collection, addDoc, query, where, onSnapshot, deleteDoc } from '../supabase/firestoreCompat';
-import { db } from '../supabase/config';
+import { db, supabase } from '../supabase/config';
 import { storeFileBlobLocally } from './idbStorage';
 import { allowIncomingFromPeer } from './peerSafety';
 import { inspectFileSecurity } from './fileSecurity';
-import { setCachedClientNetworkFingerprint } from './networkContext';
+import { getCachedClientNetworkFingerprint, setCachedClientNetworkFingerprint } from './networkContext';
+import { getRuntimeApiOrigin, isPackagedDesktopOrigin } from './apiOrigin';
 
 export type P2PConnectionRoute = 'lan' | 'direct' | 'relay' | 'unknown';
 export type PeerWarmState = 'idle' | 'warming' | 'ready_lan' | 'ready_p2p';
@@ -48,16 +49,22 @@ type P2PReceiveListener = (item: P2PReceivedFile) => void;
 type P2PTextReceiveListener = (item: P2PReceivedText) => void;
 type P2PStatusListener = () => void;
 
-const READ_BLOCK_SIZE = 4 * 1024 * 1024; // 4 MB read-ahead blocks eliminate per-64KB File.slice IPC overhead
+const READ_BLOCK_SIZE_MOBILE = 4 * 1024 * 1024;
+const READ_BLOCK_SIZE_DESKTOP = 8 * 1024 * 1024;
 const HIGH_WATER_MARK = 8 * 1024 * 1024; // 8 MB SCTP pipeline buffer keeps WAN/P2P wire saturated
 const LOW_WATER_MARK = 2 * 1024 * 1024;
-const LAN_HIGH_WATER_MARK = 12 * 1024 * 1024; // 12 MB deeper SCTP buffer maximizes local Wi-Fi/Ethernet throughput
-const LAN_LOW_WATER_MARK = 3 * 1024 * 1024;
+const LAN_HIGH_WATER_MARK = 16 * 1024 * 1024; // 16 MB deeper SCTP buffer maximizes local Wi-Fi/Ethernet throughput
+const LAN_LOW_WATER_MARK = 4 * 1024 * 1024;
 const PROGRESS_THROTTLE_MS = 90;
 const WARM_IDLE_TIMEOUT_MS = 90000;
+const OPFS_FLUSH_BATCH_BYTES = 4 * 1024 * 1024; // Batch OPFS writes into 4 MB Blobs to eliminate per-packet disk IPC stalls
 
 function isMobileClient(): boolean {
   return typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+}
+
+function getReadBlockSize(): number {
+  return isMobileClient() ? READ_BLOCK_SIZE_MOBILE : READ_BLOCK_SIZE_DESKTOP;
 }
 
 function getMaxP2PThresholdBytes(): number {
@@ -65,9 +72,9 @@ function getMaxP2PThresholdBytes(): number {
     typeof navigator !== 'undefined' &&
     Boolean((navigator.storage as any)?.getDirectory);
   if (isMobileClient()) {
-    return hasOpfs ? 500 * 1024 * 1024 : 250 * 1024 * 1024;
+    return hasOpfs ? 1024 * 1024 * 1024 : 300 * 1024 * 1024;
   }
-  return hasOpfs ? 1500 * 1024 * 1024 : 650 * 1024 * 1024;
+  return hasOpfs ? 3000 * 1024 * 1024 : 750 * 1024 * 1024;
 }
 
 function getNegotiatedChunkSize(pc: RTCPeerConnection): number {
@@ -167,6 +174,12 @@ class WebRtcP2PClient {
   private fsFallbackTimer: any = null;
   private keepFirestoreForCall = false;
   private processedSignalIds = new Set<string>();
+  private processedRealtimeSigIds = new Set<string>();
+  private rtInboxChannel: any = null;
+  private rtInboxUid = '';
+  private rtOutboundChannels = new Map<string, { channel: any; timer: any }>();
+  private probeResolvers = new Map<string, (res: { online: boolean; sameNetwork: boolean }) => void>();
+  private lifecycleListenersAttached = false;
 
   private checkResolvers = new Map<string, (res: { online: boolean; sameNetwork: boolean }) => void>();
   private lanListResolvers = new Map<string, (peers: LanSignaledPeer[]) => void>();
@@ -249,6 +262,114 @@ class WebRtcP2PClient {
     return 'idle';
   }
 
+  private attachLifecycleListeners() {
+    if (this.lifecycleListenersAttached || typeof window === 'undefined') return;
+    this.lifecycleListenersAttached = true;
+    const wakeupSignaling = () => {
+      if (this.intentionalClose || !this.uid) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      this.ensureRealtimeBroadcastInbox();
+      if (!this.ws || (this.ws.readyState !== WebSocket.OPEN && this.ws.readyState !== WebSocket.CONNECTING)) {
+        this.reconnectDelayMs = 800;
+        if (this.reconnectTimer) {
+          clearTimeout(this.reconnectTimer);
+          this.reconnectTimer = null;
+        }
+        this.openSocket();
+      }
+    };
+    window.addEventListener('online', wakeupSignaling);
+    window.addEventListener('focus', wakeupSignaling);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', wakeupSignaling);
+    }
+  }
+
+  private ensureRealtimeBroadcastInbox() {
+    if (!supabase || !this.uid || this.intentionalClose) return;
+    if (this.rtInboxChannel && this.rtInboxUid === this.uid) return;
+    this.teardownRealtimeBroadcast();
+    try {
+      const ch = supabase.channel(`clsend:p2p:${this.uid}`, {
+        config: { broadcast: { self: false, ack: false } },
+      });
+      ch.on('broadcast', { event: 'sig' }, ({ payload }: { payload: any }) => {
+        if (!payload || typeof payload !== 'object') return;
+        if (payload.toDeviceId && this.deviceId && payload.toDeviceId !== this.deviceId) {
+          return;
+        }
+        this.handleMessage(payload);
+      });
+      ch.subscribe();
+      this.rtInboxChannel = ch;
+      this.rtInboxUid = this.uid;
+    } catch {}
+  }
+
+  private teardownRealtimeBroadcast() {
+    if (this.rtInboxChannel && supabase) {
+      try {
+        void supabase.removeChannel(this.rtInboxChannel);
+      } catch {}
+    }
+    this.rtInboxChannel = null;
+    this.rtInboxUid = '';
+    for (const entry of this.rtOutboundChannels.values()) {
+      if (entry.timer) clearTimeout(entry.timer);
+      if (supabase) {
+        try {
+          void supabase.removeChannel(entry.channel);
+        } catch {}
+      }
+    }
+    this.rtOutboundChannels.clear();
+  }
+
+  private sendSupabaseBroadcast(targetUid: string, serialized: Record<string, unknown>): boolean {
+    if (!supabase || !targetUid) return false;
+    try {
+      let entry = this.rtOutboundChannels.get(targetUid);
+      if (!entry) {
+        const ch = supabase.channel(`clsend:p2p:${targetUid}`, {
+          config: { broadcast: { self: false, ack: false } },
+        });
+        ch.subscribe();
+        entry = {
+          channel: ch,
+          timer: setTimeout(() => {
+            const cur = this.rtOutboundChannels.get(targetUid);
+            if (cur && cur.channel === ch) {
+              this.rtOutboundChannels.delete(targetUid);
+              try {
+                void supabase?.removeChannel(ch);
+              } catch {}
+            }
+          }, 90000),
+        };
+        this.rtOutboundChannels.set(targetUid, entry);
+      } else {
+        clearTimeout(entry.timer);
+        entry.timer = setTimeout(() => {
+          const cur = this.rtOutboundChannels.get(targetUid);
+          if (cur && cur.channel === entry!.channel) {
+            this.rtOutboundChannels.delete(targetUid);
+            try {
+              void supabase?.removeChannel(entry!.channel);
+            } catch {}
+          }
+        }, 90000);
+      }
+      void entry.channel.send({
+        type: 'broadcast',
+        event: 'sig',
+        payload: serialized,
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   connect(uid: string, deviceId: string, displayName: string, deviceName: string) {
     if (typeof window === 'undefined' || !uid || !deviceId) return;
     if (
@@ -266,15 +387,17 @@ class WebRtcP2PClient {
     this.deviceName = deviceName;
     this.intentionalClose = false;
 
+    this.attachLifecycleListeners();
+    this.ensureRealtimeBroadcastInbox();
     this.openSocket();
 
-    // If WebSocket isn't open within 1.8s (e.g. serverless deployment without WS), enable Firestore signaling fallback
+    // If WebSocket isn't open within 1.5s (e.g. serverless deployment without WS), enable DB signaling fallback
     if (this.fsFallbackTimer) clearTimeout(this.fsFallbackTimer);
     this.fsFallbackTimer = setTimeout(() => {
       if (!this.intentionalClose && (!this.ws || this.ws.readyState !== WebSocket.OPEN)) {
         this.enableFirestoreSignaling();
       }
-    }, 1800);
+    }, 1500);
   }
 
   disconnect() {
@@ -295,6 +418,7 @@ class WebRtcP2PClient {
     }
     this.warmSessions.clear();
     this.disableFirestoreSignaling();
+    this.teardownRealtimeBroadcast();
     try {
       this.ws?.close();
     } catch {}
@@ -390,8 +514,19 @@ class WebRtcP2PClient {
 
   private openSocket() {
     if (typeof window === 'undefined' || this.intentionalClose || !this.uid) return;
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${protocol}//${window.location.host}/ws/signaling`;
+    let wsUrl = '';
+    if (isPackagedDesktopOrigin()) {
+      try {
+        const apiOrigin = getRuntimeApiOrigin();
+        const parsed = new URL(apiOrigin);
+        const wsProto = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+        wsUrl = `${wsProto}//${parsed.host}/ws/signaling`;
+      } catch {}
+    }
+    if (!wsUrl) {
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      wsUrl = `${protocol}//${window.location.host}/ws/signaling`;
+    }
 
     try {
       const sock = new WebSocket(wsUrl);
@@ -451,18 +586,45 @@ class WebRtcP2PClient {
   }
 
   private sendRaw(payload: Record<string, unknown>, allowFirestoreFallback = false): boolean {
+    const targetUid = typeof payload.toUid === 'string' ? payload.toUid : '';
+    const sigId =
+      typeof payload._sigId === 'string' && payload._sigId
+        ? payload._sigId
+        : `s_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const enrichedPayload = targetUid ? { ...payload, _sigId: sigId } : payload;
+
+    let sentWs = false;
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       try {
-        this.ws.send(JSON.stringify(payload));
-        return true;
+        this.ws.send(JSON.stringify(enrichedPayload));
+        sentWs = true;
       } catch {}
     }
 
-    if (allowFirestoreFallback && payload.toUid && this.uid) {
+    // Also broadcast over Supabase Realtime whenever targeting a specific peer (instant cross-origin Vercel <-> Express <-> .exe!)
+    let sentBroadcast = false;
+    if (targetUid && this.uid && (allowFirestoreFallback || String(payload.type || '').startsWith('p2p:') || String(payload.type || '').startsWith('call:') || String(payload.type || '').startsWith('peer:probe'))) {
+      const serialized = JSON.parse(
+        JSON.stringify({
+          ...enrichedPayload,
+          fromUid: this.uid,
+          fromDeviceId: this.deviceId,
+          createdAtMs: Date.now(),
+        })
+      );
+      sentBroadcast = this.sendSupabaseBroadcast(targetUid, serialized);
+      if (!sentWs && allowFirestoreFallback && String(payload.type || '') !== 'peer:probe' && String(payload.type || '') !== 'peer:probe_ack') {
+        this.enableFirestoreSignaling();
+        void addDoc(collection(db, 'p2p_signals'), serialized).catch(() => {});
+      }
+      return sentWs || sentBroadcast || allowFirestoreFallback;
+    }
+
+    if (allowFirestoreFallback && targetUid && this.uid) {
       this.enableFirestoreSignaling();
       const serialized = JSON.parse(
         JSON.stringify({
-          ...payload,
+          ...enrichedPayload,
           fromUid: this.uid,
           fromDeviceId: this.deviceId,
           createdAtMs: Date.now(),
@@ -472,10 +634,20 @@ class WebRtcP2PClient {
       return true;
     }
 
-    return false;
+    return sentWs;
   }
 
   private handleMessage(msg: any) {
+    const sigId = typeof msg._sigId === 'string' ? msg._sigId : '';
+    if (sigId) {
+      if (this.processedRealtimeSigIds.has(sigId)) return;
+      this.processedRealtimeSigIds.add(sigId);
+      if (this.processedRealtimeSigIds.size > 500) {
+        const first = this.processedRealtimeSigIds.values().next().value;
+        if (first) this.processedRealtimeSigIds.delete(first);
+      }
+    }
+
     const type = String(msg.type || '');
     if (type === 'peer:registered') {
       if (msg.network) {
@@ -486,6 +658,32 @@ class WebRtcP2PClient {
     }
     if (type === 'peer:ping') {
       this.sendRaw({ type: 'peer:ping' });
+      return;
+    }
+    if (type === 'peer:probe' && msg.fromUid && msg.probeId) {
+      const myNet = getCachedClientNetworkFingerprint();
+      this.sendRaw(
+        {
+          type: 'peer:probe_ack',
+          probeId: msg.probeId,
+          toUid: msg.fromUid,
+          toDeviceId: msg.fromDeviceId,
+          ipHash: myNet?.ipHash || '',
+          subnetHash: myNet?.subnetHash || '',
+        },
+        true
+      );
+      return;
+    }
+    if (type === 'peer:probe_ack' && msg.probeId) {
+      const resolver = this.probeResolvers.get(String(msg.probeId));
+      if (resolver) {
+        this.probeResolvers.delete(String(msg.probeId));
+        const myNet = getCachedClientNetworkFingerprint();
+        const sameIp = Boolean(myNet?.ipHash && msg.ipHash && myNet.ipHash === msg.ipHash);
+        const sameSubnet = Boolean(myNet?.subnetHash && msg.subnetHash && myNet.subnetHash === msg.subnetHash);
+        resolver({ online: true, sameNetwork: sameIp || sameSubnet });
+      }
       return;
     }
     if (type === 'peer:check_result' && msg.requestId) {
@@ -631,6 +829,8 @@ class WebRtcP2PClient {
       // Per-channel state so multiple files/channels on 1 RTCPeerConnection never collide
       let meta: any = null;
       let chunks: ArrayBuffer[] = [];
+      let opfsPendingChunks: ArrayBuffer[] = [];
+      let opfsPendingBytes = 0;
       let opfsFileHandle: any = null;
       let opfsWritable: any = null;
       let opfsName = '';
@@ -638,8 +838,21 @@ class WebRtcP2PClient {
       let pendingWriteChain: Promise<void> = Promise.resolve();
       let channelDone = false;
 
+      const flushOpfsBatch = async () => {
+        if (!opfsWritable || opfsPendingChunks.length === 0) return;
+        const batch = opfsPendingChunks;
+        opfsPendingChunks = [];
+        opfsPendingBytes = 0;
+        try {
+          await opfsWritable.write(new Blob(batch));
+        } catch {
+          for (const ab of batch) chunks.push(ab);
+        }
+      };
+
       const closeOpfsWritable = async () => {
         if (opfsWritable) {
+          await flushOpfsBatch();
           try {
             await opfsWritable.close();
           } catch {}
@@ -675,6 +888,8 @@ class WebRtcP2PClient {
           blob = new Blob(chunks, { type: mime });
         }
         chunks = [];
+        opfsPendingChunks = [];
+        opfsPendingBytes = 0;
         const fileSize = Number(expectedSize || meta.fileSize || blob.size);
         const fileId = fileIdSuffix ? `${sid}_${fileIdSuffix}` : sid;
         const blobUrl = URL.createObjectURL(blob);
@@ -778,6 +993,8 @@ class WebRtcP2PClient {
             }
             meta = { ...ctrl, fileName: sec.sanitizedName };
             chunks = [];
+            opfsPendingChunks = [];
+            opfsPendingBytes = 0;
             opfsFileHandle = null;
             opfsWritable = null;
             opfsName = '';
@@ -819,10 +1036,10 @@ class WebRtcP2PClient {
           const buf = msgEv.data;
           pendingWriteChain = pendingWriteChain.then(async () => {
             if (opfsWritable) {
-              try {
-                await opfsWritable.write(buf);
-              } catch {
-                chunks.push(buf);
+              opfsPendingChunks.push(buf);
+              opfsPendingBytes += buf.byteLength;
+              if (opfsPendingBytes >= OPFS_FLUSH_BATCH_BYTES) {
+                await flushOpfsBatch();
               }
             } else {
               chunks.push(buf);
@@ -833,10 +1050,10 @@ class WebRtcP2PClient {
           pendingWriteChain = pendingWriteChain.then(async () => {
             const ab = await msgEv.data.arrayBuffer();
             if (opfsWritable) {
-              try {
-                await opfsWritable.write(ab);
-              } catch {
-                chunks.push(ab);
+              opfsPendingChunks.push(ab);
+              opfsPendingBytes += ab.byteLength;
+              if (opfsPendingBytes >= OPFS_FLUSH_BATCH_BYTES) {
+                await flushOpfsBatch();
               }
             } else {
               chunks.push(ab);
@@ -891,14 +1108,48 @@ class WebRtcP2PClient {
     }
   }
 
+  private async probePeerViaBroadcast(
+    targetUid: string,
+    targetDeviceId?: string,
+    timeoutMs = 700
+  ): Promise<{ online: boolean; sameNetwork: boolean }> {
+    if (!supabase || !this.uid || !targetUid) {
+      return { online: Boolean(this.uid && targetUid), sameNetwork: false };
+    }
+    this.ensureRealtimeBroadcastInbox();
+    const probeId = `prb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    return await new Promise<{ online: boolean; sameNetwork: boolean }>((resolve) => {
+      const timer = setTimeout(() => {
+        this.probeResolvers.delete(probeId);
+        resolve({ online: false, sameNetwork: false });
+      }, timeoutMs);
+      this.probeResolvers.set(probeId, (res) => {
+        clearTimeout(timer);
+        resolve(res);
+      });
+      this.sendRaw(
+        {
+          type: 'peer:probe',
+          probeId,
+          toUid: targetUid,
+          toDeviceId: targetDeviceId,
+        },
+        true
+      );
+    });
+  }
+
   async checkPeerOnlineInfo(
     targetUid: string,
     targetDeviceId?: string,
-    timeoutMs = 450
+    timeoutMs = 550
   ): Promise<{ online: boolean; sameNetwork: boolean }> {
+    if (!this.intentionalClose && this.uid && (!this.ws || this.ws.readyState === WebSocket.CLOSED)) {
+      this.openSocket();
+    }
     if (this.ws && this.ws.readyState === WebSocket.CONNECTING) {
       await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, 350);
+        const timer = setTimeout(resolve, 650);
         const sock = this.ws!;
         const onOpen = () => {
           clearTimeout(timer);
@@ -909,35 +1160,46 @@ class WebRtcP2PClient {
       });
     }
 
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-      return {
-        online: Boolean(this.uid && targetUid),
-        sameNetwork: false,
-      };
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      const reqId = `chk_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const wsResult = await new Promise<{ online: boolean; sameNetwork: boolean }>((resolve) => {
+        const timer = setTimeout(() => {
+          this.checkResolvers.delete(reqId);
+          resolve({ online: false, sameNetwork: false });
+        }, timeoutMs);
+        this.checkResolvers.set(reqId, (res) => {
+          clearTimeout(timer);
+          resolve(res);
+        });
+        const ok = this.sendRaw({
+          type: 'peer:check',
+          requestId: reqId,
+          targetUid,
+          targetDeviceId,
+        });
+        if (!ok) {
+          clearTimeout(timer);
+          this.checkResolvers.delete(reqId);
+          resolve({ online: false, sameNetwork: false });
+        }
+      });
+      if (wsResult.online) {
+        return wsResult;
+      }
+      // Receiver may be on Vercel / packaged .exe (without Express WS) while sender is on Express WS: probe via Supabase Broadcast!
+      const broadcastRes = await this.probePeerViaBroadcast(targetUid, targetDeviceId, 650);
+      return broadcastRes;
     }
 
-    const reqId = `chk_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    return await new Promise<{ online: boolean; sameNetwork: boolean }>((resolve) => {
-      const timer = setTimeout(() => {
-        this.checkResolvers.delete(reqId);
-        resolve({ online: false, sameNetwork: false });
-      }, timeoutMs);
-      this.checkResolvers.set(reqId, (res) => {
-        clearTimeout(timer);
-        resolve(res);
-      });
-      const ok = this.sendRaw({
-        type: 'peer:check',
-        requestId: reqId,
-        targetUid,
-        targetDeviceId,
-      });
-      if (!ok) {
-        clearTimeout(timer);
-        this.checkResolvers.delete(reqId);
-        resolve({ online: false, sameNetwork: false });
-      }
-    });
+    if (supabase) {
+      const broadcastRes = await this.probePeerViaBroadcast(targetUid, targetDeviceId, 750);
+      if (broadcastRes.online) return broadcastRes;
+    }
+
+    return {
+      online: Boolean(this.uid && targetUid),
+      sameNetwork: false,
+    };
   }
 
   async checkPeerOnline(targetUid: string, targetDeviceId?: string, timeoutMs = 450): Promise<boolean> {
@@ -1081,14 +1343,14 @@ class WebRtcP2PClient {
 
       const noAnswerTimer = setTimeout(() => {
         if (!answerReceived) {
-          this.sendRaw({ type: 'p2p:cancel', transferSessionId: sessionId, toUid: targetUid, toDeviceId: targetDeviceId }, !usingWs);
+          this.sendRaw({ type: 'p2p:cancel', transferSessionId: sessionId, toUid: targetUid, toDeviceId: targetDeviceId }, true);
           finish(false);
         }
-      }, usingWs ? 2400 : 3800);
+      }, usingWs ? 2600 : 4800);
 
       const iceTimer = setTimeout(() => {
         finish(false);
-      }, usingWs ? 5500 : 7500);
+      }, usingWs ? 6000 : 8500);
 
       controlDc.onmessage = (ev) => {
         if (typeof ev.data !== 'string') return;
@@ -1173,7 +1435,7 @@ class WebRtcP2PClient {
               toDeviceId: targetDeviceId,
               sdp: pc.localDescription,
             },
-            !usingWs
+            true
           );
           if (!sent) finish(false);
         })
@@ -1317,7 +1579,7 @@ class WebRtcP2PClient {
           if (dc.bufferedAmount <= lowWaterMark || dc.readyState !== 'open' || isAborted()) {
             finish();
           }
-        }, 12);
+        }, 8);
       });
 
     return await new Promise<{ ok: boolean; reason?: string }>((resolve) => {
@@ -1365,9 +1627,10 @@ class WebRtcP2PClient {
             })
           );
 
+          const blockReadSize = getReadBlockSize();
           const readBlock = (startOffset: number): Promise<Uint8Array<ArrayBuffer>> | null => {
             if (startOffset >= file.size) return null;
-            const endOffset = Math.min(file.size, startOffset + READ_BLOCK_SIZE);
+            const endOffset = Math.min(file.size, startOffset + blockReadSize);
             return file
               .slice(startOffset, endOffset)
               .arrayBuffer()
@@ -1376,6 +1639,7 @@ class WebRtcP2PClient {
 
           let offset = 0;
           let nextReadPromise = readBlock(0);
+          let sliceStartPerf = performance.now();
 
           while (nextReadPromise && !isAborted() && !channelSettled) {
             const block = await nextReadPromise;
@@ -1390,6 +1654,10 @@ class WebRtcP2PClient {
               }
               if (dc.bufferedAmount > highWaterMark) {
                 await waitBufferDrain();
+                sliceStartPerf = performance.now();
+              } else if (performance.now() - sliceStartPerf >= 20) {
+                await new Promise((r) => setTimeout(r, 0));
+                sliceStartPerf = performance.now();
               }
               const chunkEnd = Math.min(block.byteLength, pos + sendChunkSize);
               dc.send(block.subarray(pos, chunkEnd));
@@ -1414,9 +1682,13 @@ class WebRtcP2PClient {
           );
           emitProgress(99, file.size, true);
 
+          const dynamicAckTimeoutMs = Math.max(
+            25000,
+            Math.min(180000, 20000 + Math.ceil(file.size / (1024 * 1024)) * 250)
+          );
           ackTimer = setTimeout(() => {
             finish({ ok: false, reason: 'ack_timeout' });
-          }, 15000);
+          }, dynamicAckTimeoutMs);
         } catch {
           finish({ ok: false, reason: 'send_stream_error' });
         }

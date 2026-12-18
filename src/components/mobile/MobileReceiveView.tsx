@@ -240,11 +240,24 @@ export const MobileReceiveView: React.FC = () => {
     const source = transfer.fileUrl || transfer.fileData;
     if (!source || !transfer.fileName) return;
 
+    const isTeraBox = Boolean(
+      transfer.isTeraBox || /terabox|1024tera|mirrobox|nephobox|teraboxapp/i.test(source)
+    );
+    if (isTeraBox) {
+      window.open(source, '_blank', 'noopener,noreferrer');
+      showToast(pick('Đang mở tệp trong TeraBox...', 'Opening file in TeraBox...', '正在 TeraBox 中打开文件...'));
+      return;
+    }
+
     if (!transfer.id.startsWith('p2p_')) {
       void updateDoc(doc(db, 'transfers', transfer.id), { status: 'completed' }).catch(() => {});
     }
 
-    void downloadFileSafely(source, transfer.fileName, undefined, [transfer.id]);
+    void downloadFileSafely(source, transfer.fileName, undefined, [transfer.id], {
+      mimeType: transfer.fileType,
+      isUrlLink: Boolean(transfer.isUrlLink || transfer.fileType === 'text/uri-list'),
+      fallbackDataUrl: transfer.fileData,
+    });
   };
 
   const handleAccept = async (id: string) => {
@@ -355,19 +368,6 @@ export const MobileReceiveView: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => updateSettings({ autoAccept: !settings.autoAccept })}
-              className={`min-h-[36px] px-2.5 rounded-xl text-[11px] font-semibold border transition-colors ${
-                settings.autoAccept
-                  ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                  : 'bg-slate-950 border-slate-800 text-slate-400'
-              }`}
-              title={t('receive.auto_accept')}
-            >
-              {settings.autoAccept ? pick('Tự nhận', 'Auto') : pick('Hỏi nhận', 'Ask')}
-            </button>
-
             {mergedTransfers.length > 0 && (
               <button
                 type="button"
@@ -440,31 +440,41 @@ export const MobileReceiveView: React.FC = () => {
             });
             const firstUrl = item.textContent ? extractUrls(item.textContent)[0] : undefined;
 
-            const mediaSrc = resolveApiUrl(item.fileUrl || item.fileData || '');
-            const posterUrl = deriveMediaPosterUrl(item.fileUrl);
+            const viewUrl = item.fileUrl
+              ? item.fileUrl.replace('/api/files/download/', '/api/files/view/').replace('/api/storage/download/', '/api/storage/view/')
+              : '';
+            const mediaSrc = resolveApiUrl(viewUrl || item.fileUrl || item.fileData || '');
+            const posterUrl = deriveMediaPosterUrl(viewUrl || item.fileUrl);
+            const isTeraBox = Boolean(
+              item.isTeraBox || /terabox|1024tera|mirrobox|nephobox|teraboxapp/i.test(item.fileUrl || '')
+            );
             const isImg = Boolean(
               isImageFile({ name: item.fileName, type: item.fileType, url: item.fileUrl }) ||
                 item.fileData?.startsWith('data:image')
             );
             const isVid = !isImg && isVideoFile({ name: item.fileName, type: item.fileType, url: item.fileUrl });
-            const isAudio = !isImg && !isVid && Boolean(item.fileUrl || item.fileData || item.id) && isAudioFile({ name: item.fileName, type: item.fileType, url: item.fileUrl });
-            const isPdfDoc = !isImg && !isVid && !isAudio && Boolean(item.fileUrl || item.fileData || item.id) && isPdfPreviewableFile(item.fileName, item.fileType);
-            const isPptDoc = !isImg && !isVid && !isAudio && !isPdfDoc && Boolean(item.fileUrl || item.fileData || item.id) && isPresentationPreviewableFile(item.fileName, item.fileType);
-            const isWordDoc = !isImg && !isVid && !isAudio && !isPdfDoc && !isPptDoc && Boolean(item.fileUrl || item.fileData || item.id) && isWordPreviewableFile(item.fileName, item.fileType);
-            const isSheetDoc = !isImg && !isVid && !isAudio && !isPdfDoc && !isPptDoc && !isWordDoc && Boolean(item.fileUrl || item.fileData || item.id) && isSpreadsheetPreviewableFile(item.fileName, item.fileType);
-            const isTextDoc = !isImg && !isVid && !isAudio && !isPdfDoc && !isPptDoc && !isWordDoc && !isSheetDoc && Boolean(item.fileUrl || item.fileData || item.id) && isTextPreviewableFile(item.fileName, item.fileType);
+            const isUrlLink = Boolean(
+              (item.isUrlLink || item.fileType === 'text/uri-list') && !isTeraBox && !isImg && !isVid
+            );
+            const isAudio = !isImg && !isVid && !isUrlLink && Boolean(item.fileUrl || item.fileData || item.id) && isAudioFile({ name: item.fileName, type: item.fileType, url: item.fileUrl });
+            const isPdfDoc = !isImg && !isVid && !isUrlLink && !isAudio && Boolean(item.fileUrl || item.fileData || item.id) && isPdfPreviewableFile(item.fileName, item.fileType);
+            const isPptDoc = !isImg && !isVid && !isUrlLink && !isAudio && !isPdfDoc && Boolean(item.fileUrl || item.fileData || item.id) && isPresentationPreviewableFile(item.fileName, item.fileType);
+            const isWordDoc = !isImg && !isVid && !isUrlLink && !isAudio && !isPdfDoc && !isPptDoc && Boolean(item.fileUrl || item.fileData || item.id) && isWordPreviewableFile(item.fileName, item.fileType);
+            const isSheetDoc = !isImg && !isVid && !isUrlLink && !isAudio && !isPdfDoc && !isPptDoc && !isWordDoc && Boolean(item.fileUrl || item.fileData || item.id) && isSpreadsheetPreviewableFile(item.fileName, item.fileType);
+            const isTextDoc = !isImg && !isVid && !isAudio && !isPdfDoc && !isPptDoc && !isWordDoc && !isSheetDoc && Boolean(item.fileUrl || item.fileData || item.id) && (isUrlLink || isTextPreviewableFile(item.fileName, item.fileType));
             const mobileDocKind: 'audio' | 'pdf' | 'presentation' | 'word' | 'spreadsheet' | 'text' =
               isAudio ? 'audio' : isPdfDoc ? 'pdf' : isPptDoc ? 'presentation' : isWordDoc ? 'word' : isSheetDoc ? 'spreadsheet' : 'text';
 
             const openReceivedMedia = () => {
-              if (!mediaSrc || (!isImg && !isVid)) return;
+              const effectiveMediaSrc = mediaSrc || item.fileData || '';
+              if (!effectiveMediaSrc || (!isImg && !isVid)) return;
               openMediaInLargeViewer({
                 source: 'cloud',
                 activeItem: {
                   id: item.id,
                   name: item.fileName || (isVid ? t('player.video_label') : t('player.image_label')),
                   title: item.fileName || (isVid ? t('player.video_label') : t('player.image_label')),
-                  src: mediaSrc,
+                  src: effectiveMediaSrc,
                   thumbnail: item.fileData?.startsWith('data:image') ? item.fileData : null,
                   size: item.fileSize,
                   type: isVid ? 'video' : 'image',
@@ -744,14 +754,40 @@ export const MobileReceiveView: React.FC = () => {
                             </button>
                           )}
 
-                          <button
-                            type="button"
-                            onClick={() => handleDownload(item)}
-                            className="flex-1 min-h-[40px] px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all"
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                            <span>{t('receive.download')}</span>
-                          </button>
+                          {isUrlLink && item.fileUrl ? (
+                            <>
+                              <a
+                                href={item.fileUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex-1 min-h-[40px] px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                                <span>{pick('Mở link', 'Open link', '打开链接')}</span>
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() => handleCopyText(item.fileUrl || '', item.id)}
+                                className={`min-h-[40px] px-3 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all ${
+                                  copiedId === item.id
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
+                                }`}
+                              >
+                                {copiedId === item.id ? <CheckCheck className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                                <span>{copiedId === item.id ? t('receive.copied') : pick('Chép', 'Copy', '复制')}</span>
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleDownload(item)}
+                              className="flex-1 min-h-[40px] px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>{t('receive.download')}</span>
+                            </button>
+                          )}
                         </>
                       )}
                     </div>
@@ -842,7 +878,15 @@ export const MobileReceiveView: React.FC = () => {
                 fileName={displayPreviewDoc.name}
                 fileSize={displayPreviewDoc.size}
                 mimeType={displayPreviewDoc.mimeType}
-                onDownload={() => downloadFileSafely(displayPreviewDoc.url, displayPreviewDoc.name)}
+                onDownload={() =>
+                  downloadFileSafely(
+                    displayPreviewDoc.url,
+                    displayPreviewDoc.name,
+                    undefined,
+                    displayPreviewDoc.fileId ? [displayPreviewDoc.fileId] : undefined,
+                    { mimeType: displayPreviewDoc.mimeType }
+                  )
+                }
               />
             ) : displayPreviewDoc.kind === 'word' ? (
               <WordFilePreview
@@ -851,7 +895,15 @@ export const MobileReceiveView: React.FC = () => {
                 fileName={displayPreviewDoc.name}
                 fileSize={displayPreviewDoc.size}
                 mimeType={displayPreviewDoc.mimeType}
-                onDownload={() => downloadFileSafely(displayPreviewDoc.url, displayPreviewDoc.name)}
+                onDownload={() =>
+                  downloadFileSafely(
+                    displayPreviewDoc.url,
+                    displayPreviewDoc.name,
+                    undefined,
+                    displayPreviewDoc.fileId ? [displayPreviewDoc.fileId] : undefined,
+                    { mimeType: displayPreviewDoc.mimeType }
+                  )
+                }
               />
             ) : displayPreviewDoc.kind === 'spreadsheet' ? (
               <SpreadsheetFilePreview
@@ -860,7 +912,15 @@ export const MobileReceiveView: React.FC = () => {
                 fileName={displayPreviewDoc.name}
                 fileSize={displayPreviewDoc.size}
                 mimeType={displayPreviewDoc.mimeType}
-                onDownload={() => downloadFileSafely(displayPreviewDoc.url, displayPreviewDoc.name)}
+                onDownload={() =>
+                  downloadFileSafely(
+                    displayPreviewDoc.url,
+                    displayPreviewDoc.name,
+                    undefined,
+                    displayPreviewDoc.fileId ? [displayPreviewDoc.fileId] : undefined,
+                    { mimeType: displayPreviewDoc.mimeType }
+                  )
+                }
               />
             ) : (
               <TextFilePreview
@@ -869,7 +929,15 @@ export const MobileReceiveView: React.FC = () => {
                 fileName={displayPreviewDoc.name}
                 fileSize={displayPreviewDoc.size}
                 mimeType={displayPreviewDoc.mimeType}
-                onDownload={() => downloadFileSafely(displayPreviewDoc.url, displayPreviewDoc.name)}
+                onDownload={() =>
+                  downloadFileSafely(
+                    displayPreviewDoc.url,
+                    displayPreviewDoc.name,
+                    undefined,
+                    displayPreviewDoc.fileId ? [displayPreviewDoc.fileId] : undefined,
+                    { mimeType: displayPreviewDoc.mimeType }
+                  )
+                }
               />
             )}
             </div>

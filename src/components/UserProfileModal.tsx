@@ -479,6 +479,27 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ user, anchor
     if (raw === 'github' || mergedUser.githubUid) {
       return { label: 'GitHub', cls: 'bg-violet-500/15 text-violet-300 border-violet-500/30' };
     }
+    if (raw === 'discord') {
+      return { label: 'Discord', cls: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30' };
+    }
+    if (raw === 'spotify') {
+      return { label: 'Spotify', cls: 'bg-green-500/15 text-green-300 border-green-500/30' };
+    }
+    if (raw === 'twitch') {
+      return { label: 'Twitch', cls: 'bg-purple-500/15 text-purple-300 border-purple-500/30' };
+    }
+    if (raw === 'gitlab') {
+      return { label: 'GitLab', cls: 'bg-orange-500/15 text-orange-300 border-orange-500/30' };
+    }
+    if (raw === 'figma') {
+      return { label: 'Figma', cls: 'bg-pink-500/15 text-pink-300 border-pink-500/30' };
+    }
+    if (raw === 'bitbucket') {
+      return { label: 'Bitbucket', cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30' };
+    }
+    if (raw === 'email') {
+      return { label: 'Email', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' };
+    }
     if (raw === 'phone' || emailLower.endsWith('@phone.cloudsend.local')) {
       return { label: pick('SĐT OTP', 'Phone OTP', '手机验证码'), cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30' };
     }

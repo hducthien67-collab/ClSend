@@ -33,6 +33,12 @@ export interface UserDevice {
   googleUid?: string;
   facebookUid?: string;
   githubUid?: string;
+  discordUid?: string;
+  spotifyUid?: string;
+  twitchUid?: string;
+  gitlabUid?: string;
+  figmaUid?: string;
+  bitbucketUid?: string;
   facebookName?: string;
   githubUsername?: string;
   authProvider?: AuthProviderType;
@@ -299,7 +305,21 @@ export interface AppSettings {
   customCursorHotspot?: 'top-left' | 'center';
 }
 
-export type AuthProviderType = 'account' | 'google' | 'facebook' | 'phone' | 'github' | 'guest' | 'sync';
+export type AuthProviderType =
+  | 'account'
+  | 'email'
+  | 'google'
+  | 'facebook'
+  | 'phone'
+  | 'github'
+  | 'discord'
+  | 'spotify'
+  | 'twitch'
+  | 'gitlab'
+  | 'figma'
+  | 'bitbucket'
+  | 'guest'
+  | 'sync';
 
 export interface AppUser {
   uid: string;
@@ -314,6 +334,12 @@ export interface AppUser {
   googleUid?: string;
   facebookUid?: string;
   githubUid?: string;
+  discordUid?: string;
+  spotifyUid?: string;
+  twitchUid?: string;
+  gitlabUid?: string;
+  figmaUid?: string;
+  bitbucketUid?: string;
 }
 
 export interface LoginSession {

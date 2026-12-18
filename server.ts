@@ -17,6 +17,15 @@ import { getSqliteStorageEngine } from './server/sqliteRegistry.ts';
 import { attachWebRtcSignalingHub } from './server/signalingHub.ts';
 import { getNetworkFingerprintFromRequest } from './server/networkFingerprint.ts';
 import { generateClSendLanAgentScript } from './server/lanAgentTemplate.ts';
+import {
+  getSupabaseServerStatus,
+  isSupabaseServerConfigured,
+  verifySupabaseRequest,
+  requireSupabaseAuth,
+  isDeveloperSupabaseUser,
+  resolvePublicSupabaseConfig,
+  type AuthenticatedExpressRequest,
+} from './server/supabaseServer.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -472,8 +481,28 @@ async function startServer() {
     res.json({
       status: 'ok',
       service: 'CLSend API Server',
+      supabaseServerReady: isSupabaseServerConfigured(),
       timestamp: new Date().toISOString(),
       maxUploadBytes: 2 * 1024 * 1024 * 1024
+    });
+  });
+
+  app.get('/api/supabase/status', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.json({
+      success: true,
+      ...getSupabaseServerStatus(),
+    });
+  });
+
+  app.get('/api/supabase/session', requireSupabaseAuth('user'), (req: AuthenticatedExpressRequest, res) => {
+    const ctx = req.supabaseContext;
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.json({
+      success: true,
+      authenticated: true,
+      authMode: ctx?.authMode || 'user',
+      user: ctx?.userClaims || null,
     });
   });
 
@@ -1024,12 +1053,26 @@ async function startServer() {
   });
 
   // ==========================================
-  // SOFT-BAN FILE METADATA MANAGEMENT
+  // SOFT-BAN FILE METADATA MANAGEMENT (Authenticated Admin/Dev only)
   // ==========================================
-  app.post('/api/admin/ban-file', (req, res) => {
+  app.post('/api/admin/ban-file', async (req, res) => {
     try {
-      const { fileId, status } = req.body; // status: 'active' or 'banned'
-      if (!fileId || !['active', 'banned'].includes(status)) {
+      const { data: ctx, error } = await verifySupabaseRequest(req, ['user', 'secret']);
+      if (error || !ctx) {
+        return res.status(error?.status || 401).json({
+          success: false,
+          error: error?.message || 'Yêu cầu xác thực để thực hiện thao tác quản trị.',
+        });
+      }
+      if (!isDeveloperSupabaseUser(ctx)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Bạn không có quyền quản trị để khóa tệp.',
+        });
+      }
+
+      const { fileId, status } = req.body || {}; // status: 'active' or 'banned'
+      if (!fileId || typeof fileId !== 'string' || !['active', 'banned'].includes(status)) {
         return res.status(400).json({ success: false, error: 'Invalid fileId or status' });
       }
 
@@ -1041,7 +1084,7 @@ async function startServer() {
 
       return res.status(404).json({ success: false, error: 'File metadata not found' });
     } catch (err: any) {
-      return res.status(500).json({ success: false, error: err.message });
+      return res.status(500).json({ success: false, error: err?.message || 'Internal error' });
     }
   });
 
@@ -4488,6 +4531,75 @@ Return strictly valid JSON:
   });
 
   // ==========================================================
+  // EPHEMERAL OAUTH POPUP BRIDGE (AI Studio Preview Iframe Safe)
+  // ==========================================================
+  const oauthBridgeStore = new Map<
+    string,
+    {
+      payload: {
+        provider?: string;
+        access_token?: string;
+        refresh_token?: string;
+        code?: string;
+        error?: string;
+        error_description?: string;
+      };
+      expiresAt: number;
+    }
+  >();
+
+  const pruneOAuthBridgeStore = () => {
+    const now = Date.now();
+    for (const [k, v] of oauthBridgeStore.entries()) {
+      if (v.expiresAt <= now) {
+        oauthBridgeStore.delete(k);
+      }
+    }
+  };
+
+  app.post('/api/auth/oauth-bridge', (req, res) => {
+    try {
+      pruneOAuthBridgeStore();
+      const { nonce, provider, access_token, refresh_token, code, error, error_description } = req.body || {};
+      const cleanNonce = typeof nonce === 'string' ? nonce.trim() : '';
+      if (!/^[a-zA-Z0-9_-]{12,96}$/.test(cleanNonce)) {
+        return res.status(400).json({ success: false, error: 'Invalid OAuth bridge nonce' });
+      }
+      if (!access_token && !code && !error && !error_description) {
+        return res.status(400).json({ success: false, error: 'Empty OAuth bridge payload' });
+      }
+      oauthBridgeStore.set(cleanNonce, {
+        payload: {
+          provider: typeof provider === 'string' ? provider : undefined,
+          access_token: typeof access_token === 'string' ? access_token : undefined,
+          refresh_token: typeof refresh_token === 'string' ? refresh_token : undefined,
+          code: typeof code === 'string' ? code : undefined,
+          error: typeof error === 'string' ? error : undefined,
+          error_description: typeof error_description === 'string' ? error_description : undefined,
+        },
+        expiresAt: Date.now() + 3 * 60 * 1000,
+      });
+      return res.json({ success: true });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'OAuth bridge error' });
+    }
+  });
+
+  app.get('/api/auth/oauth-bridge/:nonce', (req, res) => {
+    pruneOAuthBridgeStore();
+    const cleanNonce = String(req.params?.nonce || '').trim();
+    if (!/^[a-zA-Z0-9_-]{12,96}$/.test(cleanNonce)) {
+      return res.status(400).json({ ready: false, error: 'Invalid OAuth bridge nonce' });
+    }
+    const entry = oauthBridgeStore.get(cleanNonce);
+    if (!entry) {
+      return res.json({ ready: false });
+    }
+    oauthBridgeStore.delete(cleanNonce);
+    return res.json({ ready: true, ...entry.payload });
+  });
+
+  // ==========================================================
   // REAL CLIENT LOCATION DETECTION (City, Region, Country)
   // ==========================================================
   app.get('/api/auth/detect-location', async (req, res) => {
@@ -5220,8 +5332,7 @@ exit
   };
 
   const injectRuntimeSupabaseConfig = (html: string) => {
-    const supaUrl = (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '').trim();
-    const supaKey = (process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '').trim();
+    const { url: supaUrl, publishableKey: supaKey } = resolvePublicSupabaseConfig();
     if (!supaUrl || !supaKey) return html;
     const scriptTag = `<script>window.__CLSEND_SUPABASE_CONFIG__=${JSON.stringify({ supabaseUrl: supaUrl, supabaseAnonKey: supaKey })};</script>`;
     return html.replace(/<head\b[^>]*>/i, m => m + scriptTag);

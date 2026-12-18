@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useAuth, getClientDeviceId } from '../context/AuthContext';
 import { useLanguage, pickLang, getLocaleTag } from '../context/LanguageContext';
 import { auth } from '../supabase/config';
+import { isSocialOAuthProviderId } from '../supabase/authCompat';
 import { 
   X, 
   User, 
@@ -221,7 +222,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   // Device & Preference Form States
   const [deviceName, setDeviceName] = useState(settings.deviceName);
-  const [autoAccept, setAutoAccept] = useState(settings.autoAccept);
   const [soundEnabled, setSoundEnabled] = useState(settings.soundEnabled);
   const [notifyFileTransfer, setNotifyFileTransfer] = useState(settings.notifyFileTransfer ?? true);
   const [notifyChatMessages, setNotifyChatMessages] = useState(settings.notifyChatMessages ?? true);
@@ -346,9 +346,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   // Gmail OTP Verification & Linking
   const isSocialOnlyAccount = Boolean(
     !userProfile?.username &&
-      auth.currentUser?.providerData?.some(
-        (p: any) => p.providerId === 'google.com' || p.providerId === 'facebook.com' || p.providerId === 'github.com'
-      )
+      auth.currentUser?.providerData?.some((p: any) => isSocialOAuthProviderId(p.providerId))
   );
   const isGoogleUser = Boolean(
     auth.currentUser?.providerData?.some((p: any) => p.providerId === 'google.com')
@@ -405,7 +403,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     if (isOpen) {
       setDeviceName(settings.deviceName);
       setAvatarColor(settings.avatarColor);
-      setAutoAccept(settings.autoAccept);
       setSoundEnabled(settings.soundEnabled);
       setNotifyFileTransfer(settings.notifyFileTransfer ?? true);
       setNotifyChatMessages(settings.notifyChatMessages ?? true);
@@ -590,7 +587,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     await updateSettings({
       deviceName: nextDeviceName,
       avatarColor,
-      autoAccept,
       soundEnabled,
       notifyFileTransfer,
       notifyChatMessages,
@@ -816,7 +812,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   }
 
   const displayName = userProfile?.displayName || currentUser?.displayName || pick('Người dùng ClSend', 'ClSend User', 'ClSend 用户');
-  const displayUsername = rawUsername || 'hducthien';
+  const displayUsername = rawUsername || currentUser?.email?.split('@')[0] || 'user';
   const displayAvatar = customAvatarUrl || currentUser?.photoURL || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(displayName)}`;
 
   if (activeTab === 'profile_appearance') {
@@ -1113,8 +1109,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               pairingCode={pairingCode}
               copiedPairingCode={copiedPairingCode}
               onCopyPairingCode={handleCopyPairingCode}
-              autoAccept={autoAccept}
-              onChangeAutoAccept={setAutoAccept}
               soundEnabled={soundEnabled}
               onChangeSoundEnabled={setSoundEnabled}
               guardMode={guardMode}

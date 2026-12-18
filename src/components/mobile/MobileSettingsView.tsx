@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useAuth, getClientDeviceId } from '../../context/AuthContext';
 import { useLanguage, pickLang, getLocaleTag } from '../../context/LanguageContext';
 import { auth } from '../../supabase/config';
+import { isSocialOAuthProviderId } from '../../supabase/authCompat';
 import {
   ChevronLeft,
   ChevronRight,
@@ -213,7 +214,6 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
 
   // Form states
   const [deviceName, setDeviceName] = useState(settings.deviceName);
-  const [autoAccept, setAutoAccept] = useState(settings.autoAccept);
   const [soundEnabled, setSoundEnabled] = useState(settings.soundEnabled);
   const [notifyFileTransfer, setNotifyFileTransfer] = useState(settings.notifyFileTransfer ?? true);
   const [notifyChatMessages, setNotifyChatMessages] = useState(settings.notifyChatMessages ?? true);
@@ -311,9 +311,7 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
   // Email OTP Linking
   const isSocialOnlyAccount = Boolean(
     !userProfile?.username &&
-      auth.currentUser?.providerData?.some(
-        (p: any) => p.providerId === 'google.com' || p.providerId === 'facebook.com' || p.providerId === 'github.com'
-      )
+      auth.currentUser?.providerData?.some((p: any) => isSocialOAuthProviderId(p.providerId))
   );
   const isLinkedEmail = Boolean(
     currentUser?.email && !currentUser.email.includes('@cloudsend.local') && !currentUser.email.startsWith('guest_')
@@ -429,7 +427,6 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
     if (!isOpen) return;
     setDeviceName(settings.deviceName);
     setAvatarColor(settings.avatarColor);
-    setAutoAccept(settings.autoAccept);
     setSoundEnabled(settings.soundEnabled);
     setNotifyFileTransfer(settings.notifyFileTransfer ?? true);
     setNotifyChatMessages(settings.notifyChatMessages ?? true);
@@ -527,13 +524,6 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
     await handleProfileMediaFile(file, 'banner');
   };
 
-  const handleToggleAutoAccept = async () => {
-    const next = !autoAccept;
-    setAutoAccept(next);
-    await updateSettings({ autoAccept: next });
-    showQuickToast(t('settings.save_success_toast'));
-  };
-
   const handleToggleSound = async () => {
     const next = !soundEnabled;
     setSoundEnabled(next);
@@ -550,7 +540,6 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
     await updateSettings({
       deviceName: nextDeviceName,
       avatarColor,
-      autoAccept,
       soundEnabled,
       notifyFileTransfer,
       notifyChatMessages,
@@ -1062,42 +1051,6 @@ export const MobileSettingsView: React.FC<MobileSettingsViewProps> = ({
                     </div>
                     <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
                   </button>
-
-                  {/* Native iOS-style Switch: Auto-Accept */}
-                  <div className="min-h-[60px] px-4 py-2.5 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-full bg-sky-500/15 border border-sky-500/25 flex items-center justify-center shrink-0">
-                        <DownloadCloud className="w-4 h-4 text-sky-400" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold text-white">
-                          {t('settings.quick_save', 'Tự động nhận tệp')}
-                        </div>
-                        <div className="text-xs text-slate-400 truncate">
-                          {t('settings.auto_accept_desc', 'Lưu trực tiếp tệp gửi tới mà không cần bấm')}
-                        </div>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={autoAccept}
-                      onClick={handleToggleAutoAccept}
-                      className="min-w-[52px] min-h-[44px] flex items-center justify-end cursor-pointer shrink-0"
-                    >
-                      <span
-                        className={`w-12 h-7 rounded-full p-1 transition-colors flex items-center ${
-                          autoAccept ? 'bg-emerald-500' : 'bg-slate-700'
-                        }`}
-                      >
-                        <span
-                          className={`w-5 h-5 rounded-full bg-white shadow transition-transform ${
-                            autoAccept ? 'translate-x-5' : 'translate-x-0'
-                          }`}
-                        />
-                      </span>
-                    </button>
-                  </div>
 
                   {/* Native iOS-style Switch: Notification Sound */}
                   <div className="min-h-[60px] px-4 py-2.5 flex items-center justify-between gap-2">

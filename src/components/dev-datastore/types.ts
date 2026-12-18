@@ -182,14 +182,34 @@ export const evaluateOnlineStatus = (lastSeen?: string, status?: string) => {
   }
 };
 
-export const resolveUserLoginProvider = (u: any): 'google' | 'github' | 'facebook' | 'phone' | 'account' | 'guest' => {
+export const resolveUserLoginProvider = (u: any): string => {
   const raw = u?.authProvider;
-  if (raw === 'google' || raw === 'github' || raw === 'facebook' || raw === 'phone' || raw === 'account' || raw === 'guest') {
+  if (
+    raw === 'google' ||
+    raw === 'github' ||
+    raw === 'facebook' ||
+    raw === 'discord' ||
+    raw === 'spotify' ||
+    raw === 'twitch' ||
+    raw === 'gitlab' ||
+    raw === 'figma' ||
+    raw === 'bitbucket' ||
+    raw === 'email' ||
+    raw === 'phone' ||
+    raw === 'account' ||
+    raw === 'guest'
+  ) {
     return raw;
   }
   if (u?.facebookUid) return 'facebook';
   if (u?.githubUid) return 'github';
   if (u?.googleUid) return 'google';
+  if (u?.discordUid) return 'discord';
+  if (u?.spotifyUid) return 'spotify';
+  if (u?.twitchUid) return 'twitch';
+  if (u?.gitlabUid) return 'gitlab';
+  if (u?.figmaUid) return 'figma';
+  if (u?.bitbucketUid) return 'bitbucket';
   const email = String(u?.email || '').toLowerCase();
   const uid = String(u?.uid || u?.id || '');
   if (u?.isGuest || uid.startsWith('guest_') || email.includes('@guest.cloudsend')) return 'guest';

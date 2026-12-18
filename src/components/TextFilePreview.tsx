@@ -11,6 +11,7 @@ import {
   RefreshCw,
   ZoomIn,
   ZoomOut,
+  ExternalLink,
 } from 'lucide-react';
 import { useLanguage, pickLang } from '../context/LanguageContext';
 import { formatFileSize } from '../utils/device';
@@ -90,6 +91,7 @@ export const TextFilePreview: React.FC<TextFilePreviewProps> = ({
   fileId,
   fileName,
   fileSize,
+  mimeType,
   initialText,
   onDownload,
   maxHeightClass = 'h-full',
@@ -129,6 +131,7 @@ export const TextFilePreview: React.FC<TextFilePreviewProps> = ({
           fileId,
           fileName,
           fileSize,
+          mimeType,
           maxBytes: MAX_TEXT_DOWNLOAD_BYTES,
           signal: controller.signal,
         });
@@ -159,7 +162,7 @@ export const TextFilePreview: React.FC<TextFilePreviewProps> = ({
       cancelled = true;
       controller.abort();
     };
-  }, [src, fileId, fileName, fileSize, initialText, reloadTick]);
+  }, [src, fileId, fileName, fileSize, mimeType, initialText, reloadTick]);
 
   const lines = useMemo(() => {
     if (!content) return [''];
@@ -297,6 +300,19 @@ export const TextFilePreview: React.FC<TextFilePreviewProps> = ({
             <WrapText className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">{pick('Xuống dòng', 'Wrap', '换行')}</span>
           </button>
+
+          {/^https?:\/\/\S+$/i.test(content.trim()) && (
+            <a
+              href={content.trim()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 border bg-emerald-600/20 hover:bg-emerald-600/30 border-emerald-500/40 text-emerald-300 transition-colors cursor-pointer"
+              title={content.trim()}
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>{pick('Mở link', 'Open link', '打开链接')}</span>
+            </a>
+          )}
 
           <button
             type="button"
