@@ -20,40 +20,57 @@ export interface LanDiscoveredPeer {
   lastSeenMs: number;
 }
 
-export async function probeLocalLanAgent(timeoutMs = 700): Promise<LanAgentHealth | null> {
+const AGENT_OFFLINE_BACKOFF_MS = 60_000;
+let lastProbeFailureAt = 0;
+
+export async function probeLocalLanAgent(timeoutMs = 700, force = false): Promise<LanAgentHealth | null> {
   if (typeof window === 'undefined') return null;
+  if (!force && lastProbeFailureAt > 0 && Date.now() - lastProbeFailureAt < AGENT_OFFLINE_BACKOFF_MS) {
+    return null;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort('timeout'), timeoutMs);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
     const res = await fetch(`${AGENT_BASE_URL}/health`, {
       method: 'GET',
       cache: 'no-store',
       signal: controller.signal,
     });
-    clearTimeout(timer);
-    if (!res.ok) return null;
+    if (!res.ok) {
+      lastProbeFailureAt = Date.now();
+      return null;
+    }
     const data = await res.json();
-    return data?.ok ? (data as LanAgentHealth) : null;
-  } catch {
+    if (data?.ok) {
+      lastProbeFailureAt = 0;
+      return data as LanAgentHealth;
+    }
+    lastProbeFailureAt = Date.now();
     return null;
+  } catch {
+    lastProbeFailureAt = Date.now();
+    return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
 export async function fetchDiscoveredLanAgentPeers(timeoutMs = 800): Promise<LanDiscoveredPeer[]> {
   if (typeof window === 'undefined') return [];
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort('timeout'), timeoutMs);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
     const res = await fetch(`${AGENT_BASE_URL}/lan-peers`, {
       cache: 'no-store',
       signal: controller.signal,
     });
-    clearTimeout(timer);
     if (!res.ok) return [];
     const data = await res.json();
     return Array.isArray(data?.peers) ? data.peers : [];
   } catch {
     return [];
+  } finally {
+    clearTimeout(timer);
   }
 }
 

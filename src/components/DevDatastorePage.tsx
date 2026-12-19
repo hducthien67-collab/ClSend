@@ -83,7 +83,9 @@ export const DevDatastorePage: React.FC<DevDatastorePageProps> = ({ onBackToApp,
   const [roomFilter, setRoomFilter] = useState<'all' | 'public' | 'private' | 'violating'>('all');
   const [roomViolationSeverity, setRoomViolationSeverity] = useState<'all' | 'light' | 'medium' | 'heavy' | 'critical'>('all');
   const [userFilter, setUserFilter] = useState<'all' | 'online' | 'offline' | 'violating'>('all');
-  const [userProviderFilter, setUserProviderFilter] = useState<'all' | 'google' | 'github' | 'facebook' | 'other'>('all');
+  const [userProviderFilter, setUserProviderFilter] = useState<
+    'all' | 'google' | 'facebook' | 'github' | 'discord' | 'twitch' | 'gitlab' | 'figma' | 'bitbucket' | 'other'
+  >('all');
   const [userViolationSeverity, setUserViolationSeverity] = useState<'all' | 'light' | 'medium' | 'heavy' | 'critical'>('all');
   const [violatorFilter, setViolatorFilter] = useState<'all' | 'light' | 'medium' | 'heavy' | 'critical'>('all');
   const [violatorTarget, setViolatorTarget] = useState<'users' | 'rooms'>('users');
@@ -846,14 +848,24 @@ export const DevDatastorePage: React.FC<DevDatastorePageProps> = ({ onBackToApp,
     const counts = {
       all: evaluatedUsersWithViolations.length,
       google: 0,
-      github: 0,
       facebook: 0,
+      github: 0,
+      discord: 0,
+      twitch: 0,
+      gitlab: 0,
+      figma: 0,
+      bitbucket: 0,
       other: 0,
     };
     evaluatedUsersWithViolations.forEach((u) => {
       if (userMatchesProviderFilter(u, 'google')) counts.google += 1;
-      if (userMatchesProviderFilter(u, 'github')) counts.github += 1;
       if (userMatchesProviderFilter(u, 'facebook')) counts.facebook += 1;
+      if (userMatchesProviderFilter(u, 'github')) counts.github += 1;
+      if (userMatchesProviderFilter(u, 'discord')) counts.discord += 1;
+      if (userMatchesProviderFilter(u, 'twitch')) counts.twitch += 1;
+      if (userMatchesProviderFilter(u, 'gitlab')) counts.gitlab += 1;
+      if (userMatchesProviderFilter(u, 'figma')) counts.figma += 1;
+      if (userMatchesProviderFilter(u, 'bitbucket')) counts.bitbucket += 1;
       if (userMatchesProviderFilter(u, 'other')) counts.other += 1;
     });
     return counts;

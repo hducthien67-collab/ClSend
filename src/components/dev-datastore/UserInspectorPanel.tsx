@@ -267,11 +267,22 @@ export const UserInspectorPanel: React.FC<UserInspectorPanelProps> = ({
           ...(uData.googleUid ? [uData.googleUid] : []),
           ...(uData.facebookUid ? [uData.facebookUid] : []),
           ...(uData.githubUid ? [uData.githubUid] : []),
+          ...(uData.discordUid ? [uData.discordUid] : []),
+          ...(uData.twitchUid ? [uData.twitchUid] : []),
+          ...(uData.gitlabUid ? [uData.gitlabUid] : []),
+          ...(uData.figmaUid ? [uData.figmaUid] : []),
+          ...(uData.bitbucketUid ? [uData.bitbucketUid] : []),
         ].filter(Boolean)));
         const providerLabelMap: Record<string, string> = {
           google: 'Google OAuth',
           facebook: 'Facebook OAuth',
           github: 'GitHub OAuth',
+          discord: 'Discord OAuth',
+          twitch: 'Twitch OAuth',
+          gitlab: 'GitLab OAuth',
+          figma: 'Figma OAuth',
+          bitbucket: 'Bitbucket OAuth',
+          email: 'Email & Mật khẩu',
           phone: 'Số điện thoại (OTP SMS)',
           account: 'Tài khoản ClSend',
           sync: 'Đồng bộ QR / PIN',
@@ -279,7 +290,25 @@ export const UserInspectorPanel: React.FC<UserInspectorPanelProps> = ({
         };
         const effectiveProvider = uData.authProvider
           ? (providerLabelMap[uData.authProvider] || uData.authProvider)
-          : (uData.uid?.startsWith('guest_') ? 'Chế độ Khách (Ẩn danh)' : uData.googleUid ? 'Google OAuth' : 'Tài khoản hệ thống');
+          : (uData.uid?.startsWith('guest_')
+            ? 'Chế độ Khách (Ẩn danh)'
+            : uData.googleUid
+            ? 'Google OAuth'
+            : uData.facebookUid
+            ? 'Facebook OAuth'
+            : uData.githubUid
+            ? 'GitHub OAuth'
+            : uData.discordUid
+            ? 'Discord OAuth'
+            : uData.twitchUid
+            ? 'Twitch OAuth'
+            : uData.gitlabUid
+            ? 'GitLab OAuth'
+            : uData.figmaUid
+            ? 'Figma OAuth'
+            : uData.bitbucketUid
+            ? 'Bitbucket OAuth'
+            : 'Tài khoản hệ thống');
         const latestSession = userSessions[0];
         const effectiveBrowser = uData.lastBrowser || latestSession?.browser;
         const effectiveLocation = uData.lastLocation || latestSession?.location;

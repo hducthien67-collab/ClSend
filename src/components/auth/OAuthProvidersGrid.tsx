@@ -52,7 +52,6 @@ export const OAUTH_PROVIDER_ITEMS: OAuthProviderMeta[] = [
     label: 'Figma',
     hoverClass: 'hover:border-[#F24E1E]/55 hover:bg-[#F24E1E]/10',
     spinnerClass: 'text-[#F24E1E]',
-    note: 'Beta',
   },
   {
     id: 'bitbucket',
@@ -133,7 +132,6 @@ interface OAuthProvidersGridProps {
   activeLoading: SupportedOAuthProvider | null;
   disabled?: boolean;
   compact?: boolean;
-  figmaPendingTooltip?: string;
 }
 
 export const OAuthProvidersGrid: React.FC<OAuthProvidersGridProps> = ({
@@ -141,16 +139,12 @@ export const OAuthProvidersGrid: React.FC<OAuthProvidersGridProps> = ({
   activeLoading,
   disabled = false,
   compact = false,
-  figmaPendingTooltip,
 }) => {
   return (
     <div className={`grid ${compact ? 'grid-cols-2 sm:grid-cols-4 gap-1.5' : 'grid-cols-4 gap-2'}`}>
       {OAUTH_PROVIDER_ITEMS.map((item, idx) => {
         const isItemLoading = activeLoading === item.id;
-        const tooltip =
-          item.id === 'figma'
-            ? figmaPendingTooltip || 'Figma (Đang chờ duyệt Public — hỗ trợ tester)'
-            : item.label;
+        const tooltip = item.label;
 
         return (
           <button

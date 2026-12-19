@@ -780,11 +780,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       onSelect={handleSocialLogin}
                       activeLoading={activeSocialLoading}
                       disabled={isLoading}
-                      figmaPendingTooltip={pick(
-                        'Figma (Đang chờ duyệt Public cho người dùng bên ngoài)',
-                        'Figma (Pending Public approval for external users)',
-                        'Figma（正在等待公开审核）'
-                      )}
                     />
 
                     {/* Bar button: Đăng nhập bằng tài khoản khách */}

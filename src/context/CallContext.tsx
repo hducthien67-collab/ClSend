@@ -154,6 +154,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const pendingIceRef = useRef<RTCIceCandidateInit[]>([]);
   const remoteDescSetRef = useRef<boolean>(false);
   const makingOfferRef = useRef<boolean>(false);
+  const pendingRenegotiateRef = useRef<boolean>(false);
   const ringTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const endResetTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const disconnectRecoveryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -333,6 +334,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     pendingIceRef.current = [];
     remoteDescSetRef.current = false;
     makingOfferRef.current = false;
+    pendingRenegotiateRef.current = false;
   }, []);
 
   const finalizeCall = useCallback(
@@ -566,12 +568,19 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       pc.ontrack = (ev) => {
         const target = remoteStreamRef.current || new MediaStream();
         const attachTrack = (t: MediaStreamTrack) => {
+          if (t.kind === 'video') {
+            // Keep only the latest incoming video track so a new screen share replaces an older camera/dead track
+            target.getVideoTracks().forEach((existing) => {
+              if (existing.id !== t.id) {
+                target.removeTrack(existing);
+              }
+            });
+            setRemoteCamOff(false);
+            callTypeRef.current = 'video';
+            setCallType('video');
+          }
           if (!target.getTracks().some((existing) => existing.id === t.id)) {
             target.addTrack(t);
-          }
-          if (t.kind === 'video') {
-            setRemoteCamOff(false);
-            setCallType('video');
           }
           t.onended = () => {
             target.removeTrack(t);
@@ -581,13 +590,18 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setRemoteStreamRevision((n) => n + 1);
           };
           t.onunmute = () => {
+            if (t.kind === 'video') {
+              setRemoteCamOff(false);
+            }
             setRemoteStreamRevision((n) => n + 1);
           };
         };
 
         if (ev.streams && ev.streams[0]) {
           ev.streams[0].getTracks().forEach(attachTrack);
-        } else if (ev.track) {
+        }
+        // Always ensure ev.track itself is attached even if stream omits it or differs
+        if (ev.track) {
           attachTrack(ev.track);
         }
         remoteStreamRef.current = target;
@@ -655,15 +669,31 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [applyVideoSenderEncoding, finalizeCall, inspectRoute, sendSignal]
   );
 
+  const findVideoTransceiver = (pc: RTCPeerConnection): RTCRtpTransceiver | null => {
+    try {
+      const list = pc.getTransceivers ? pc.getTransceivers() : [];
+      return (
+        list.find((t) => t.sender?.track?.kind === 'video' || t.receiver?.track?.kind === 'video') ||
+        null
+      );
+    } catch {
+      return null;
+    }
+  };
+
   const sendOfferOnPc = useCallback(
     async (pc: RTCPeerConnection, cid: string, targetPeer: CallPeerInfo) => {
-      if (makingOfferRef.current || callIdRef.current !== cid) return;
+      if (callIdRef.current !== cid || pcRef.current !== pc) return;
+      if (makingOfferRef.current) {
+        pendingRenegotiateRef.current = true;
+        return;
+      }
       makingOfferRef.current = true;
       try {
         // Wait briefly if a remote offer/answer exchange is settling
         if (pc.signalingState !== 'stable') {
           await new Promise<void>((resolve) => {
-            const timeout = setTimeout(resolve, 1200);
+            const timeout = setTimeout(resolve, 1600);
             const onSig = () => {
               if (pc.signalingState === 'stable') {
                 clearTimeout(timeout);
@@ -674,12 +704,16 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
             pc.addEventListener('signalingstatechange', onSig);
           });
         }
-        if (callIdRef.current !== cid || pc.signalingState !== 'stable') return;
+        if (callIdRef.current !== cid || pcRef.current !== pc) return;
+        if (pc.signalingState !== 'stable') {
+          pendingRenegotiateRef.current = true;
+          return;
+        }
         const offer = await pc.createOffer({
           offerToReceiveAudio: true,
           offerToReceiveVideo: true,
         });
-        if (callIdRef.current !== cid || pc.signalingState !== 'stable') return;
+        if (callIdRef.current !== cid || pcRef.current !== pc || pc.signalingState !== 'stable') return;
         await pc.setLocalDescription(offer);
         sendSignal({
           type: 'call:offer',
@@ -696,6 +730,15 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       } finally {
         makingOfferRef.current = false;
+        if (
+          pendingRenegotiateRef.current &&
+          callIdRef.current === cid &&
+          pcRef.current === pc &&
+          pc.signalingState === 'stable'
+        ) {
+          pendingRenegotiateRef.current = false;
+          void sendOfferOnPc(pc, cid, targetPeer);
+        }
       }
     },
     [finalizeCall, sendSignal]
@@ -1003,11 +1046,27 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const pc = pcRef.current;
       if (pc && targetPeer && cid) {
-        const videoSender = pc.getSenders().find((s) => s.track?.kind === 'video');
-        if (videoSender) {
-          await videoSender.replaceTrack(newVideoTrack);
+        const videoTransceiver = findVideoTransceiver(pc);
+        if (videoTransceiver) {
+          const needsDirectionUpgrade =
+            videoTransceiver.direction !== 'sendrecv' && videoTransceiver.direction !== 'sendonly';
+          const needsRenegotiation =
+            needsDirectionUpgrade ||
+            (videoTransceiver.currentDirection !== 'sendrecv' &&
+              videoTransceiver.currentDirection !== 'sendonly');
+          try {
+            if (needsDirectionUpgrade) {
+              videoTransceiver.direction = 'sendrecv';
+            }
+          } catch {}
+          await videoTransceiver.sender.replaceTrack(newVideoTrack);
+          void applyVideoSenderEncoding(videoTransceiver.sender, false);
+          if (needsRenegotiation) {
+            await sendOfferOnPc(pc, cid, targetPeer);
+          }
         } else {
-          pc.addTrack(newVideoTrack, stream);
+          const addedSender = pc.addTrack(newVideoTrack, stream);
+          void applyVideoSenderEncoding(addedSender, false);
           await sendOfferOnPc(pc, cid, targetPeer);
         }
         sendSignal({
@@ -1112,8 +1171,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       restoredTrack.enabled = !prevCamOff;
       stream.addTrack(restoredTrack);
       setIsCamOff(prevCamOff);
+      isCamOffRef.current = prevCamOff;
       if (pc) {
-        const sender = pc.getSenders().find((s) => s.track?.kind === 'video' || s.track === sTrack);
+        const vTransceiver = findVideoTransceiver(pc);
+        const sender = vTransceiver?.sender || pc.getSenders().find((s) => s.track?.kind === 'video' || s.track === sTrack);
         if (sender) {
           await sender.replaceTrack(restoredTrack).catch(() => {});
           void applyVideoSenderEncoding(sender, false);
@@ -1121,8 +1182,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     } else {
       setIsCamOff(true);
-      if (pc && sTrack) {
-        const sender = pc.getSenders().find((s) => s.track === sTrack);
+      isCamOffRef.current = true;
+      if (pc) {
+        const vTransceiver = findVideoTransceiver(pc);
+        const sender = vTransceiver?.sender || (sTrack ? pc.getSenders().find((s) => s.track === sTrack) : null);
         if (sender) {
           await sender.replaceTrack(null).catch(() => {});
           void applyVideoSenderEncoding(sender, false);
@@ -1198,11 +1261,9 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       wasCamOffBeforeScreenRef.current = isCamOffRef.current;
-      const prevCamTrack = stream.getVideoTracks()[0] || null;
+      const prevCamTrack = stream.getVideoTracks().find((t) => t.readyState === 'live') || null;
       cameraTrackBeforeScreenRef.current = prevCamTrack;
-      if (prevCamTrack) {
-        stream.removeTrack(prevCamTrack);
-      }
+      stream.getVideoTracks().forEach((t) => stream.removeTrack(t));
 
       screenTrackRef.current = screenTrack;
       screenTrack.onended = () => {
@@ -1218,7 +1279,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
             displayAudioTrackRef.current = null;
           }
         };
-        pc.addTrack(displayAudioTrack, displayStream);
+        pc.addTrack(displayAudioTrack, stream);
         addedNewTrack = true;
       }
 
@@ -1231,11 +1292,24 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       callTypeRef.current = 'video';
       setLocalStreamRevision((n) => n + 1);
 
-      const sender = pc.getSenders().find((s) => s.track?.kind === 'video' || s.track === prevCamTrack || (!s.track && s.dtmf === null));
-      if (sender) {
-        await sender.replaceTrack(screenTrack);
-        await applyVideoSenderEncoding(sender, true);
-        if (addedNewTrack) {
+      const videoTransceiver = findVideoTransceiver(pc);
+      if (videoTransceiver) {
+        // Ensure recvonly/inactive video transceivers (created on audio calls with offerToReceiveVideo) actually send!
+        const needsDirectionUpgrade =
+          videoTransceiver.direction !== 'sendrecv' && videoTransceiver.direction !== 'sendonly';
+        const needsRenegotiation =
+          addedNewTrack ||
+          needsDirectionUpgrade ||
+          (videoTransceiver.currentDirection !== 'sendrecv' &&
+            videoTransceiver.currentDirection !== 'sendonly');
+        try {
+          if (needsDirectionUpgrade) {
+            videoTransceiver.direction = 'sendrecv';
+          }
+        } catch {}
+        await videoTransceiver.sender.replaceTrack(screenTrack);
+        await applyVideoSenderEncoding(videoTransceiver.sender, true);
+        if (needsRenegotiation) {
           await sendOfferOnPc(pc, cid, targetPeer);
         }
       } else {
@@ -1477,8 +1551,16 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (type === 'call:media_state') {
         if (typeof msg.micMuted === 'boolean') setRemoteMicMuted(msg.micMuted);
         if (typeof msg.camOff === 'boolean') setRemoteCamOff(msg.camOff);
-        if (typeof msg.screenSharing === 'boolean') setRemoteScreenSharing(msg.screenSharing);
+        if (typeof msg.screenSharing === 'boolean') {
+          setRemoteScreenSharing(msg.screenSharing);
+          if (msg.screenSharing) {
+            setRemoteCamOff(false);
+            callTypeRef.current = 'video';
+            setCallType('video');
+          }
+        }
         if (msg.callType === 'video' && callTypeRef.current === 'audio') {
+          callTypeRef.current = 'video';
           setCallType('video');
         }
         return;
@@ -1489,10 +1571,23 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!targetPeer) return;
         const pc = pcRef.current || createPeerConnection(msgCallId, targetPeer);
         try {
+          if (msg.callType === 'video' && callTypeRef.current === 'audio') {
+            callTypeRef.current = 'video';
+            setCallType('video');
+          }
           const polite = !isInitiatorRef.current;
           const offerCollision = makingOfferRef.current || pc.signalingState !== 'stable';
-          if (offerCollision && !polite) {
-            return;
+          if (offerCollision) {
+            if (!polite) {
+              // Impolite peer lets its own in-flight offer complete first, then re-offers
+              pendingRenegotiateRef.current = true;
+              return;
+            }
+            // Polite peer rolls back local offer so incoming media/screen-share offer succeeds
+            if (pc.signalingState !== 'stable') {
+              pendingRenegotiateRef.current = true;
+              await pc.setLocalDescription({ type: 'rollback' } as RTCSessionDescriptionInit).catch(() => {});
+            }
           }
           await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
           remoteDescSetRef.current = true;
@@ -1500,6 +1595,26 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
             await pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
           }
           pendingIceRef.current = [];
+
+          // Keep local video/screen-share track actively sending when answering a remote offer
+          const activeLocalVideo =
+            screenTrackRef.current ||
+            (!isCamOffRef.current
+              ? localStreamRef.current?.getVideoTracks().find((t) => t.readyState === 'live') || null
+              : null);
+          if (activeLocalVideo && activeLocalVideo.readyState === 'live') {
+            const vTransceiver = findVideoTransceiver(pc);
+            if (vTransceiver) {
+              try {
+                if (vTransceiver.direction !== 'sendrecv' && vTransceiver.direction !== 'sendonly') {
+                  vTransceiver.direction = 'sendrecv';
+                }
+              } catch {}
+              if (vTransceiver.sender.track !== activeLocalVideo) {
+                await vTransceiver.sender.replaceTrack(activeLocalVideo).catch(() => {});
+              }
+            }
+          }
 
           const answer = await pc.createAnswer();
           await pc.setLocalDescription(answer);
@@ -1510,6 +1625,11 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
             toDeviceId: fromDeviceId || targetPeer.deviceId,
             sdp: pc.localDescription,
           });
+
+          if (pendingRenegotiateRef.current && callIdRef.current === msgCallId && pcRef.current === pc && pc.signalingState === 'stable') {
+            pendingRenegotiateRef.current = false;
+            void sendOfferOnPc(pc, msgCallId, targetPeer);
+          }
         } catch {
           if (callStatusRef.current === 'connecting') {
             finalizeCall('error');
@@ -1520,6 +1640,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (type === 'call:answer' && msg.sdp) {
         const pc = pcRef.current;
+        const targetPeer = peerRef.current;
         if (!pc) return;
         try {
           await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
@@ -1528,6 +1649,17 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
             await pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
           }
           pendingIceRef.current = [];
+
+          if (
+            pendingRenegotiateRef.current &&
+            targetPeer &&
+            callIdRef.current === msgCallId &&
+            pcRef.current === pc &&
+            pc.signalingState === 'stable'
+          ) {
+            pendingRenegotiateRef.current = false;
+            void sendOfferOnPc(pc, msgCallId, targetPeer);
+          }
         } catch {
           finalizeCall('error');
         }

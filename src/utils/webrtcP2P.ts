@@ -215,6 +215,39 @@ class WebRtcP2PClient {
     return Boolean(this.ws && this.ws.readyState === WebSocket.OPEN);
   }
 
+  getDiagnosticsSnapshot(): {
+    wsState: 'open' | 'connecting' | 'closed' | 'none';
+    realtimeInboxState: string;
+    firestoreFallbackActive: boolean;
+    warmPeerCount: number;
+    connectedPeerCount: number;
+    lanPeerCount: number;
+    recentReceivedCount: number;
+  } {
+    let wsState: 'open' | 'connecting' | 'closed' | 'none' = 'none';
+    if (this.ws) {
+      if (this.ws.readyState === WebSocket.OPEN) wsState = 'open';
+      else if (this.ws.readyState === WebSocket.CONNECTING) wsState = 'connecting';
+      else wsState = 'closed';
+    }
+    const rtState = this.rtInboxChannel?.state ? String(this.rtInboxChannel.state) : 'none';
+    let connectedPeerCount = 0;
+    this.warmSessions.forEach((s) => {
+      if (s.state === 'ready_lan' || s.state === 'ready_p2p' || s.pc?.connectionState === 'connected') {
+        connectedPeerCount += 1;
+      }
+    });
+    return {
+      wsState,
+      realtimeInboxState: rtState,
+      firestoreFallbackActive: Boolean(this.fsUnsubscribe),
+      warmPeerCount: this.warmSessions.size,
+      connectedPeerCount,
+      lanPeerCount: this.lastLanPeers.length,
+      recentReceivedCount: this.recentReceived.length,
+    };
+  }
+
   onCallSignal(cb: (msg: any) => void): () => void {
     this.callSignalListeners.add(cb);
     return () => this.callSignalListeners.delete(cb);

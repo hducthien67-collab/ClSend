@@ -120,7 +120,7 @@ import {
   mergeMobileNamesMapIfChanged,
   mergeMobileMetaMapIfChanged,
 } from './chat/MobileChatMessageFeed';
-import { MobileChatModals } from './chat/MobileChatModals';
+import { MobileChatModals, MobileNewDmModal } from './chat/MobileChatModals';
 import { MobileRoomsListView } from './chat/MobileRoomsListView';
 
 export const MobileChatView: React.FC = () => {
@@ -2298,46 +2298,58 @@ export const MobileChatView: React.FC = () => {
   // ================= VIEW 1: ROOMS LIST / BROWSER =================
   if (viewMode === 'rooms_list') {
     return (
-      <MobileRoomsListView
-        db={db}
-        currentUser={currentUser}
-        userProfile={userProfile}
-        settings={settings}
-        activeRoomId={activeRoomId}
-        roomSearchQuery={roomSearchQuery}
-        onChangeRoomSearchQuery={setRoomSearchQuery}
-        joinError={joinError}
-        onClearJoinError={() => setJoinError(null)}
-        sidebarFilter={sidebarFilter}
-        onChangeSidebarFilter={setSidebarFilter}
-        totalWaitingBadgeCount={totalWaitingBadgeCount}
-        visibleRooms={visibleRooms}
-        unifiedSearchUsers={unifiedSearchUsers}
-        unlinkedIncomingRequests={unlinkedIncomingRequests}
-        hiddenAccessibleCount={hiddenAccessibleCount}
-        showHiddenRooms={showHiddenRooms}
-        onToggleShowHiddenRooms={() => setShowHiddenRooms((p) => !p)}
-        knownUsersDirectory={knownUsersDirectory}
-        friendshipState={friendshipState}
-        friendBusyUid={friendBusyUid}
-        onSetFriendBusyUid={setFriendBusyUid}
-        chatPrefs={chatPrefs}
-        memberMetaMap={memberMetaMap}
-        memberNamesMap={memberNamesMap}
-        showCreateModal={showCreateModal}
-        onOpenCreateModal={() => setShowCreateModal(true)}
-        onCloseCreateModal={() => setShowCreateModal(false)}
-        onJoinRoomByCode={handleJoinRoomByCode}
-        onStartDirectMessage={handleStartDirectMessage}
-        onSelectRoomAndOpenFeed={(roomId) => {
-          selectRoom(roomId);
-          setViewMode('chat_feed');
-        }}
-        onOpenNewDmModal={() => {
-          setDmDirectorySearch('');
-          setShowNewDmModal(true);
-        }}
-      />
+      <>
+        <MobileRoomsListView
+          db={db}
+          currentUser={currentUser}
+          userProfile={userProfile}
+          settings={settings}
+          activeRoomId={activeRoomId}
+          roomSearchQuery={roomSearchQuery}
+          onChangeRoomSearchQuery={setRoomSearchQuery}
+          joinError={joinError}
+          onClearJoinError={() => setJoinError(null)}
+          sidebarFilter={sidebarFilter}
+          onChangeSidebarFilter={setSidebarFilter}
+          totalWaitingBadgeCount={totalWaitingBadgeCount}
+          visibleRooms={visibleRooms}
+          unifiedSearchUsers={unifiedSearchUsers}
+          unlinkedIncomingRequests={unlinkedIncomingRequests}
+          hiddenAccessibleCount={hiddenAccessibleCount}
+          showHiddenRooms={showHiddenRooms}
+          onToggleShowHiddenRooms={() => setShowHiddenRooms((p) => !p)}
+          knownUsersDirectory={knownUsersDirectory}
+          friendshipState={friendshipState}
+          friendBusyUid={friendBusyUid}
+          onSetFriendBusyUid={setFriendBusyUid}
+          chatPrefs={chatPrefs}
+          memberMetaMap={memberMetaMap}
+          memberNamesMap={memberNamesMap}
+          showCreateModal={showCreateModal}
+          onOpenCreateModal={() => setShowCreateModal(true)}
+          onCloseCreateModal={() => setShowCreateModal(false)}
+          onJoinRoomByCode={handleJoinRoomByCode}
+          onStartDirectMessage={handleStartDirectMessage}
+          onSelectRoomAndOpenFeed={(roomId) => {
+            selectRoom(roomId);
+            setViewMode('chat_feed');
+          }}
+          onOpenNewDmModal={() => {
+            setDmDirectorySearch('');
+            setShowNewDmModal(true);
+          }}
+        />
+        <MobileNewDmModal
+          isOpen={showNewDmModal}
+          onClose={() => setShowNewDmModal(false)}
+          search={dmDirectorySearch}
+          onChangeSearch={setDmDirectorySearch}
+          currentUserUid={currentUser?.uid}
+          knownUsersDirectory={knownUsersDirectory}
+          memberMetaMap={memberMetaMap}
+          onStartDirectMessage={handleStartDirectMessage}
+        />
+      </>
     );
   }
 

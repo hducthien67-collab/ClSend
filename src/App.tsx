@@ -10,6 +10,7 @@ import { CallOverlayModal } from './components/CallOverlayModal';
 import { AchievementProvider } from './context/AchievementContext';
 import { AchievementToastContainer } from './components/AchievementToastContainer';
 import { clsendWebRtcClient } from './utils/webrtcP2P';
+import { installDiagnosticsBridge, registerDiagnosticsAuthState } from './utils/diagnosticsBridge';
 import { LanguageProvider, useLanguage, pickLang, normalizeLanguageCode } from './context/LanguageContext';
 import { AuthModal } from './components/auth/AuthModal';
 import { Navbar } from './components/Navbar';
@@ -1708,6 +1709,15 @@ function MainApp() {
       setIncomingTransferNotice(null);
     }
   }, [activeTab]);
+
+  // Expose safe read-only runtime health snapshot to the built-in diagnostics tab
+  useEffect(() => {
+    installDiagnosticsBridge();
+    registerDiagnosticsAuthState(() => {
+      if (loading) return 'loading';
+      return currentUser?.uid ? 'authenticated' : 'guest';
+    });
+  }, [loading, currentUser?.uid]);
 
   // Real-time WebRTC P2P Signaling & Zero-Cloud Direct File + Text Reception
   useEffect(() => {

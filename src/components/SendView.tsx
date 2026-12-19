@@ -1929,7 +1929,7 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
                       );
                       setTimeout(() => setStatusMessage(null), 3500);
                     }
-                    const refreshed = await probeLocalLanAgent();
+                    const refreshed = await probeLocalLanAgent(700, true);
                     setLanAgentHealth(refreshed);
                   } finally {
                     setIsPullingAgentFiles(false);

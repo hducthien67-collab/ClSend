@@ -948,6 +948,10 @@
         color: #fbbf24;
       }
 
+      .clsend-diag-status.has-errors {
+        color: #fb7185;
+      }
+
       .clsend-diag-view {
         flex: 1;
         min-height: 0;
@@ -967,11 +971,60 @@
         -webkit-overflow-scrolling: touch;
       }
 
-      .clsend-diag-section-title {
-        margin: 0 0 6px;
+      .clsend-diag-summary {
+        border-radius: 12px;
+        padding: 9px 11px;
+        border: 1px solid rgba(16, 185, 129, 0.3);
+        background: rgba(6, 78, 59, 0.24);
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      .clsend-diag-summary.is-warn {
+        border-color: rgba(251, 191, 36, 0.35);
+        background: rgba(120, 53, 15, 0.24);
+      }
+
+      .clsend-diag-summary.is-err {
+        border-color: rgba(251, 113, 133, 0.4);
+        background: rgba(136, 19, 55, 0.24);
+      }
+
+      .clsend-diag-summary-title {
+        margin: 0;
+        font-size: 12px;
+        font-weight: 700;
+        color: #6ee7b7;
+      }
+
+      .clsend-diag-summary.is-warn .clsend-diag-summary-title {
+        color: #fcd34d;
+      }
+
+      .clsend-diag-summary.is-err .clsend-diag-summary-title {
+        color: #fda4af;
+      }
+
+      .clsend-diag-summary-hint {
+        margin: 0;
         font-size: 11px;
-        font-weight: 600;
+        line-height: 1.4;
+        color: #cbd5e1;
+      }
+
+      .clsend-diag-group {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .clsend-diag-section-title {
+        margin: 0 0 4px;
+        font-size: 11px;
+        font-weight: 700;
         color: #94a3b8;
+        letter-spacing: 0.02em;
       }
 
       .clsend-diag-list {
@@ -981,10 +1034,10 @@
 
       .clsend-diag-item {
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         justify-content: space-between;
         gap: 10px;
-        padding: 8px 0;
+        padding: 7px 0;
         border-top: 1px solid rgba(30, 41, 59, 0.55);
         font-size: 12px;
         line-height: 1.35;
@@ -994,8 +1047,23 @@
         border-top: 0;
       }
 
+      .clsend-diag-item-left {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        min-width: 0;
+        flex: 1;
+      }
+
       .clsend-diag-item-label {
         color: #cbd5e1;
+      }
+
+      .clsend-diag-item-sub {
+        color: #64748b;
+        font-size: 10.5px;
+        line-height: 1.3;
+        word-break: break-word;
       }
 
       .clsend-diag-item-val {
@@ -1003,6 +1071,9 @@
         text-align: right;
         color: #e2e8f0;
         font-variant-numeric: tabular-nums;
+        max-width: 56%;
+        word-break: break-word;
+        flex-shrink: 0;
       }
 
       .clsend-diag-item-val.is-ok {
@@ -1025,6 +1096,36 @@
         margin-bottom: 6px;
       }
 
+      .clsend-diag-filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        margin-bottom: 6px;
+      }
+
+      .clsend-diag-filter-btn {
+        border: 1px solid rgba(51, 65, 85, 0.8);
+        background: rgba(15, 23, 42, 0.72);
+        color: #94a3b8;
+        font-size: 10.5px;
+        font-weight: 600;
+        padding: 3px 8px;
+        border-radius: 7px;
+        cursor: pointer;
+        transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+      }
+
+      .clsend-diag-filter-btn:hover {
+        color: #f8fafc;
+        border-color: rgba(100, 116, 139, 0.9);
+      }
+
+      .clsend-diag-filter-btn.is-active {
+        background: rgba(16, 185, 129, 0.16);
+        border-color: rgba(52, 211, 153, 0.55);
+        color: #6ee7b7;
+      }
+
       .clsend-diag-clear-btn {
         border: 0;
         padding: 2px 6px;
@@ -1045,7 +1146,7 @@
         border: 1px solid rgba(51, 65, 85, 0.65);
         background: rgba(2, 6, 23, 0.72);
         padding: 9px 11px;
-        max-height: 145px;
+        max-height: 175px;
         overflow-y: auto;
         font-size: 11.5px;
         line-height: 1.45;
@@ -1060,7 +1161,7 @@
       }
 
       .clsend-diag-log-entry {
-        padding: 4px 0;
+        padding: 5px 0;
         border-top: 1px solid rgba(30, 41, 59, 0.6);
         word-break: break-word;
       }
@@ -1075,6 +1176,29 @@
         font-weight: 600;
         margin-right: 5px;
         font-variant-numeric: tabular-nums;
+      }
+
+      .clsend-diag-log-time.is-slow {
+        color: #fbbf24;
+      }
+
+      .clsend-diag-log-count {
+        display: inline-block;
+        margin-right: 5px;
+        padding: 0 5px;
+        border-radius: 5px;
+        background: rgba(251, 113, 133, 0.18);
+        color: #fda4af;
+        font-size: 10px;
+        font-weight: 700;
+      }
+
+      .clsend-diag-log-detail {
+        display: block;
+        margin-top: 2px;
+        font-size: 10.5px;
+        color: #64748b;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       }
 
       .clsend-diag-actions {
@@ -2149,15 +2273,25 @@
 
           <div id="clsend-diag-view" class="clsend-diag-view" hidden>
             <div class="clsend-diag-scroll">
-              <div>
-                <p class="clsend-diag-section-title">Kiểm tra hệ thống web</p>
-                <div id="clsend-diag-checks" class="clsend-diag-list"></div>
+              <div id="clsend-diag-summary" class="clsend-diag-summary">
+                <p id="clsend-diag-summary-title" class="clsend-diag-summary-title">Sẵn sàng kiểm tra sâu hệ thống</p>
+                <p id="clsend-diag-summary-hint" class="clsend-diag-summary-hint">Kiểm tra kết nối API, Supabase, STUN/NAT, báo hiệu P2P, Service Worker, IndexedDB và quyền thiết bị.</p>
               </div>
+
+              <div id="clsend-diag-checks"></div>
 
               <div>
                 <div class="clsend-diag-errors-head">
-                  <p class="clsend-diag-section-title" style="margin:0">Lỗi ghi nhận gần đây</p>
+                  <p class="clsend-diag-section-title" style="margin:0">Nhật ký lỗi &amp; cảnh báo chậm</p>
                   <button type="button" id="clsend-diag-clear" class="clsend-diag-clear-btn">Xóa log</button>
+                </div>
+                <div id="clsend-diag-filters" class="clsend-diag-filters" role="group" aria-label="Lọc loại lỗi">
+                  <button type="button" class="clsend-diag-filter-btn is-active" data-diag-filter="all">Tất cả</button>
+                  <button type="button" class="clsend-diag-filter-btn" data-diag-filter="network">Mạng</button>
+                  <button type="button" class="clsend-diag-filter-btn" data-diag-filter="js">JS</button>
+                  <button type="button" class="clsend-diag-filter-btn" data-diag-filter="console">Console</button>
+                  <button type="button" class="clsend-diag-filter-btn" data-diag-filter="resource">Tài nguyên</button>
+                  <button type="button" class="clsend-diag-filter-btn" data-diag-filter="slow">Chậm</button>
                 </div>
                 <div id="clsend-diag-logs" class="clsend-diag-log-box">
                   <p class="clsend-diag-empty">Chưa ghi nhận lỗi nào.</p>
@@ -2167,10 +2301,10 @@
 
             <div class="clsend-diag-actions">
               <button type="button" id="clsend-diag-rescan" class="clsend-diag-btn-secondary">
-                Quét lại
+                Quét sâu lại
               </button>
               <button type="button" id="clsend-diag-copy" class="clsend-diag-btn-primary">
-                Sao chép báo cáo lỗi
+                Sao chép báo cáo sâu
               </button>
             </div>
           </div>
@@ -2244,7 +2378,11 @@
         var inputEl = document.getElementById('clsend-ai-input');
         var sendBtn = document.getElementById('clsend-ai-send');
         var diagViewEl = document.getElementById('clsend-diag-view');
+        var diagSummaryEl = document.getElementById('clsend-diag-summary');
+        var diagSummaryTitleEl = document.getElementById('clsend-diag-summary-title');
+        var diagSummaryHintEl = document.getElementById('clsend-diag-summary-hint');
         var diagChecksEl = document.getElementById('clsend-diag-checks');
+        var diagFiltersEl = document.getElementById('clsend-diag-filters');
         var diagLogsEl = document.getElementById('clsend-diag-logs');
         var diagClearBtn = document.getElementById('clsend-diag-clear');
         var diagRescanBtn = document.getElementById('clsend-diag-rescan');
@@ -2827,7 +2965,13 @@
         } catch (e) {}
 
         var capturedErrors = [];
-        var lastCheckSummary = [];
+        var slowRequests = [];
+        var lastDiagGroups = [];
+        var lastDiagRecommendations = [];
+        var lastDiagVerdict = { tone: 'is-ok', title: 'Hệ thống ổn định', hint: 'Chưa phát hiện vấn đề bất thường.' };
+        var activeDiagFilter = 'all';
+        var diagScanSeq = 0;
+        var diagIsScanning = false;
         var copyResetTimer = null;
 
         function formatNowTime() {
@@ -2842,8 +2986,28 @@
           }
         }
 
-        function pushCapturedError(source, detail) {
-          var text = String(detail || '').trim();
+        function sanitizeDiagText(raw) {
+          var s = String(raw || '');
+          // Redact bearer tokens and sensitive query parameter values before displaying or copying
+          s = s.replace(/(Bearer\s+)[A-Za-z0-9._\-~+/]+=*/gi, '$1[đã-ẩn]');
+          s = s.replace(
+            /([?&](?:access_token|refresh_token|id_token|token|apikey|api_key|key|secret|password|passwd|code|nonce|sig|signature|authorization)=)[^&\s#]*/gi,
+            '$1[đã-ẩn]'
+          );
+          return s;
+        }
+
+        function sourceToDiagCategory(source) {
+          var s = String(source || '').toLowerCase();
+          if (s.indexOf('http') !== -1 || s.indexOf('mạng') !== -1 || s.indexOf('network') !== -1) return 'network';
+          if (s.indexOf('js') !== -1 || s.indexOf('promise') !== -1) return 'js';
+          if (s.indexOf('console') !== -1) return 'console';
+          if (s.indexOf('tài nguyên') !== -1 || s.indexOf('resource') !== -1) return 'resource';
+          return 'js';
+        }
+
+        function pushCapturedError(source, detail, extraDetail) {
+          var text = sanitizeDiagText(detail || '').trim();
           if (
             !text ||
             text.indexOf('@vite/client') !== -1 ||
@@ -2853,42 +3017,90 @@
           ) {
             return;
           }
-          text = text.slice(0, 280);
-          if (capturedErrors.length > 0 && capturedErrors[0].message === text) {
-            capturedErrors[0].time = formatNowTime();
-            renderDiagnosticsLogs();
-            updateDiagBadge();
-            return;
+          text = text.slice(0, 320);
+          var cleanExtra = extraDetail ? sanitizeDiagText(extraDetail).trim().slice(0, 220) : '';
+          var category = sourceToDiagCategory(source);
+          var nowStr = formatNowTime();
+
+          for (var i = 0; i < capturedErrors.length; i++) {
+            if (capturedErrors[i].message === text && capturedErrors[i].source === source) {
+              capturedErrors[i].time = nowStr;
+              capturedErrors[i].count = (capturedErrors[i].count || 1) + 1;
+              if (cleanExtra && !capturedErrors[i].detail) capturedErrors[i].detail = cleanExtra;
+              var moved = capturedErrors.splice(i, 1)[0];
+              capturedErrors.unshift(moved);
+              renderDiagnosticsLogs();
+              updateDiagBadge();
+              return;
+            }
           }
+
           capturedErrors.unshift({
-            time: formatNowTime(),
+            time: nowStr,
+            firstTime: nowStr,
             source: source,
-            message: text
+            category: category,
+            message: text,
+            detail: cleanExtra,
+            count: 1
           });
-          if (capturedErrors.length > 15) {
-            capturedErrors.length = 15;
+          if (capturedErrors.length > 40) {
+            capturedErrors.length = 40;
           }
           renderDiagnosticsLogs();
           updateDiagBadge();
         }
 
-        // Capture runtime JS errors, unhandled promises, console errors, and failed API calls
+        function pushSlowRequest(urlStr, ms, status) {
+          var cleanUrl = sanitizeDiagText(urlStr || '').slice(0, 160);
+          if (!cleanUrl) return;
+          var nowStr = formatNowTime();
+          slowRequests.unshift({
+            time: nowStr,
+            source: 'Chậm · ' + ms + 'ms' + (status ? ' (HTTP ' + status + ')' : ''),
+            category: 'slow',
+            message: cleanUrl,
+            detail: '',
+            count: 1
+          });
+          if (slowRequests.length > 10) {
+            slowRequests.length = 10;
+          }
+          if (activeDiagFilter === 'slow' || activeDiagFilter === 'all') {
+            renderDiagnosticsLogs();
+          }
+        }
+
+        // Capture runtime JS errors (with stack snippet), unhandled promises, console errors, and failed/slow API calls
         window.addEventListener('error', function (event) {
           if (!event) return;
           if (event.message) {
-            var loc = event.filename ? ' (' + event.filename.split('/').pop() + ':' + (event.lineno || 0) + ')' : '';
-            pushCapturedError('JS', event.message + loc);
+            var loc = event.filename ? ' (' + event.filename.split('/').pop() + ':' + (event.lineno || 0) + (event.colno ? ':' + event.colno : '') + ')' : '';
+            var stackLine = '';
+            if (event.error && event.error.stack) {
+              var sLines = String(event.error.stack).split('\n');
+              stackLine = (sLines[1] || sLines[0] || '').trim();
+            }
+            pushCapturedError('JS', event.message + loc, stackLine);
           } else if (event.target && (event.target.src || event.target.href)) {
-            pushCapturedError('Tài nguyên', 'Không tải được: ' + (event.target.src || event.target.href));
+            var tag = event.target.tagName ? String(event.target.tagName).toUpperCase() : 'RES';
+            pushCapturedError('Tài nguyên', '[' + tag + '] Không tải được: ' + (event.target.src || event.target.href));
           }
         }, true);
 
         window.addEventListener('unhandledrejection', function (event) {
           if (!event || !event.reason) return;
-          var msg = typeof event.reason === 'string'
-            ? event.reason
-            : (event.reason.message || String(event.reason));
-          pushCapturedError('Promise', msg);
+          var reason = event.reason;
+          var namePrefix = reason && reason.name && reason.name !== 'Error' ? reason.name + ': ' : '';
+          var msg = typeof reason === 'string'
+            ? reason
+            : namePrefix + (reason.message || String(reason));
+          var stackLine = '';
+          if (reason && reason.stack) {
+            var sLines = String(reason.stack).split('\n');
+            stackLine = (sLines[1] || '').trim();
+          }
+          pushCapturedError('Promise', msg, stackLine);
         });
 
         try {
@@ -2910,25 +3122,37 @@
             var origFetch = window.fetch.bind(window);
             window.fetch = function (resource, init) {
               var urlStr = typeof resource === 'string' ? resource : (resource && resource.url ? resource.url : '');
+              var isOptionalLanAgentProbe =
+                urlStr.indexOf('127.0.0.1:53317') !== -1 ||
+                urlStr.indexOf('localhost:53317') !== -1;
+              var isDiagInternal =
+                urlStr.indexOf('__clsend_diag_ping') !== -1 ||
+                urlStr.indexOf('__clsend_diag_probe') !== -1;
+              var skipLog = isOptionalLanAgentProbe || isDiagInternal || urlStr.indexOf('pollinations.ai') !== -1;
+              var startedAt = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
               return origFetch(resource, init).then(
                 function (res) {
-                  if (
-                    res &&
-                    !res.ok &&
-                    res.status >= 400 &&
-                    urlStr.indexOf('pollinations.ai') === -1 &&
-                    urlStr.indexOf('__clsend_diag_ping') === -1
-                  ) {
-                    pushCapturedError('HTTP ' + res.status, urlStr.slice(0, 140));
+                  var elapsed = Math.round(((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - startedAt);
+                  if (!skipLog && res) {
+                    if (!res.ok && res.status >= 400) {
+                      pushCapturedError('HTTP ' + res.status, urlStr.slice(0, 160), 'Thời gian phản hồi: ' + elapsed + ' ms');
+                    } else if (elapsed >= 2500) {
+                      pushSlowRequest(urlStr, elapsed, res.status);
+                    }
                   }
                   return res;
                 },
                 function (err) {
-                  if (
-                    urlStr.indexOf('pollinations.ai') === -1 &&
-                    urlStr.indexOf('__clsend_diag_ping') === -1
-                  ) {
-                    pushCapturedError('Mạng', (err && err.message ? err.message : 'Lỗi kết nối') + ' -> ' + urlStr.slice(0, 120));
+                  var elapsed = Math.round(((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - startedAt);
+                  var errMsg = err && err.message ? String(err.message) : String(err || '');
+                  var isBenignFingerprintAbort =
+                    urlStr.indexOf('/api/network-fingerprint') !== -1 &&
+                    ((err && err.name === 'AbortError') ||
+                      err === 'timeout' ||
+                      errMsg.toLowerCase().indexOf('abort') !== -1 ||
+                      errMsg.toLowerCase().indexOf('timeout') !== -1);
+                  if (!skipLog && !isBenignFingerprintAbort) {
+                    pushCapturedError('Mạng', (err && err.message ? err.message : 'Lỗi kết nối') + ' -> ' + urlStr.slice(0, 140), 'Sau ' + elapsed + ' ms');
                   }
                   throw err;
                 }
@@ -2941,16 +3165,31 @@
           if (!diagBadgeEl) return;
           var count = capturedErrors.length;
           var offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+          diagBadgeEl.classList.remove('has-issues', 'has-errors');
           if (offline) {
             diagBadgeEl.textContent = 'Mất mạng';
-            diagBadgeEl.classList.add('has-issues');
+            diagBadgeEl.classList.add('has-errors');
+          } else if (lastDiagVerdict && lastDiagVerdict.tone === 'is-err') {
+            diagBadgeEl.textContent = count > 0 ? count + ' lỗi' : 'Cần kiểm tra';
+            diagBadgeEl.classList.add('has-errors');
           } else if (count > 0) {
             diagBadgeEl.textContent = count + ' lỗi';
             diagBadgeEl.classList.add('has-issues');
+          } else if (lastDiagVerdict && lastDiagVerdict.tone === 'is-warn') {
+            diagBadgeEl.textContent = 'Lưu ý';
+            diagBadgeEl.classList.add('has-issues');
           } else {
             diagBadgeEl.textContent = 'Ổn định';
-            diagBadgeEl.classList.remove('has-issues');
           }
+        }
+
+        function renderDiagSummary() {
+          if (!diagSummaryEl || !diagSummaryTitleEl || !diagSummaryHintEl) return;
+          diagSummaryEl.classList.remove('is-warn', 'is-err');
+          if (lastDiagVerdict.tone === 'is-err') diagSummaryEl.classList.add('is-err');
+          else if (lastDiagVerdict.tone === 'is-warn') diagSummaryEl.classList.add('is-warn');
+          diagSummaryTitleEl.textContent = lastDiagVerdict.title;
+          diagSummaryHintEl.textContent = lastDiagVerdict.hint;
         }
 
         function renderDiagnosticsLogs() {
@@ -2958,56 +3197,293 @@
           while (diagLogsEl.firstChild) {
             diagLogsEl.removeChild(diagLogsEl.firstChild);
           }
-          if (capturedErrors.length === 0) {
+
+          var sourceList = [];
+          if (activeDiagFilter === 'slow') {
+            sourceList = slowRequests.slice();
+          } else if (activeDiagFilter === 'all') {
+            sourceList = capturedErrors.concat(slowRequests.slice(0, 4));
+          } else {
+            for (var f = 0; f < capturedErrors.length; f++) {
+              if (capturedErrors[f].category === activeDiagFilter) {
+                sourceList.push(capturedErrors[f]);
+              }
+            }
+          }
+
+          if (sourceList.length === 0) {
             var emptyP = document.createElement('p');
             emptyP.className = 'clsend-diag-empty';
-            emptyP.textContent = 'Chưa ghi nhận lỗi nào trên trang web.';
+            emptyP.textContent = activeDiagFilter === 'slow'
+              ? 'Chưa có yêu cầu mạng nào phản hồi chậm (>2.5s).'
+              : 'Chưa ghi nhận lỗi nào trong mục này.';
             diagLogsEl.appendChild(emptyP);
             return;
           }
-          for (var i = 0; i < capturedErrors.length; i++) {
-            var entry = capturedErrors[i];
+          for (var i = 0; i < sourceList.length; i++) {
+            var entry = sourceList[i];
             var row = document.createElement('div');
             row.className = 'clsend-diag-log-entry';
 
             var timeSpan = document.createElement('span');
-            timeSpan.className = 'clsend-diag-log-time';
+            timeSpan.className = 'clsend-diag-log-time' + (entry.category === 'slow' ? ' is-slow' : '');
             timeSpan.textContent = '[' + entry.time + ' · ' + entry.source + ']';
-
             row.appendChild(timeSpan);
+
+            if (entry.count && entry.count > 1) {
+              var countSpan = document.createElement('span');
+              countSpan.className = 'clsend-diag-log-count';
+              countSpan.textContent = '×' + entry.count;
+              row.appendChild(countSpan);
+            }
+
             row.appendChild(document.createTextNode(entry.message));
+
+            if (entry.detail) {
+              var detailSpan = document.createElement('span');
+              detailSpan.className = 'clsend-diag-log-detail';
+              detailSpan.textContent = entry.detail;
+              row.appendChild(detailSpan);
+            }
+
             diagLogsEl.appendChild(row);
           }
         }
 
-        function renderChecksList(items) {
+        function renderGroupedChecks(groups) {
           if (!diagChecksEl) return;
           while (diagChecksEl.firstChild) {
             diagChecksEl.removeChild(diagChecksEl.firstChild);
           }
-          for (var i = 0; i < items.length; i++) {
-            var item = items[i];
-            var row = document.createElement('div');
-            row.className = 'clsend-diag-item';
+          for (var g = 0; g < groups.length; g++) {
+            var group = groups[g];
+            var wrap = document.createElement('div');
+            wrap.className = 'clsend-diag-group';
+            if (g > 0) wrap.style.marginTop = '10px';
 
-            var lbl = document.createElement('span');
-            lbl.className = 'clsend-diag-item-label';
-            lbl.textContent = item.label;
+            var heading = document.createElement('p');
+            heading.className = 'clsend-diag-section-title';
+            heading.textContent = group.title;
+            wrap.appendChild(heading);
 
-            var val = document.createElement('span');
-            val.className = 'clsend-diag-item-val ' + (item.tone || '');
-            val.textContent = item.value;
+            var list = document.createElement('div');
+            list.className = 'clsend-diag-list';
+            for (var i = 0; i < group.items.length; i++) {
+              var item = group.items[i];
+              var row = document.createElement('div');
+              row.className = 'clsend-diag-item';
 
-            row.appendChild(lbl);
-            row.appendChild(val);
-            diagChecksEl.appendChild(row);
+              var left = document.createElement('div');
+              left.className = 'clsend-diag-item-left';
+
+              var lbl = document.createElement('span');
+              lbl.className = 'clsend-diag-item-label';
+              lbl.textContent = item.label;
+              left.appendChild(lbl);
+
+              if (item.sub) {
+                var sub = document.createElement('span');
+                sub.className = 'clsend-diag-item-sub';
+                sub.textContent = item.sub;
+                left.appendChild(sub);
+              }
+
+              var val = document.createElement('span');
+              val.className = 'clsend-diag-item-val ' + (item.tone || '');
+              val.textContent = item.value;
+
+              row.appendChild(left);
+              row.appendChild(val);
+              list.appendChild(row);
+            }
+            wrap.appendChild(list);
+            diagChecksEl.appendChild(wrap);
+          }
+        }
+
+        function fetchWithTimeout(url, options, timeoutMs) {
+          var opts = options || {};
+          var controller = typeof AbortController === 'function' ? new AbortController() : null;
+          var timer = null;
+          if (controller) {
+            opts.signal = controller.signal;
+            timer = setTimeout(function () {
+              try { controller.abort('timeout'); } catch (e) {}
+            }, timeoutMs || 4500);
+          }
+          return fetch(url, opts).finally(function () {
+            if (timer) clearTimeout(timer);
+          });
+        }
+
+        function probeIndexedDb() {
+          return new Promise(function (resolve) {
+            if (typeof window.indexedDB === 'undefined') {
+              resolve({ ok: false, label: 'Không hỗ trợ', tone: 'is-warn' });
+              return;
+            }
+            var settled = false;
+            var done = function (res) {
+              if (settled) return;
+              settled = true;
+              clearTimeout(guard);
+              resolve(res);
+            };
+            var guard = setTimeout(function () {
+              done({ ok: false, label: 'Quá thời gian phản hồi', tone: 'is-warn' });
+            }, 2500);
+
+            try {
+              var dbName = '__clsend_diag_idb';
+              var req = window.indexedDB.open(dbName, 1);
+              req.onupgradeneeded = function () {
+                try {
+                  if (!req.result.objectStoreNames.contains('probe')) {
+                    req.result.createObjectStore('probe');
+                  }
+                } catch (e) {}
+              };
+              req.onerror = function () {
+                done({ ok: false, label: 'Bị chặn / Lỗi mở', tone: 'is-err' });
+              };
+              req.onsuccess = function () {
+                var idb = req.result;
+                try {
+                  var tx = idb.transaction('probe', 'readwrite');
+                  var store = tx.objectStore('probe');
+                  store.put('ok', 'k');
+                  store.delete('k');
+                  tx.oncomplete = function () {
+                    try { idb.close(); } catch (e) {}
+                    try { window.indexedDB.deleteDatabase(dbName); } catch (e) {}
+                    done({ ok: true, label: 'Đọc/ghi tốt', tone: 'is-ok' });
+                  };
+                  tx.onerror = function () {
+                    try { idb.close(); } catch (e) {}
+                    done({ ok: false, label: 'Lỗi ghi dữ liệu', tone: 'is-err' });
+                  };
+                } catch (e) {
+                  try { idb.close(); } catch (err) {}
+                  done({ ok: false, label: 'Không tạo được transaction', tone: 'is-warn' });
+                }
+              };
+            } catch (e) {
+              done({ ok: false, label: 'Bị hạn chế', tone: 'is-err' });
+            }
+          });
+        }
+
+        function probeStunConnectivity() {
+          return new Promise(function (resolve) {
+            if (typeof window.RTCPeerConnection !== 'function') {
+              resolve({ value: 'Không hỗ trợ', sub: 'Trình duyệt không có WebRTC', tone: 'is-err', srflx: 0, host: 0, relay: 0 });
+              return;
+            }
+            var hostCount = 0;
+            var srflxCount = 0;
+            var relayCount = 0;
+            var started = performance.now();
+            var pc = null;
+            var finished = false;
+
+            var finish = function () {
+              if (finished) return;
+              finished = true;
+              clearTimeout(timer);
+              if (pc) {
+                try { pc.onicecandidate = null; pc.onicegatheringstatechange = null; pc.close(); } catch (e) {}
+              }
+              var ms = Math.max(1, Math.round(performance.now() - started));
+              var sub = 'host: ' + hostCount + ' · srflx: ' + srflxCount + ' · relay: ' + relayCount;
+              if (srflxCount > 0 || relayCount > 0) {
+                resolve({ value: 'Tốt · ' + ms + ' ms', sub: sub + ' (NAT xuyên tường OK)', tone: 'is-ok', srflx: srflxCount, host: hostCount, relay: relayCount });
+              } else if (hostCount > 0) {
+                resolve({ value: 'Chỉ LAN', sub: sub + ' (STUN bị chặn/chậm)', tone: 'is-warn', srflx: 0, host: hostCount, relay: 0 });
+              } else {
+                resolve({ value: 'Không lấy được ICE', sub: sub + ' (Tường lửa/VPN chặn UDP?)', tone: 'is-err', srflx: 0, host: 0, relay: 0 });
+              }
+            };
+
+            var timer = setTimeout(finish, 2800);
+            try {
+              pc = new window.RTCPeerConnection({
+                iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+              });
+              pc.createDataChannel('__diag');
+              pc.onicecandidate = function (ev) {
+                if (!ev || !ev.candidate) {
+                  if (ev && !ev.candidate) finish();
+                  return;
+                }
+                var c = String(ev.candidate.candidate || '');
+                if (c.indexOf(' typ host') !== -1) hostCount++;
+                else if (c.indexOf(' typ srflx') !== -1) srflxCount++;
+                else if (c.indexOf(' typ relay') !== -1) relayCount++;
+                if (srflxCount > 0 && hostCount > 0) finish();
+              };
+              pc.onicegatheringstatechange = function () {
+                if (pc && pc.iceGatheringState === 'complete') finish();
+              };
+              pc.createOffer().then(function (offer) {
+                return pc.setLocalDescription(offer);
+              }).catch(finish);
+            } catch (e) {
+              finish();
+            }
+          });
+        }
+
+        function queryPermissionSafe(name) {
+          return new Promise(function (resolve) {
+            try {
+              if (!navigator.permissions || !navigator.permissions.query) {
+                resolve('unknown');
+                return;
+              }
+              navigator.permissions.query({ name: name }).then(
+                function (status) { resolve(status && status.state ? String(status.state) : 'unknown'); },
+                function () { resolve('unknown'); }
+              );
+            } catch (e) {
+              resolve('unknown');
+            }
+          });
+        }
+
+        function computeLocalStorageUsageKb() {
+          try {
+            var bytes = 0;
+            for (var i = 0; i < localStorage.length; i++) {
+              var k = localStorage.key(i) || '';
+              var v = localStorage.getItem(k) || '';
+              bytes += (k.length + v.length) * 2;
+            }
+            return { keys: localStorage.length, kb: (bytes / 1024).toFixed(1) };
+          } catch (e) {
+            return { keys: 0, kb: '0' };
           }
         }
 
         async function runDiagnosticsScan() {
+          var mySeq = ++diagScanSeq;
+          diagIsScanning = true;
+          if (diagRescanBtn) {
+            diagRescanBtn.disabled = true;
+            diagRescanBtn.textContent = 'Đang quét...';
+          }
+
+          var isOnline = typeof navigator !== 'undefined' && navigator.onLine !== false;
           var runtimeLabel = '__TAURI_INTERNALS__' in window
             ? 'App Tauri'
             : (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches ? 'Ứng dụng PWA' : 'Trình duyệt Web');
+
+          var rootEl = document.getElementById('root');
+          var rootChildren = rootEl ? rootEl.childElementCount : 0;
+          var appBridge = window.__CLSEND_DIAG__ || null;
+          var appSnap = null;
+          try {
+            appSnap = appBridge && appBridge.getAppSnapshot ? appBridge.getAppSnapshot() : null;
+          } catch (e) {}
 
           var localStorageOk = false;
           try {
@@ -3017,127 +3493,452 @@
           } catch (e) {
             localStorageOk = false;
           }
+          var lsStats = computeLocalStorageUsageKb();
+
+          var sessionStorageOk = false;
+          try {
+            sessionStorage.setItem('__clsend_diag_test', '1');
+            sessionStorage.removeItem('__clsend_diag_test');
+            sessionStorageOk = true;
+          } catch (e) {
+            sessionStorageOk = false;
+          }
 
           var webrtcOk = typeof window.RTCPeerConnection === 'function';
+          var secureOk = Boolean(window.isSecureContext);
+          var hasGum = Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+          var hasGdm = Boolean(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+
+          var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection || null;
+          var netInfoItem = {
+            label: 'Chất lượng mạng',
+            value: conn ? String(conn.effectiveType || 'Không rõ').toUpperCase() + (conn.rtt ? ' · RTT ' + conn.rtt + ' ms' : '') : 'Không có thông tin',
+            sub: conn ? (conn.downlink ? 'Tốc độ ước tính: ' + conn.downlink + ' Mbps' : '') + (conn.saveData ? ' · Đang bật tiết kiệm dữ liệu' : '') : 'Trình duyệt không hỗ trợ NetworkInfo API',
+            tone: conn && (conn.effectiveType === '2g' || conn.effectiveType === 'slow-2g' || conn.rtt > 600) ? 'is-warn' : ''
+          };
+
           var notifyState = 'Không hỗ trợ';
           var notifyTone = 'is-warn';
           if (typeof Notification !== 'undefined') {
-            if (Notification.permission === 'granted') {
-              notifyState = 'Đã bật';
-              notifyTone = 'is-ok';
-            } else if (Notification.permission === 'denied') {
-              notifyState = 'Đang bị chặn';
-              notifyTone = 'is-err';
-            } else {
-              notifyState = 'Chưa cấp quyền';
-              notifyTone = 'is-warn';
-            }
+            if (Notification.permission === 'granted') { notifyState = 'Đã bật'; notifyTone = 'is-ok'; }
+            else if (Notification.permission === 'denied') { notifyState = 'Đang bị chặn'; notifyTone = 'is-err'; }
+            else { notifyState = 'Chưa cấp quyền'; notifyTone = 'is-warn'; }
           }
 
-          var checks = [
-            {
-              label: 'Kết nối & Độ trễ',
-              value: navigator.onLine ? 'Đang kiểm tra...' : 'Ngoại tuyến (Offline)',
-              tone: navigator.onLine ? '' : 'is-err'
-            },
-            {
-              label: 'Môi trường',
-              value: runtimeLabel + ' (' + window.innerWidth + '×' + window.innerHeight + ')',
-              tone: 'is-ok'
-            },
-            {
-              label: 'Truyền P2P (WebRTC)',
-              value: webrtcOk ? 'Sẵn sàng' : 'Không hỗ trợ',
-              tone: webrtcOk ? 'is-ok' : 'is-warn'
-            },
-            {
-              label: 'Lưu trữ cục bộ',
-              value: localStorageOk ? 'Hoạt động tốt' : 'Bị hạn chế',
-              tone: localStorageOk ? 'is-ok' : 'is-err'
-            },
-            {
-              label: 'Thông báo web',
-              value: notifyState,
-              tone: notifyTone
+          var clipboardOk = Boolean(navigator.clipboard && navigator.clipboard.writeText);
+
+          var navPerfItem = { label: 'Hiệu năng & Bộ nhớ JS', value: 'Đang đo...', sub: '', tone: '' };
+          try {
+            var navEntries = performance.getEntriesByType ? performance.getEntriesByType('navigation') : [];
+            var nav = navEntries && navEntries[0] ? navEntries[0] : null;
+            var parts = [];
+            if (nav) {
+              var ttfb = Math.round(Math.max(0, nav.responseStart - nav.requestStart));
+              var domReady = Math.round(Math.max(0, nav.domContentLoadedEventEnd));
+              var loadEnd = nav.loadEventEnd > 0 ? Math.round(nav.loadEventEnd) : 0;
+              if (ttfb > 0) parts.push('TTFB ' + ttfb + 'ms');
+              if (domReady > 0) parts.push('DOM ' + domReady + 'ms');
+              if (loadEnd > 0) parts.push('Load ' + loadEnd + 'ms');
             }
-          ];
+            var hwParts = [];
+            if (navigator.hardwareConcurrency) hwParts.push(navigator.hardwareConcurrency + ' CPU');
+            if (navigator.deviceMemory) hwParts.push(navigator.deviceMemory + ' GB RAM');
+            if (performance.memory && performance.memory.usedJSHeapSize) {
+              var usedHeap = Math.round(performance.memory.usedJSHeapSize / (1024 * 1024));
+              var limitHeap = Math.round(performance.memory.jsHeapSizeLimit / (1024 * 1024));
+              hwParts.push('JS ' + usedHeap + '/' + limitHeap + ' MB');
+            }
+            navPerfItem = {
+              label: 'Hiệu năng & Bộ nhớ JS',
+              value: parts.length > 0 ? parts.join(' · ') : 'Bình thường',
+              sub: hwParts.join(' · '),
+              tone: (nav && nav.domContentLoadedEventEnd > 5000) ? 'is-warn' : 'is-ok'
+            };
+          } catch (e) {
+            navPerfItem = { label: 'Hiệu năng & Bộ nhớ JS', value: 'Không rõ', sub: '', tone: '' };
+          }
 
-          lastCheckSummary = checks.slice();
-          renderChecksList(checks);
-
-          // Live server ping check
-          if (navigator.onLine) {
-            var startMs = performance.now();
-            try {
-              var pingRes = await fetch('/manifest.json?__clsend_diag_ping=' + Date.now(), {
-                method: 'HEAD',
-                cache: 'no-store'
-              });
-              var ms = Math.max(1, Math.round(performance.now() - startMs));
-              if (pingRes.ok || pingRes.status === 304) {
-                checks[0] = {
-                  label: 'Kết nối & Độ trễ',
-                  value: 'Trực tuyến · ' + ms + ' ms',
-                  tone: ms > 900 ? 'is-warn' : 'is-ok'
-                };
-              } else {
-                checks[0] = {
-                  label: 'Kết nối & Độ trễ',
-                  value: 'Phản hồi HTTP ' + pingRes.status,
-                  tone: 'is-warn'
-                };
-              }
-            } catch (e) {
-              checks[0] = {
-                label: 'Kết nối & Độ trễ',
-                value: 'Không kết nối được máy chủ',
-                tone: 'is-err'
+          var signalingItem = {
+            label: 'Báo hiệu P2P (Signaling)',
+            value: appSnap ? 'Chưa đăng nhập' : 'Chưa tải React',
+            sub: '',
+            tone: appSnap ? '' : 'is-warn'
+          };
+          if (appSnap && appSnap.signaling) {
+            var sig = appSnap.signaling;
+            if (appSnap.authStatus === 'guest') {
+              signalingItem = { label: 'Báo hiệu P2P (Signaling)', value: 'Chế độ khách', sub: 'Đăng nhập để bật kênh P2P & cuộc gọi', tone: '' };
+            } else {
+              var wsText = sig.wsState === 'open' ? 'WS mở' : (sig.wsState === 'connecting' ? 'WS đang nối' : 'WS tắt');
+              var rtText = sig.realtimeInboxState === 'joined' ? 'Realtime OK' : ('Realtime: ' + sig.realtimeInboxState);
+              var sigOk = sig.wsState === 'open' || sig.realtimeInboxState === 'joined' || sig.firestoreFallbackActive;
+              signalingItem = {
+                label: 'Báo hiệu P2P (Signaling)',
+                value: sigOk ? 'Hoạt động' : 'Chưa kết nối',
+                sub: wsText + ' · ' + rtText + ' · P2P nối: ' + sig.connectedPeerCount + '/' + sig.warmPeerCount + ' · LAN: ' + sig.lanPeerCount,
+                tone: sigOk ? 'is-ok' : 'is-warn'
               };
             }
           }
 
-          // Storage quota check if supported
-          try {
-            if (navigator.storage && navigator.storage.estimate) {
-              var est = await navigator.storage.estimate();
-              if (est && typeof est.usage === 'number' && typeof est.quota === 'number' && est.quota > 0) {
-                var usedMb = (est.usage / (1024 * 1024)).toFixed(1);
-                var quotaMb = Math.round(est.quota / (1024 * 1024));
-                checks[3] = {
-                  label: 'Lưu trữ cục bộ',
-                  value: (localStorageOk ? 'Tốt' : 'Lỗi') + ' (' + usedMb + ' / ' + quotaMb + ' MB)',
-                  tone: localStorageOk ? 'is-ok' : 'is-err'
-                };
-              }
-            }
-          } catch (e) {}
+          var iceCfgItem = {
+            label: 'Cấu hình ICE / TURN',
+            value: appSnap ? (appSnap.iceServerCount + ' máy chủ') : 'Không rõ',
+            sub: appSnap ? (appSnap.hasTurnRelay ? 'Có TURN relay (xuyên NAT nghiêm ngặt)' : 'Chỉ STUN (mạng 4G/công ty chặt có thể khó nối)') : '',
+            tone: appSnap ? (appSnap.hasTurnRelay ? 'is-ok' : 'is-warn') : ''
+          };
 
-          lastCheckSummary = checks.slice();
-          renderChecksList(checks);
+          var groups = [
+            {
+              title: 'Kết nối & Máy chủ',
+              items: [
+                { label: 'Ping máy chủ web', value: isOnline ? 'Đang đo...' : 'Ngoại tuyến (Offline)', sub: '', tone: isOnline ? '' : 'is-err' },
+                netInfoItem,
+                { label: 'API nội bộ (/api/*)', value: isOnline ? 'Đang kiểm tra...' : 'Bỏ qua (Offline)', sub: '', tone: isOnline ? '' : 'is-err' },
+                { label: 'Cơ sở dữ liệu Supabase', value: isOnline ? 'Đang kiểm tra...' : 'Bỏ qua (Offline)', sub: appSnap && appSnap.supabaseHost ? appSnap.supabaseHost : '', tone: isOnline ? '' : 'is-err' }
+              ]
+            },
+            {
+              title: 'P2P, Gọi & Thiết bị',
+              items: [
+                signalingItem,
+                iceCfgItem,
+                { label: 'Kiểm tra STUN / NAT', value: webrtcOk && isOnline ? 'Đang thu ICE...' : (webrtcOk ? 'Bỏ qua (Offline)' : 'Không hỗ trợ'), sub: '', tone: webrtcOk ? '' : 'is-err' },
+                { label: 'Camera / Micro / Chia sẻ', value: 'Đang kiểm tra...', sub: '', tone: '' }
+              ]
+            },
+            {
+              title: 'Ứng dụng, Bộ nhớ & Quyền',
+              items: [
+                {
+                  label: 'Khởi động & Môi trường',
+                  value: rootChildren > 0 ? runtimeLabel + ' (' + window.innerWidth + '×' + window.innerHeight + ')' : 'Lỗi mount giao diện (#root trống)',
+                  sub: appSnap ? ('Trạng thái: ' + (appSnap.authStatus === 'authenticated' ? 'Đã đăng nhập' : (appSnap.authStatus === 'guest' ? 'Khách' : 'Đang tải'))) : 'React chưa phản hồi',
+                  tone: rootChildren > 0 ? 'is-ok' : 'is-err'
+                },
+                {
+                  label: 'Ngữ cảnh bảo mật (HTTPS)',
+                  value: secureOk ? 'An toàn' : 'Không bảo mật (HTTP)',
+                  sub: window.location.protocol + '//' + window.location.host + (secureOk ? '' : ' · Cần HTTPS cho WebRTC/Mic/SW'),
+                  tone: secureOk ? 'is-ok' : 'is-err'
+                },
+                { label: 'Service Worker & Cache', value: 'Đang kiểm tra...', sub: '', tone: '' },
+                { label: 'Local / Session Storage', value: (localStorageOk && sessionStorageOk) ? 'Tốt' : 'Bị hạn chế', sub: lsStats.keys + ' khóa · ~' + lsStats.kb + ' KB', tone: (localStorageOk && sessionStorageOk) ? 'is-ok' : 'is-err' },
+                { label: 'IndexedDB', value: 'Đang thử đọc/ghi...', sub: '', tone: '' },
+                { label: 'Thông báo & Clipboard', value: notifyState, sub: 'Clipboard API: ' + (clipboardOk ? 'Hỗ trợ' : 'Hạn chế'), tone: notifyTone },
+                navPerfItem
+              ]
+            }
+          ];
+
+          lastDiagGroups = groups;
+          lastDiagVerdict = { tone: isOnline ? 'is-ok' : 'is-err', title: isOnline ? 'Đang quét sâu hệ thống...' : 'Thiết bị đang ngoại tuyến', hint: isOnline ? 'Vui lòng đợi khoảng 1–3 giây để hoàn tất các bài kiểm tra.' : 'Kiểm tra kết nối Wi-Fi hoặc dữ liệu di động rồi thử lại.' };
+          renderDiagSummary();
+          renderGroupedChecks(groups);
+
+          var recommendations = [];
+
+          // Run deep asynchronous probes in parallel
+          var pingPromise = !isOnline ? Promise.resolve() : (async function () {
+            var startMs = performance.now();
+            try {
+              var pingRes = await fetchWithTimeout('/manifest.json?__clsend_diag_ping=' + Date.now(), {
+                method: 'HEAD',
+                cache: 'no-store'
+              }, 4500);
+              var ms = Math.max(1, Math.round(performance.now() - startMs));
+              if (pingRes.ok || pingRes.status === 304) {
+                groups[0].items[0] = {
+                  label: 'Ping máy chủ web',
+                  value: 'Trực tuyến · ' + ms + ' ms',
+                  sub: ms > 900 ? 'Độ trễ hơi cao' : 'Phản hồi nhanh',
+                  tone: ms > 900 ? 'is-warn' : 'is-ok'
+                };
+              } else {
+                groups[0].items[0] = { label: 'Ping máy chủ web', value: 'HTTP ' + pingRes.status, sub: '', tone: 'is-warn' };
+              }
+            } catch (e) {
+              groups[0].items[0] = { label: 'Ping máy chủ web', value: 'Không phản hồi', sub: 'Kiểm tra máy chủ hoặc mạng', tone: 'is-err' };
+              recommendations.push('Không ping được máy chủ web.');
+            }
+          })();
+
+          var apiPromise = !isOnline ? Promise.resolve() : (async function () {
+            var fpStatus = 'Lỗi';
+            var fpMs = 0;
+            var fpLan = '';
+            var locStatus = 'Lỗi';
+            var locMs = 0;
+            var okCount = 0;
+
+            try {
+              var s1 = performance.now();
+              var r1 = await fetchWithTimeout('/api/network-fingerprint?__clsend_diag_probe=1', { cache: 'no-store' }, 4500);
+              fpMs = Math.max(1, Math.round(performance.now() - s1));
+              if (r1.ok) {
+                var j1 = await r1.json();
+                if (j1 && j1.success) {
+                  okCount++;
+                  fpStatus = 'OK ' + fpMs + 'ms';
+                  fpLan = j1.isPrivateLan ? ' (LAN)' : '';
+                } else fpStatus = 'JSON lỗi';
+              } else {
+                fpStatus = 'HTTP ' + r1.status;
+              }
+            } catch (e) {
+              fpStatus = 'Timeout/Lỗi';
+            }
+
+            try {
+              var s2 = performance.now();
+              var r2 = await fetchWithTimeout('/api/auth/detect-location?__clsend_diag_probe=1', { cache: 'no-store' }, 4500);
+              locMs = Math.max(1, Math.round(performance.now() - s2));
+              if (r2.ok) {
+                var j2 = await r2.json();
+                if (j2 && j2.success) {
+                  okCount++;
+                  locStatus = 'OK ' + locMs + 'ms';
+                } else locStatus = 'JSON lỗi';
+              } else {
+                locStatus = 'HTTP ' + r2.status;
+              }
+            } catch (e) {
+              locStatus = 'Timeout/Lỗi';
+            }
+
+            groups[0].items[2] = {
+              label: 'API nội bộ (/api/*)',
+              value: okCount === 2 ? '2/2 OK' : (okCount + '/2 hoạt động'),
+              sub: 'fingerprint: ' + fpStatus + fpLan + ' · location: ' + locStatus,
+              tone: okCount === 2 ? 'is-ok' : (okCount === 1 ? 'is-warn' : 'is-err')
+            };
+            if (okCount < 2) {
+              recommendations.push('Một số endpoint /api/* không phản hồi ổn định (có thể thiếu route sau deploy).');
+            }
+          })();
+
+          var supaPromise = !isOnline ? Promise.resolve() : (async function () {
+            if (!appBridge || !appBridge.probeSupabase) {
+              groups[0].items[3] = { label: 'Cơ sở dữ liệu Supabase', value: 'Chưa sẵn sàng', sub: 'Ứng dụng React chưa khởi tạo bridge', tone: 'is-warn' };
+              return;
+            }
+            var res = await appBridge.probeSupabase();
+            if (!res.configured) {
+              groups[0].items[3] = { label: 'Cơ sở dữ liệu Supabase', value: 'Chưa cấu hình', sub: res.error || '', tone: 'is-err' };
+              recommendations.push('Thiếu cấu hình biến môi trường Supabase.');
+            } else if (res.ok) {
+              groups[0].items[3] = {
+                label: 'Cơ sở dữ liệu Supabase',
+                value: 'OK · ' + res.latencyMs + ' ms',
+                sub: appSnap && appSnap.supabaseHost ? appSnap.supabaseHost : '',
+                tone: res.latencyMs > 1200 ? 'is-warn' : 'is-ok'
+              };
+            } else {
+              groups[0].items[3] = {
+                label: 'Cơ sở dữ liệu Supabase',
+                value: 'Lỗi kết nối',
+                sub: res.error || 'Không truy vấn được',
+                tone: 'is-err'
+              };
+              recommendations.push('Truy vấn Supabase gặp lỗi: ' + (res.error || 'không rõ') + '.');
+            }
+          })();
+
+          var stunPromise = !isOnline ? Promise.resolve() : probeStunConnectivity().then(function (st) {
+            groups[1].items[2] = { label: 'Kiểm tra STUN / NAT', value: st.value, sub: st.sub, tone: st.tone };
+            if (st.tone === 'is-warn' || st.tone === 'is-err') {
+              recommendations.push('STUN/NAT bị hạn chế — gọi video hoặc P2P ngoài mạng LAN có thể chậm hoặc không nối được.');
+            }
+          });
+
+          var permPromise = Promise.all([
+            queryPermissionSafe('camera'),
+            queryPermissionSafe('microphone')
+          ]).then(function (perms) {
+            var camP = perms[0];
+            var micP = perms[1];
+            var labelMap = { granted: 'đã cấp', denied: 'bị chặn', prompt: 'hỏi khi dùng', unknown: 'chưa rõ' };
+            var hasDenied = camP === 'denied' || micP === 'denied';
+            var apiTxt = 'Cam: ' + (hasGum ? (labelMap[camP] || camP) : 'không hỗ trợ') + ' · Mic: ' + (hasGum ? (labelMap[micP] || micP) : 'không hỗ trợ') + ' · Share: ' + (hasGdm ? 'có' : 'không');
+            groups[1].items[3] = {
+              label: 'Camera / Micro / Chia sẻ',
+              value: hasDenied ? 'Có quyền bị chặn' : (hasGum ? (hasGdm ? 'Sẵn sàng' : 'Cam/Mic OK') : 'Hạn chế'),
+              sub: apiTxt,
+              tone: hasDenied ? 'is-err' : (hasGum ? (hasGdm ? 'is-ok' : 'is-warn') : 'is-err')
+            };
+            if (hasDenied) {
+              recommendations.push('Quyền Camera/Micro đang bị chặn — mở biểu tượng ổ khóa trên thanh địa chỉ để cho phép.');
+            }
+          });
+
+          var swPromise = (async function () {
+            if (!('serviceWorker' in navigator)) {
+              groups[2].items[2] = { label: 'Service Worker & Cache', value: 'Không hỗ trợ', sub: '', tone: 'is-warn' };
+              return;
+            }
+            try {
+              var regs = await navigator.serviceWorker.getRegistrations();
+              var cacheCount = 0;
+              var cacheNames = [];
+              if (window.caches && caches.keys) {
+                cacheNames = await caches.keys();
+                for (var c = 0; c < cacheNames.length; c++) {
+                  try {
+                    var co = await caches.open(cacheNames[c]);
+                    var ck = await co.keys();
+                    cacheCount += ck.length;
+                  } catch (e) {}
+                }
+              }
+              if (!regs || regs.length === 0) {
+                groups[2].items[2] = {
+                  label: 'Service Worker & Cache',
+                  value: 'Chưa đăng ký',
+                  sub: cacheNames.length + ' kho cache (' + cacheCount + ' mục)',
+                  tone: ''
+                };
+              } else {
+                var r0 = regs[0];
+                var swState = r0.waiting ? 'Có bản cập nhật chờ' : (r0.installing ? 'Đang cài đặt' : (r0.active ? 'Đang hoạt động' : 'Không rõ'));
+                var swTone = r0.waiting ? 'is-warn' : (r0.active ? 'is-ok' : '');
+                groups[2].items[2] = {
+                  label: 'Service Worker & Cache',
+                  value: swState,
+                  sub: regs.length + ' SW · ' + cacheNames.length + ' kho cache (' + cacheCount + ' mục)',
+                  tone: swTone
+                };
+                if (r0.waiting) {
+                  recommendations.push('Có bản cập nhật PWA đang chờ — tải lại trang để áp dụng bản mới nhất.');
+                }
+              }
+            } catch (e) {
+              groups[2].items[2] = { label: 'Service Worker & Cache', value: 'Lỗi đọc trạng thái', sub: '', tone: 'is-warn' };
+            }
+          })();
+
+          var idbPromise = probeIndexedDb().then(function (idbRes) {
+            groups[2].items[4] = { label: 'IndexedDB', value: idbRes.label, sub: idbRes.ok ? 'Dùng cho cache & hàng đợi offline' : 'Ảnh hưởng lưu offline', tone: idbRes.tone };
+            if (!idbRes.ok) {
+              recommendations.push('IndexedDB gặp vấn đề — có thể do chế độ ẩn danh hoặc bộ nhớ trình duyệt đầy.');
+            }
+          });
+
+          var quotaPromise = (async function () {
+            try {
+              if (navigator.storage && navigator.storage.estimate) {
+                var est = await navigator.storage.estimate();
+                if (est && typeof est.usage === 'number' && typeof est.quota === 'number' && est.quota > 0) {
+                  var usedMb = (est.usage / (1024 * 1024)).toFixed(1);
+                  var quotaMb = Math.round(est.quota / (1024 * 1024));
+                  var pct = Math.round((est.usage / est.quota) * 100);
+                  groups[2].items[3] = {
+                    label: 'Local / Session Storage',
+                    value: ((localStorageOk && sessionStorageOk) ? 'Tốt' : 'Lỗi') + ' (' + pct + '%)',
+                    sub: usedMb + ' / ' + quotaMb + ' MB · ' + lsStats.keys + ' khóa (~' + lsStats.kb + ' KB)',
+                    tone: (!localStorageOk || !sessionStorageOk) ? 'is-err' : (pct >= 85 ? 'is-warn' : 'is-ok')
+                  };
+                  if (pct >= 85) {
+                    recommendations.push('Dung lượng lưu trữ trình duyệt đã dùng ' + pct + '% — nên dọn cache.');
+                  }
+                }
+              }
+            } catch (e) {}
+          })();
+
+          await Promise.all([pingPromise, apiPromise, supaPromise, stunPromise, permPromise, swPromise, idbPromise, quotaPromise]);
+
+          if (mySeq !== diagScanSeq) return;
+
+          // Compute overall health verdict
+          var errChecks = 0;
+          var warnChecks = 0;
+          for (var g = 0; g < groups.length; g++) {
+            for (var k = 0; k < groups[g].items.length; k++) {
+              if (groups[g].items[k].tone === 'is-err') errChecks++;
+              else if (groups[g].items[k].tone === 'is-warn') warnChecks++;
+            }
+          }
+          if (rootChildren === 0) {
+            recommendations.unshift('Giao diện React chưa mount được — kiểm tra tab Tài nguyên/JS bên dưới.');
+          }
+          if (!secureOk) {
+            recommendations.unshift('Đang chạy HTTP không bảo mật — nhiều tính năng P2P/mic/cam sẽ bị khóa.');
+          }
+          if (capturedErrors.length > 0 && recommendations.length === 0) {
+            recommendations.push('Có ' + capturedErrors.length + ' lỗi runtime được ghi nhận bên dưới.');
+          }
+
+          lastDiagRecommendations = recommendations;
+          if (!isOnline || errChecks > 0) {
+            lastDiagVerdict = {
+              tone: 'is-err',
+              title: 'Phát hiện ' + errChecks + ' lỗi hệ thống' + (capturedErrors.length > 0 ? ' · ' + capturedErrors.length + ' log lỗi' : ''),
+              hint: recommendations[0] || 'Sao chép báo cáo sâu bên dưới để kiểm tra chi tiết.'
+            };
+          } else if (warnChecks > 0 || capturedErrors.length > 0) {
+            lastDiagVerdict = {
+              tone: 'is-warn',
+              title: 'Ổn định có lưu ý (' + warnChecks + ' cảnh báo' + (capturedErrors.length > 0 ? ', ' + capturedErrors.length + ' log' : '') + ')',
+              hint: recommendations[0] || 'Mọi chức năng chính vẫn hoạt động bình thường.'
+            };
+          } else {
+            lastDiagVerdict = {
+              tone: 'is-ok',
+              title: 'Hệ thống khỏe mạnh (' + (groups[0].items.length + groups[1].items.length + groups[2].items.length) + ' mục đạt chuẩn)',
+              hint: 'Kết nối API, Supabase, STUN/NAT, lưu trữ và quyền thiết bị đều tốt.'
+            };
+          }
+
+          diagIsScanning = false;
+          if (diagRescanBtn) {
+            diagRescanBtn.disabled = false;
+            diagRescanBtn.textContent = 'Quét sâu lại';
+          }
+          renderDiagSummary();
+          renderGroupedChecks(groups);
           renderDiagnosticsLogs();
           updateDiagBadge();
         }
 
         function buildDiagnosticReportText() {
           var lines = [
-            '=== BÁO CÁO CHẨN ĐOÁN WEB CLSEND ===',
+            '=== BÁO CÁO CHẨN ĐOÁN SÂU CLSEND ===',
             'Thời gian: ' + new Date().toLocaleString('vi-VN'),
-            'Đường dẫn: ' + window.location.href,
+            'Đường dẫn: ' + sanitizeDiagText(window.location.href),
             'Trình duyệt: ' + (navigator.userAgent || 'Không rõ'),
-            '',
-            '--- Trạng thái hệ thống ---'
+            'Kết luận: ' + lastDiagVerdict.title + ' — ' + lastDiagVerdict.hint
           ];
-          for (var i = 0; i < lastCheckSummary.length; i++) {
-            lines.push('- ' + lastCheckSummary[i].label + ': ' + lastCheckSummary[i].value);
+          if (lastDiagRecommendations.length > 0) {
+            lines.push('');
+            lines.push('--- Gợi ý khắc phục ---');
+            for (var r = 0; r < lastDiagRecommendations.length; r++) {
+              lines.push('- ' + lastDiagRecommendations[r]);
+            }
+          }
+          for (var g = 0; g < lastDiagGroups.length; g++) {
+            lines.push('');
+            lines.push('--- ' + lastDiagGroups[g].title + ' ---');
+            var items = lastDiagGroups[g].items;
+            for (var i = 0; i < items.length; i++) {
+              lines.push('- ' + items[i].label + ': ' + items[i].value + (items[i].sub ? ' (' + items[i].sub + ')' : ''));
+            }
+          }
+          if (slowRequests.length > 0) {
+            lines.push('');
+            lines.push('--- Yêu cầu mạng chậm (>=2.5s) ---');
+            for (var s = 0; s < slowRequests.length; s++) {
+              lines.push('- [' + slowRequests[s].time + ' · ' + slowRequests[s].source + '] ' + slowRequests[s].message);
+            }
           }
           lines.push('');
-          lines.push('--- Nhật ký lỗi gần đây ---');
+          lines.push('--- Nhật ký lỗi gần đây (' + capturedErrors.length + ') ---');
           if (capturedErrors.length === 0) {
             lines.push('- Không phát hiện lỗi nào.');
           } else {
             for (var j = 0; j < capturedErrors.length; j++) {
               var err = capturedErrors[j];
-              lines.push('- [' + err.time + ' · ' + err.source + '] ' + err.message);
+              var cnt = err.count && err.count > 1 ? ' [×' + err.count + ']' : '';
+              lines.push('- [' + err.time + ' · ' + err.source + ']' + cnt + ' ' + err.message + (err.detail ? ' | ' + err.detail : ''));
             }
           }
           return lines.join('\n');
@@ -4560,13 +5361,28 @@
 
         if (diagRescanBtn) {
           diagRescanBtn.addEventListener('click', function () {
-            runDiagnosticsScan();
+            if (!diagIsScanning) runDiagnosticsScan();
+          });
+        }
+
+        if (diagFiltersEl) {
+          diagFiltersEl.addEventListener('click', function (ev) {
+            var btn = ev.target && ev.target.closest ? ev.target.closest('.clsend-diag-filter-btn') : null;
+            if (!btn) return;
+            var nextFilter = btn.getAttribute('data-diag-filter') || 'all';
+            activeDiagFilter = nextFilter;
+            var allBtns = diagFiltersEl.querySelectorAll('.clsend-diag-filter-btn');
+            for (var b = 0; b < allBtns.length; b++) {
+              allBtns[b].classList.toggle('is-active', allBtns[b] === btn);
+            }
+            renderDiagnosticsLogs();
           });
         }
 
         if (diagClearBtn) {
           diagClearBtn.addEventListener('click', function () {
             capturedErrors = [];
+            slowRequests = [];
             renderDiagnosticsLogs();
             updateDiagBadge();
           });
@@ -4574,15 +5390,15 @@
 
         if (diagCopyBtn) {
           diagCopyBtn.addEventListener('click', function () {
-            if (lastCheckSummary.length === 0) {
+            if (lastDiagGroups.length === 0 && !diagIsScanning) {
               runDiagnosticsScan();
             }
             var report = buildDiagnosticReportText();
             copyTextToClipboard(report);
-            diagCopyBtn.textContent = 'Đã sao chép vào Clipboard!';
+            diagCopyBtn.textContent = 'Đã sao chép báo cáo sâu!';
             if (copyResetTimer) window.clearTimeout(copyResetTimer);
             copyResetTimer = window.setTimeout(function () {
-              diagCopyBtn.textContent = 'Sao chép báo cáo lỗi';
+              diagCopyBtn.textContent = 'Sao chép báo cáo sâu';
             }, 2200);
           });
         }

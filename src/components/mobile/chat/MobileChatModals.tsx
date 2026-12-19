@@ -13,7 +13,144 @@ import { ResetServerModal } from '../../ResetServerModal';
 import { CloudDrivePickerModal } from '../../CloudDrivePickerModal';
 import { ChatGifPicker } from '../../ChatGifPicker';
 import { UserProfileModal } from '../../UserProfileModal';
+import { ViewportModalPortal } from '../../ViewportModalPortal';
 import { MobileMemberMetaEntry } from './MobileChatMessageFeed';
+
+export interface MobileNewDmModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  search: string;
+  onChangeSearch: (val: string) => void;
+  currentUserUid?: string;
+  knownUsersDirectory: DirectPeerInput[];
+  memberMetaMap: Record<string, MobileMemberMetaEntry>;
+  onStartDirectMessage: (peer: Omit<DirectPeerInput, 'uid' | 'displayName'> & { uid?: string; displayName?: string }) => Promise<void>;
+}
+
+export const MobileNewDmModal: React.FC<MobileNewDmModalProps> = ({
+  isOpen,
+  onClose,
+  search,
+  onChangeSearch,
+  currentUserUid,
+  knownUsersDirectory,
+  memberMetaMap,
+  onStartDirectMessage,
+}) => {
+  const { currentLang } = useLanguage();
+  const pick = <T = string,>(vi: T, en: T, zh?: T): T => pickLang(currentLang, vi, en, zh);
+
+  if (!isOpen) return null;
+
+  const q = search.trim().toLowerCase();
+  const peers = knownUsersDirectory
+    .filter((u) => u.uid && u.uid !== currentUserUid)
+    .filter((u) => {
+      if (!q) return true;
+      return (
+        (u.displayName || '').toLowerCase().includes(q) ||
+        (u.email || '').toLowerCase().includes(q)
+      );
+    })
+    .sort((a, b) => {
+      const onlineA = memberMetaMap[a.uid]?.isOnline ? 1 : 0;
+      const onlineB = memberMetaMap[b.uid]?.isOnline ? 1 : 0;
+      if (onlineA !== onlineB) return onlineB - onlineA;
+      return (a.displayName || '').localeCompare(b.displayName || '');
+    });
+
+  return (
+    <ViewportModalPortal onClose={onClose}>
+      <div
+        className="fixed inset-0 z-[9990] flex items-center justify-center p-4 bg-slate-950/80 overscroll-none"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col max-h-[82vh]">
+          <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2 bg-slate-950/70">
+            <div className="flex items-center gap-2 min-w-0">
+              <MessageCircle className="w-4 h-4 text-emerald-400 shrink-0" />
+              <h3 className="text-sm font-bold text-white truncate">
+                {pick('Nhắn tin riêng với người dùng', 'New Direct Message', '发起私聊')}
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+              aria-label={pick('Đóng', 'Close', '关闭')}
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="p-3 border-b border-slate-800/80">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-2.5 pointer-events-none" />
+              <input
+                type="text"
+                autoFocus
+                value={search}
+                onChange={(e) => onChangeSearch(e.target.value)}
+                placeholder={pick('Tìm theo tên hoặc email...', 'Search by name or email...', '按姓名或邮箱搜索...')}
+                className="w-full pl-9 pr-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+          </div>
+          <div className="flex-1 overflow-y-auto p-2 space-y-1">
+            {peers.length === 0 ? (
+              <p className="text-xs text-slate-500 text-center py-8">
+                {pick('Không tìm thấy người dùng phù hợp.', 'No matching users found.', '未找到匹配的用户。')}
+              </p>
+            ) : (
+              peers.map((peer) => {
+                const liveMeta = memberMetaMap[peer.uid];
+                const peerOnline = Boolean(liveMeta?.isOnline);
+                const peerAvatar = liveMeta?.avatarUrl || peer.avatarUrl;
+                const peerColor = liveMeta?.avatarColor || peer.avatarColor || '#10b981';
+                const peerName = liveMeta?.displayName || peer.displayName || pick('Người dùng', 'User', '用户');
+
+                return (
+                  <button
+                    key={peer.uid}
+                    type="button"
+                    onClick={() => onStartDirectMessage(peer)}
+                    className="w-full px-3 py-2.5 rounded-xl hover:bg-slate-800/70 flex items-center gap-3 text-left transition-colors cursor-pointer"
+                  >
+                    <div className="relative shrink-0">
+                      <div
+                        className="w-9 h-9 rounded-full flex items-center justify-center text-white font-bold text-xs overflow-hidden border border-white/10"
+                        style={{ backgroundColor: peerColor }}
+                      >
+                        {peerAvatar ? (
+                          <img src={peerAvatar} alt={peerName} className="w-full h-full object-cover" />
+                        ) : (
+                          <span>{peerName.charAt(0).toUpperCase()}</span>
+                        )}
+                      </div>
+                      {peerOnline && (
+                        <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-slate-900" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <span className="text-xs font-semibold text-white truncate block">{peerName}</span>
+                      <span className="text-[11px] text-slate-400 truncate block">
+                        {peerOnline
+                          ? pick('Đang hoạt động', 'Active now', '当前在线')
+                          : peer.email || pick('Nhấn để nhắn tin riêng', 'Tap to chat', '点击私聊')}
+                      </span>
+                    </div>
+                    <MessageCircle className="w-4 h-4 text-emerald-400 shrink-0" />
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </div>
+    </ViewportModalPortal>
+  );
+};
 
 interface MobileChatModalsProps {
   currentUser: any;
@@ -133,110 +270,16 @@ export const MobileChatModals: React.FC<MobileChatModalsProps> = ({
       )}
 
       {/* New Direct Message Directory Modal */}
-      {showNewDmModal && (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-slate-950/80">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col max-h-[80vh]">
-            <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2 bg-slate-950/70">
-              <div className="flex items-center gap-2 min-w-0">
-                <MessageCircle className="w-4 h-4 text-emerald-400 shrink-0" />
-                <h3 className="text-sm font-bold text-white truncate">
-                  {pick('Nhắn tin riêng với người dùng', 'New Direct Message', '发起私聊')}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={onCloseNewDmModal}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-3 border-b border-slate-800/80">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-2.5 pointer-events-none" />
-                <input
-                  type="text"
-                  autoFocus
-                  value={dmDirectorySearch}
-                  onChange={(e) => onChangeDmDirectorySearch(e.target.value)}
-                  placeholder={pick('Tìm theo tên hoặc email...', 'Search by name or email...', '按姓名或邮箱搜索...')}
-                  className="w-full pl-9 pr-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-            </div>
-            <div className="flex-1 overflow-y-auto p-2 space-y-1">
-              {(() => {
-                const q = dmDirectorySearch.trim().toLowerCase();
-                const peers = knownUsersDirectory
-                  .filter((u) => u.uid && u.uid !== currentUser?.uid)
-                  .filter((u) => {
-                    if (!q) return true;
-                    return (
-                      (u.displayName || '').toLowerCase().includes(q) ||
-                      (u.email || '').toLowerCase().includes(q)
-                    );
-                  })
-                  .sort((a, b) => {
-                    const onlineA = memberMetaMap[a.uid]?.isOnline ? 1 : 0;
-                    const onlineB = memberMetaMap[b.uid]?.isOnline ? 1 : 0;
-                    if (onlineA !== onlineB) return onlineB - onlineA;
-                    return (a.displayName || '').localeCompare(b.displayName || '');
-                  });
-
-                if (peers.length === 0) {
-                  return (
-                    <p className="text-xs text-slate-500 text-center py-8">
-                      {pick('Không tìm thấy người dùng phù hợp.', 'No matching users found.', '未找到匹配的用户。')}
-                    </p>
-                  );
-                }
-
-                return peers.map((peer) => {
-                  const liveMeta = memberMetaMap[peer.uid];
-                  const peerOnline = Boolean(liveMeta?.isOnline);
-                  const peerAvatar = liveMeta?.avatarUrl || peer.avatarUrl;
-                  const peerColor = liveMeta?.avatarColor || peer.avatarColor || '#10b981';
-                  const peerName = liveMeta?.displayName || peer.displayName || pick('Người dùng', 'User', '用户');
-
-                  return (
-                    <button
-                      key={peer.uid}
-                      type="button"
-                      onClick={() => onStartDirectMessage(peer)}
-                      className="w-full px-3 py-2.5 rounded-xl hover:bg-slate-800/70 flex items-center gap-3 text-left transition-colors cursor-pointer"
-                    >
-                      <div className="relative shrink-0">
-                        <div
-                          className="w-9 h-9 rounded-full flex items-center justify-center text-white font-bold text-xs overflow-hidden border border-white/10"
-                          style={{ backgroundColor: peerColor }}
-                        >
-                          {peerAvatar ? (
-                            <img src={peerAvatar} alt={peerName} className="w-full h-full object-cover" />
-                          ) : (
-                            <span>{peerName.charAt(0).toUpperCase()}</span>
-                          )}
-                        </div>
-                        {peerOnline && (
-                          <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-slate-900" />
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <span className="text-xs font-semibold text-white truncate block">{peerName}</span>
-                        <span className="text-[11px] text-slate-400 truncate block">
-                          {peerOnline
-                            ? pick('Đang hoạt động', 'Active now', '当前在线')
-                            : peer.email || pick('Nhấn để nhắn tin riêng', 'Tap to chat', '点击私聊')}
-                        </span>
-                      </div>
-                      <MessageCircle className="w-4 h-4 text-emerald-400 shrink-0" />
-                    </button>
-                  );
-                });
-              })()}
-            </div>
-          </div>
-        </div>
-      )}
+      <MobileNewDmModal
+        isOpen={showNewDmModal}
+        onClose={onCloseNewDmModal}
+        search={dmDirectorySearch}
+        onChangeSearch={onChangeDmDirectorySearch}
+        currentUserUid={currentUser?.uid}
+        knownUsersDirectory={knownUsersDirectory}
+        memberMetaMap={memberMetaMap}
+        onStartDirectMessage={onStartDirectMessage}
+      />
 
       {/* Report Modal */}
       {reportTarget && (

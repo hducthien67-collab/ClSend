@@ -27,6 +27,8 @@ import {
   ManagementTask,
   SeverityCounts,
   UserProviderCounts,
+  UserProviderFilter,
+  USER_PROVIDER_FILTER_OPTIONS,
   checkSanctionActiveState,
   formatMessageTime,
   resolveUserLoginProvider,
@@ -42,8 +44,8 @@ interface RecordListPanelProps {
   onSetViolatorTarget: (target: 'users' | 'rooms') => void;
   violatorFilter: 'all' | 'light' | 'medium' | 'heavy' | 'critical';
   onSetViolatorFilter: (filter: 'all' | 'light' | 'medium' | 'heavy' | 'critical') => void;
-  userProviderFilter: 'all' | 'google' | 'github' | 'facebook' | 'other';
-  onSetUserProviderFilter: (filter: 'all' | 'google' | 'github' | 'facebook' | 'other') => void;
+  userProviderFilter: UserProviderFilter;
+  onSetUserProviderFilter: (filter: UserProviderFilter) => void;
   searchQuery: string;
   onSetSearchQuery: (q: string) => void;
   filteredItems: any[];
@@ -224,38 +226,7 @@ export const RecordListPanel: React.FC<RecordListPanelProps> = ({
 
               {roomsUsersSubTab === 'users' && (
                 <div className="flex items-center gap-1 overflow-x-auto scrollbar-none p-1 rounded-xl bg-slate-900/90 border border-slate-800">
-                  {[
-                    {
-                      key: 'all' as const,
-                      label: 'Tất cả',
-                      count: userProviderCounts.all,
-                      activeClass: 'bg-sky-500/20 text-sky-300 border border-sky-500/40',
-                    },
-                    {
-                      key: 'google' as const,
-                      label: 'Google',
-                      count: userProviderCounts.google,
-                      activeClass: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40',
-                    },
-                    {
-                      key: 'github' as const,
-                      label: 'GitHub',
-                      count: userProviderCounts.github,
-                      activeClass: 'bg-violet-500/20 text-violet-300 border border-violet-500/40',
-                    },
-                    {
-                      key: 'facebook' as const,
-                      label: 'Facebook',
-                      count: userProviderCounts.facebook,
-                      activeClass: 'bg-blue-500/20 text-blue-300 border border-blue-500/40',
-                    },
-                    {
-                      key: 'other' as const,
-                      label: 'Khác (TK/SĐT)',
-                      count: userProviderCounts.other,
-                      activeClass: 'bg-amber-500/20 text-amber-300 border border-amber-500/40',
-                    },
-                  ].map((tab) => (
+                  {USER_PROVIDER_FILTER_OPTIONS.map((tab) => (
                     <button
                       key={tab.key}
                       type="button"
@@ -265,11 +236,11 @@ export const RecordListPanel: React.FC<RecordListPanelProps> = ({
                       }}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all whitespace-nowrap tabular-nums cursor-pointer ${
                         userProviderFilter === tab.key
-                          ? tab.activeClass
+                          ? tab.tabActiveClass
                           : 'text-slate-400 hover:text-slate-200'
                       }`}
                     >
-                      {tab.label} ({tab.count})
+                      {tab.label} ({userProviderCounts[tab.key]})
                     </button>
                   ))}
                 </div>
@@ -512,6 +483,18 @@ export const RecordListPanel: React.FC<RecordListPanelProps> = ({
                       ? { label: 'GitHub', cls: 'bg-violet-500/15 text-violet-300 border-violet-500/30' }
                       : loginProv === 'google'
                       ? { label: 'Google', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' }
+                      : loginProv === 'discord'
+                      ? { label: 'Discord', cls: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30' }
+                      : loginProv === 'twitch'
+                      ? { label: 'Twitch', cls: 'bg-purple-500/15 text-purple-300 border-purple-500/30' }
+                      : loginProv === 'gitlab'
+                      ? { label: 'GitLab', cls: 'bg-orange-500/15 text-orange-300 border-orange-500/30' }
+                      : loginProv === 'figma'
+                      ? { label: 'Figma', cls: 'bg-pink-500/15 text-pink-300 border-pink-500/30' }
+                      : loginProv === 'bitbucket'
+                      ? { label: 'Bitbucket', cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30' }
+                      : loginProv === 'email'
+                      ? { label: 'Email', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' }
                       : loginProv === 'phone'
                       ? { label: 'SĐT OTP', cls: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30' }
                       : loginProv === 'guest'

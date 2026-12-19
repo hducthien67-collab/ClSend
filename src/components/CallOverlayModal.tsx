@@ -86,10 +86,24 @@ export const CallOverlayModal: React.FC = () => {
     return Boolean(localStream && localStream.getVideoTracks().some((t) => t.readyState === 'live'));
   }, [localStream, localStreamRevision]);
 
-  const hasRemoteVideoTrack = useMemo(() => {
+  const [preferLocalStage, setPreferLocalStage] = useState(false);
+
+  const activeRemoteVideoTrack = useMemo(() => {
     void remoteStreamRevision;
-    return Boolean(remoteStream && remoteStream.getVideoTracks().some((t) => t.readyState === 'live'));
+    if (!remoteStream) return null;
+    const liveTracks = remoteStream.getVideoTracks().filter((t) => t.readyState === 'live');
+    if (liveTracks.length === 0) return null;
+    const unmuted = liveTracks.filter((t) => !t.muted);
+    const pool = unmuted.length > 0 ? unmuted : liveTracks;
+    return pool[pool.length - 1] || null;
   }, [remoteStream, remoteStreamRevision]);
+
+  const hasRemoteVideoTrack = Boolean(activeRemoteVideoTrack);
+
+  // Reset manual swap whenever either side starts or stops sharing screen
+  useEffect(() => {
+    setPreferLocalStage(false);
+  }, [remoteScreenSharing, isScreenSharing, callStatus]);
 
   // Pause heavy background animations whenever expanded full-tab call overlay is active
   useEffect(() => {
@@ -107,9 +121,11 @@ export const CallOverlayModal: React.FC = () => {
 
   // Attach local video preview (both PiP & full-stage self screen-share preview)
   useEffect(() => {
+    const localVideoTracks = localStream ? localStream.getVideoTracks().filter((t) => t.readyState === 'live') : [];
+    const activeLocalTrack = localVideoTracks[localVideoTracks.length - 1] || null;
     const vidStream =
-      localStream && hasLocalVideoTrack && !isCamOff
-        ? new MediaStream(localStream.getVideoTracks())
+      activeLocalTrack && !isCamOff
+        ? new MediaStream([activeLocalTrack])
         : null;
 
     if (localVideoRef.current) {
@@ -120,13 +136,13 @@ export const CallOverlayModal: React.FC = () => {
       localStageShareRef.current.srcObject = vidStream && isScreenSharing ? vidStream : null;
       if (vidStream && isScreenSharing) localStageShareRef.current.play().catch(() => {});
     }
-  }, [localStream, localStreamRevision, hasLocalVideoTrack, isCamOff, isScreenSharing, isMinimized, callStatus]);
+  }, [localStream, localStreamRevision, hasLocalVideoTrack, isCamOff, isScreenSharing, isMinimized, callStatus, preferLocalStage]);
 
   // Attach remote video to main stage & minimized thumbnail
   useEffect(() => {
     const remoteVidStream =
-      remoteStream && hasRemoteVideoTrack && !remoteCamOff
-        ? new MediaStream(remoteStream.getVideoTracks())
+      activeRemoteVideoTrack && !remoteCamOff
+        ? new MediaStream([activeRemoteVideoTrack])
         : null;
 
     if (remoteVideoRef.current) {
@@ -137,7 +153,7 @@ export const CallOverlayModal: React.FC = () => {
       miniVideoRef.current.srcObject = remoteVidStream;
       if (remoteVidStream) miniVideoRef.current.play().catch(() => {});
     }
-  }, [remoteStream, remoteStreamRevision, hasRemoteVideoTrack, remoteCamOff, isMinimized, callStatus]);
+  }, [activeRemoteVideoTrack, remoteStreamRevision, remoteCamOff, isMinimized, callStatus, preferLocalStage]);
 
   // Lightweight AudioContext level visualizer for voice calls (DOM ref only, zero React re-renders)
   useEffect(() => {
@@ -214,9 +230,20 @@ export const CallOverlayModal: React.FC = () => {
   if (callStatus === 'idle' || !peer) return null;
 
   const initialChar = (peer.displayName || 'U').trim().charAt(0).toUpperCase();
-  const isVideoMode = callType === 'video' || hasRemoteVideoTrack || (hasLocalVideoTrack && !isCamOff);
-  const showRemoteVideoStage = Boolean(isVideoMode && hasRemoteVideoTrack && !remoteCamOff);
-  const showLocalShareMainStage = Boolean(isScreenSharing && hasLocalVideoTrack && !showRemoteVideoStage);
+  const isVideoMode = callType === 'video' || hasRemoteVideoTrack || remoteScreenSharing || (hasLocalVideoTrack && !isCamOff);
+  const canSwapStages = Boolean(isScreenSharing && hasLocalVideoTrack && hasRemoteVideoTrack && !remoteCamOff);
+  const showRemoteVideoStage = Boolean(
+    isVideoMode &&
+    hasRemoteVideoTrack &&
+    !remoteCamOff &&
+    !(canSwapStages && preferLocalStage)
+  );
+  const showLocalShareMainStage = Boolean(
+    isScreenSharing &&
+    hasLocalVideoTrack &&
+    !showRemoteVideoStage &&
+    (!remoteScreenSharing || preferLocalStage || !hasRemoteVideoTrack)
+  );
 
   const getStatusText = () => {
     if (callStatus === 'outgoing') {
@@ -508,13 +535,34 @@ export const CallOverlayModal: React.FC = () => {
         {/* Main Media Stage */}
         <div className="flex-1 min-h-0 relative bg-[#060a14] flex items-center justify-center overflow-hidden">
           {showRemoteVideoStage ? (
-            <video
-              ref={remoteVideoRef}
-              autoPlay
-              playsInline
-              muted
-              className="w-full h-full object-contain bg-black"
-            />
+            <div className="w-full h-full relative bg-black flex items-center justify-center">
+              <video
+                ref={remoteVideoRef}
+                autoPlay
+                playsInline
+                muted
+                className="w-full h-full object-contain bg-black"
+              />
+              <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none z-10">
+                <div className="px-3 py-1.5 rounded-xl bg-slate-950/80 border border-white/10 flex items-center gap-2 min-w-0">
+                  {renderAvatar('w-6 h-6', 'text-[10px]')}
+                  <span className="text-xs font-semibold text-white truncate">
+                    {remoteScreenSharing
+                      ? pick(`Đang xem màn hình của ${peer.displayName}`, `Viewing ${peer.displayName}'s screen`, `正在观看 ${peer.displayName} 的屏幕`)
+                      : peer.displayName}
+                  </span>
+                </div>
+                {canSwapStages && (
+                  <button
+                    type="button"
+                    onClick={() => setPreferLocalStage(true)}
+                    className="pointer-events-auto px-3 py-1.5 rounded-xl bg-sky-600/90 hover:bg-sky-500 text-white text-[11px] font-bold border border-sky-300/30 cursor-pointer shrink-0 transition-colors"
+                  >
+                    {pick('Xem màn hình của tôi', 'View my screen', '查看我的屏幕')}
+                  </button>
+                )}
+              </div>
+            </div>
           ) : showLocalShareMainStage ? (
             <div className="w-full h-full relative bg-black flex items-center justify-center">
               <video
@@ -524,11 +572,22 @@ export const CallOverlayModal: React.FC = () => {
                 muted
                 className="w-full h-full object-contain bg-black"
               />
-              <div className="absolute top-3 left-3 px-3 py-1.5 rounded-xl bg-slate-950/80 border border-white/10 flex items-center gap-2">
-                {renderAvatar('w-6 h-6', 'text-[10px]')}
-                <span className="text-xs font-semibold text-white">
-                  {peer.displayName} • {pick('Đang xem màn hình của bạn', 'Viewing your screen', '正在观看您的屏幕')}
-                </span>
+              <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none z-10">
+                <div className="px-3 py-1.5 rounded-xl bg-slate-950/80 border border-white/10 flex items-center gap-2 min-w-0">
+                  {renderAvatar('w-6 h-6', 'text-[10px]')}
+                  <span className="text-xs font-semibold text-white truncate">
+                    {pick(`Bạn đang chia sẻ màn hình • ${peer.displayName} đang xem`, `Sharing your screen • ${peer.displayName} is viewing`, `正在共享您的屏幕 • ${peer.displayName} 正在观看`)}
+                  </span>
+                </div>
+                {canSwapStages && (
+                  <button
+                    type="button"
+                    onClick={() => setPreferLocalStage(false)}
+                    className="pointer-events-auto px-3 py-1.5 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white text-[11px] font-bold border border-emerald-300/30 cursor-pointer shrink-0 transition-colors"
+                  >
+                    {pick(`Xem màn hình của ${peer.displayName}`, `View ${peer.displayName}'s screen`, `查看 ${peer.displayName} 的屏幕`)}
+                  </button>
+                )}
               </div>
             </div>
           ) : (
@@ -548,7 +607,13 @@ export const CallOverlayModal: React.FC = () => {
               <div className="space-y-1.5">
                 <h2 className="text-xl sm:text-2xl font-extrabold text-white">{peer.displayName}</h2>
                 <p className="text-sm text-emerald-400 font-mono tabular-nums">{getStatusText()}</p>
-                {callStatus === 'connected' && remoteCamOff && callType === 'video' && (
+                {remoteScreenSharing && !hasRemoteVideoTrack && (
+                  <p className="text-xs text-sky-300 font-semibold flex items-center justify-center gap-1.5">
+                    <MonitorUp className="w-3.5 h-3.5 animate-pulse" />
+                    <span>{pick(`Đang nhận màn hình chia sẻ từ ${peer.displayName}...`, `Receiving shared screen from ${peer.displayName}...`, `正在接收 ${peer.displayName} 的共享屏幕...`)}</span>
+                  </p>
+                )}
+                {callStatus === 'connected' && remoteCamOff && !remoteScreenSharing && callType === 'video' && (
                   <p className="text-xs text-slate-400">
                     {pick('Camera của đối phương đang tắt', 'Remote camera is off', '对方摄像头已关闭')}
                   </p>
@@ -557,10 +622,35 @@ export const CallOverlayModal: React.FC = () => {
             </div>
           )}
 
+          {/* Remote video PiP when user swapped to view their own shared screen */}
+          {canSwapStages && preferLocalStage && callStatus !== 'ended' && (
+            <button
+              type="button"
+              onClick={() => setPreferLocalStage(false)}
+              title={pick(`Chuyển sang xem màn hình của ${peer.displayName}`, `Switch to ${peer.displayName}'s screen`, `切换到 ${peer.displayName} 的屏幕`)}
+              className="absolute bottom-4 right-4 rounded-2xl overflow-hidden border border-sky-400/50 bg-black shadow-2xl z-20 w-36 sm:w-56 aspect-video cursor-pointer"
+            >
+              <video
+                ref={remoteVideoRef}
+                autoPlay
+                playsInline
+                muted
+                className="w-full h-full object-contain bg-black"
+              />
+              <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-slate-950/85 text-[10px] font-bold text-sky-300 truncate max-w-[90%]">
+                {peer.displayName}
+              </span>
+            </button>
+          )}
+
           {/* Local Camera / Screen Share PiP Preview (when main stage isn't already showing our local screen share) */}
           {hasLocalVideoTrack && !isCamOff && !showLocalShareMainStage && callStatus !== 'ended' && (
             <div
+              onClick={canSwapStages ? () => setPreferLocalStage(true) : undefined}
+              title={canSwapStages ? pick('Nhấn để xem lớn màn hình của bạn', 'Click to view your screen', '点击放大我的屏幕') : undefined}
               className={`absolute bottom-4 right-4 rounded-2xl overflow-hidden border border-white/20 bg-black shadow-2xl z-20 ${
+                canSwapStages ? 'cursor-pointer hover:border-sky-400/70' : ''
+              } ${
                 isScreenSharing ? 'w-36 sm:w-56 aspect-video' : 'w-28 sm:w-44 aspect-[3/4] sm:aspect-video'
               }`}
             >
@@ -577,7 +667,7 @@ export const CallOverlayModal: React.FC = () => {
               />
               {isScreenSharing && (
                 <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-sky-600/90 text-[10px] font-bold text-white">
-                  {pick('Đang chia sẻ', 'Sharing', '共享中')}
+                  {pick('Màn hình của bạn', 'Your screen', '我的屏幕')}
                 </span>
               )}
             </div>

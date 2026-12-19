@@ -95,13 +95,109 @@ export interface SeverityCounts {
   critical: number;
 }
 
+export type UserProviderFilter =
+  | 'all'
+  | 'google'
+  | 'facebook'
+  | 'github'
+  | 'discord'
+  | 'twitch'
+  | 'gitlab'
+  | 'figma'
+  | 'bitbucket'
+  | 'other';
+
 export interface UserProviderCounts {
   all: number;
   google: number;
-  github: number;
   facebook: number;
+  github: number;
+  discord: number;
+  twitch: number;
+  gitlab: number;
+  figma: number;
+  bitbucket: number;
   other: number;
 }
+
+export const USER_PROVIDER_FILTER_OPTIONS: Array<{
+  key: UserProviderFilter;
+  label: string;
+  sidebarLabel: string;
+  activeClass: string;
+  tabActiveClass: string;
+}> = [
+  {
+    key: 'all',
+    label: 'Tất cả',
+    sidebarLabel: 'Tất cả nguồn',
+    activeClass: 'bg-slate-800 text-white border-slate-600',
+    tabActiveClass: 'bg-sky-500/20 text-sky-300 border border-sky-500/40',
+  },
+  {
+    key: 'google',
+    label: 'Google',
+    sidebarLabel: 'Google',
+    activeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
+    tabActiveClass: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40',
+  },
+  {
+    key: 'facebook',
+    label: 'Facebook',
+    sidebarLabel: 'Facebook',
+    activeClass: 'bg-blue-500/15 text-blue-300 border-blue-500/40',
+    tabActiveClass: 'bg-blue-500/20 text-blue-300 border border-blue-500/40',
+  },
+  {
+    key: 'github',
+    label: 'GitHub',
+    sidebarLabel: 'GitHub',
+    activeClass: 'bg-violet-500/15 text-violet-300 border-violet-500/40',
+    tabActiveClass: 'bg-violet-500/20 text-violet-300 border border-violet-500/40',
+  },
+  {
+    key: 'discord',
+    label: 'Discord',
+    sidebarLabel: 'Discord',
+    activeClass: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40',
+    tabActiveClass: 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40',
+  },
+  {
+    key: 'twitch',
+    label: 'Twitch',
+    sidebarLabel: 'Twitch',
+    activeClass: 'bg-purple-500/15 text-purple-300 border-purple-500/40',
+    tabActiveClass: 'bg-purple-500/20 text-purple-300 border border-purple-500/40',
+  },
+  {
+    key: 'gitlab',
+    label: 'GitLab',
+    sidebarLabel: 'GitLab',
+    activeClass: 'bg-orange-500/15 text-orange-300 border-orange-500/40',
+    tabActiveClass: 'bg-orange-500/20 text-orange-300 border border-orange-500/40',
+  },
+  {
+    key: 'figma',
+    label: 'Figma',
+    sidebarLabel: 'Figma',
+    activeClass: 'bg-pink-500/15 text-pink-300 border-pink-500/40',
+    tabActiveClass: 'bg-pink-500/20 text-pink-300 border border-pink-500/40',
+  },
+  {
+    key: 'bitbucket',
+    label: 'Bitbucket',
+    sidebarLabel: 'Bitbucket',
+    activeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/40',
+    tabActiveClass: 'bg-sky-500/20 text-sky-300 border border-sky-500/40',
+  },
+  {
+    key: 'other',
+    label: 'Khác (TK/SĐT)',
+    sidebarLabel: 'TK / SĐT / Khách',
+    activeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
+    tabActiveClass: 'bg-amber-500/20 text-amber-300 border border-amber-500/40',
+  },
+];
 
 export interface UserAccountMetaSummary {
   username?: string;
@@ -217,14 +313,38 @@ export const resolveUserLoginProvider = (u: any): string => {
   return 'account';
 };
 
+const SOCIAL_OAUTH_PROVIDER_KEYS = [
+  'google',
+  'facebook',
+  'github',
+  'discord',
+  'twitch',
+  'gitlab',
+  'figma',
+  'bitbucket',
+] as const;
+
 export const userMatchesProviderFilter = (
   u: any,
-  filter: 'all' | 'google' | 'github' | 'facebook' | 'other'
+  filter: UserProviderFilter
 ): boolean => {
   if (filter === 'all') return true;
   const primary = resolveUserLoginProvider(u);
   if (filter === 'google') return primary === 'google' || Boolean(u?.googleUid);
-  if (filter === 'github') return primary === 'github' || Boolean(u?.githubUid);
   if (filter === 'facebook') return primary === 'facebook' || Boolean(u?.facebookUid);
-  return primary !== 'google' && primary !== 'github' && primary !== 'facebook';
+  if (filter === 'github') return primary === 'github' || Boolean(u?.githubUid);
+  if (filter === 'discord') return primary === 'discord' || Boolean(u?.discordUid);
+  if (filter === 'twitch') return primary === 'twitch' || Boolean(u?.twitchUid);
+  if (filter === 'gitlab') return primary === 'gitlab' || Boolean(u?.gitlabUid);
+  if (filter === 'figma') return primary === 'figma' || Boolean(u?.figmaUid);
+  if (filter === 'bitbucket') return primary === 'bitbucket' || Boolean(u?.bitbucketUid);
+  return !(SOCIAL_OAUTH_PROVIDER_KEYS as readonly string[]).includes(primary)
+    && !u?.googleUid
+    && !u?.facebookUid
+    && !u?.githubUid
+    && !u?.discordUid
+    && !u?.twitchUid
+    && !u?.gitlabUid
+    && !u?.figmaUid
+    && !u?.bitbucketUid;
 };

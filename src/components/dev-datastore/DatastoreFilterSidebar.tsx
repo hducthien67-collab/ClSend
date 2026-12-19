@@ -28,6 +28,8 @@ import {
   ManagementTask,
   SeverityCounts,
   UserProviderCounts,
+  UserProviderFilter,
+  USER_PROVIDER_FILTER_OPTIONS,
 } from './types';
 
 interface DatastoreFilterSidebarProps {
@@ -39,8 +41,8 @@ interface DatastoreFilterSidebarProps {
   onSetRoomFilter: (filter: 'all' | 'public' | 'private' | 'violating') => void;
   userFilter: 'all' | 'online' | 'offline' | 'violating';
   onSetUserFilter: (filter: 'all' | 'online' | 'offline' | 'violating') => void;
-  userProviderFilter: 'all' | 'google' | 'github' | 'facebook' | 'other';
-  onSetUserProviderFilter: (filter: 'all' | 'google' | 'github' | 'facebook' | 'other') => void;
+  userProviderFilter: UserProviderFilter;
+  onSetUserProviderFilter: (filter: UserProviderFilter) => void;
   violatorsBannedSubTab: 'violators' | 'banned';
   onSetViolatorsBannedSubTab: (tab: 'violators' | 'banned') => void;
   violatorTarget: 'users' | 'rooms';
@@ -315,13 +317,7 @@ export const DatastoreFilterSidebar: React.FC<DatastoreFilterSidebarProps> = ({
                   <div className="text-[11px] font-semibold text-slate-400 px-1 mb-1">
                     Phương thức đăng nhập
                   </div>
-                  {[
-                    { key: 'all' as const, label: 'Tất cả nguồn', count: userProviderCounts.all, activeClass: 'bg-slate-800 text-white border-slate-600' },
-                    { key: 'google' as const, label: 'Google', count: userProviderCounts.google, activeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
-                    { key: 'github' as const, label: 'GitHub', count: userProviderCounts.github, activeClass: 'bg-violet-500/15 text-violet-300 border-violet-500/40' },
-                    { key: 'facebook' as const, label: 'Facebook', count: userProviderCounts.facebook, activeClass: 'bg-blue-500/15 text-blue-300 border-blue-500/40' },
-                    { key: 'other' as const, label: 'TK / SĐT / Khách', count: userProviderCounts.other, activeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
-                  ].map((p) => (
+                  {USER_PROVIDER_FILTER_OPTIONS.map((p) => (
                     <button
                       key={p.key}
                       type="button"
@@ -335,9 +331,9 @@ export const DatastoreFilterSidebar: React.FC<DatastoreFilterSidebarProps> = ({
                           : 'border-transparent hover:bg-slate-900/80 text-slate-300'
                       }`}
                     >
-                      <span>{p.label}</span>
+                      <span>{p.sidebarLabel}</span>
                       <span className="text-[11px] font-mono tabular-nums text-slate-400">
-                        {p.count}
+                        {userProviderCounts[p.key]}
                       </span>
                     </button>
                   ))}

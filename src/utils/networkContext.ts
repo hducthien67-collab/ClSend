@@ -6,6 +6,9 @@ export interface ClientNetworkFingerprint {
 
 let cachedFingerprint: ClientNetworkFingerprint | null = null;
 let inflightPromise: Promise<ClientNetworkFingerprint> | null = null;
+let lastFailureAt = 0;
+const FAILURE_COOLDOWN_MS = 30_000;
+const FINGERPRINT_TIMEOUT_MS = 5000;
 
 export async function getClientNetworkFingerprint(forceRefresh = false): Promise<ClientNetworkFingerprint> {
   if (cachedFingerprint && !forceRefresh) {
@@ -14,16 +17,18 @@ export async function getClientNetworkFingerprint(forceRefresh = false): Promise
   if (inflightPromise && !forceRefresh) {
     return inflightPromise;
   }
+  if (!forceRefresh && lastFailureAt > 0 && Date.now() - lastFailureAt < FAILURE_COOLDOWN_MS) {
+    return cachedFingerprint || { ipHash: '', subnetHash: '', isPrivateLan: false };
+  }
 
   inflightPromise = (async () => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort('timeout'), FINGERPRINT_TIMEOUT_MS);
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 1800);
       const res = await fetch('/api/network-fingerprint', {
         cache: 'no-store',
         signal: controller.signal,
       });
-      clearTimeout(timeout);
       if (res.ok) {
         const data = await res.json();
         cachedFingerprint = {
@@ -31,11 +36,14 @@ export async function getClientNetworkFingerprint(forceRefresh = false): Promise
           subnetHash: typeof data?.subnetHash === 'string' ? data.subnetHash : '',
           isPrivateLan: Boolean(data?.isPrivateLan),
         };
+        lastFailureAt = 0;
         return cachedFingerprint;
       }
+      lastFailureAt = Date.now();
     } catch {
-      // Ignore network errors silently
+      lastFailureAt = Date.now();
     } finally {
+      clearTimeout(timeout);
       inflightPromise = null;
     }
     return cachedFingerprint || { ipHash: '', subnetHash: '', isPrivateLan: false };
