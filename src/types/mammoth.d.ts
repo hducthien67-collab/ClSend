@@ -5,7 +5,8 @@ declare module 'mammoth' {
   }
 
   export interface MammothInput {
-    arrayBuffer: ArrayBuffer;
+    arrayBuffer?: ArrayBuffer;
+    buffer?: Buffer;
   }
 
   export interface MammothImage {

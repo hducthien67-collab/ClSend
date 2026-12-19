@@ -1,36 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { VI_DICT, EN_DICT, ZH_CN_DICT } from './translations/viEnZh';
-import { ZH_CN_PHRASES } from './translations/zhCnPhrases';
-import { ZH_TW_DICT, ZH_TW_PHRASES } from './translations/phrases/zhTw';
-import { JA_DICT, JA_PHRASES } from './translations/phrases/ja_2';
-import { KO_DICT, KO_PHRASES } from './translations/phrases/ko_2';
-import { FR_DICT, FR_PHRASES } from './translations/phrases/fr_2';
-import { DE_DICT, DE_PHRASES } from './translations/phrases/de_2';
-import { ES_DICT, ES_PHRASES } from './translations/phrases/es_2';
-import { PT_DICT, PT_PHRASES } from './translations/phrases/pt_2';
-import { RU_DICT, RU_PHRASES } from './translations/phrases/ru_2';
-import { AR_DICT, AR_PHRASES } from './translations/phrases/ar_2';
-import { HI_DICT, HI_PHRASES } from './translations/phrases/hi_2';
-import { ID_DICT, ID_PHRASES } from './translations/phrases/id_2';
-import { TH_DICT, TH_PHRASES } from './translations/phrases/th_2';
-import { IT_DICT, IT_PHRASES } from './translations/phrases/it_2';
-import { NL_DICT, NL_PHRASES } from './translations/phrases/nl_2';
-import { TR_DICT, TR_PHRASES } from './translations/phrases/tr_2';
-import { PL_DICT, PL_PHRASES } from './translations/phrases/pl_2';
-import { UK_DICT, UK_PHRASES } from './translations/phrases/uk_2';
-import { FA_DICT, FA_PHRASES } from './translations/phrases/fa_2';
-import { HE_DICT, HE_PHRASES } from './translations/phrases/he_2';
-import { UR_DICT, UR_PHRASES } from './translations/phrases/ur_2';
-import { BN_DICT, BN_PHRASES } from './translations/phrases/bn_2';
-import { MS_DICT, MS_PHRASES } from './translations/phrases/ms_2';
-import { FIL_DICT, FIL_PHRASES } from './translations/phrases/fil_2';
-import { SW_DICT, SW_PHRASES } from './translations/phrases/sw_2';
-import { EL_DICT, EL_PHRASES } from './translations/phrases/el_2';
-import { CS_DICT, CS_PHRASES } from './translations/phrases/cs_2';
-import { SV_DICT, SV_PHRASES } from './translations/phrases/sv_2';
-import { DA_DICT, DA_PHRASES } from './translations/phrases/da_2';
-import { NO_DICT, NO_PHRASES } from './translations/phrases/no_2';
-import { FI_DICT, FI_PHRASES } from './translations/phrases/fi_2';
 import { getAnnouncementRoomTitle, getAnnouncementRoomDesc } from '../utils/announcementLocales';
 
 export type LanguageCode =
@@ -191,39 +160,85 @@ export function getLocaleTag(lang: LanguageCode | string): string {
   }
 }
 
-const PHRASE_MAPS: Partial<Record<LanguageCode, Record<string, string>>> = {
-  'zh-CN': ZH_CN_PHRASES,
-  'zh-TW': ZH_TW_PHRASES,
-  ja: JA_PHRASES,
-  ko: KO_PHRASES,
-  fr: FR_PHRASES,
-  de: DE_PHRASES,
-  es: ES_PHRASES,
-  pt: PT_PHRASES,
-  ru: RU_PHRASES,
-  ar: AR_PHRASES,
-  hi: HI_PHRASES,
-  id: ID_PHRASES,
-  th: TH_PHRASES,
-  it: IT_PHRASES,
-  nl: NL_PHRASES,
-  tr: TR_PHRASES,
-  pl: PL_PHRASES,
-  uk: UK_PHRASES,
-  fa: FA_PHRASES,
-  he: HE_PHRASES,
-  ur: UR_PHRASES,
-  bn: BN_PHRASES,
-  ms: MS_PHRASES,
-  fil: FIL_PHRASES,
-  sw: SW_PHRASES,
-  el: EL_PHRASES,
-  cs: CS_PHRASES,
-  sv: SV_PHRASES,
-  da: DA_PHRASES,
-  no: NO_PHRASES,
-  fi: FI_PHRASES,
+type LoadedLangPack = {
+  dict?: Record<string, string>;
+  phrases: Record<string, string>;
 };
+
+const LANG_PACK_LOADERS: Partial<Record<LanguageCode, () => Promise<LoadedLangPack>>> = {
+  'zh-CN': () => import('./translations/zhCnPhrases').then((m) => ({ phrases: m.ZH_CN_PHRASES })),
+  'zh-TW': () => import('./translations/phrases/zhTw').then((m) => ({ dict: m.ZH_TW_DICT, phrases: m.ZH_TW_PHRASES })),
+  ja: () => import('./translations/phrases/ja_2').then((m) => ({ dict: m.JA_DICT, phrases: m.JA_PHRASES })),
+  ko: () => import('./translations/phrases/ko_2').then((m) => ({ dict: m.KO_DICT, phrases: m.KO_PHRASES })),
+  fr: () => import('./translations/phrases/fr_2').then((m) => ({ dict: m.FR_DICT, phrases: m.FR_PHRASES })),
+  de: () => import('./translations/phrases/de_2').then((m) => ({ dict: m.DE_DICT, phrases: m.DE_PHRASES })),
+  es: () => import('./translations/phrases/es_2').then((m) => ({ dict: m.ES_DICT, phrases: m.ES_PHRASES })),
+  pt: () => import('./translations/phrases/pt_2').then((m) => ({ dict: m.PT_DICT, phrases: m.PT_PHRASES })),
+  ru: () => import('./translations/phrases/ru_2').then((m) => ({ dict: m.RU_DICT, phrases: m.RU_PHRASES })),
+  ar: () => import('./translations/phrases/ar_2').then((m) => ({ dict: m.AR_DICT, phrases: m.AR_PHRASES })),
+  hi: () => import('./translations/phrases/hi_2').then((m) => ({ dict: m.HI_DICT, phrases: m.HI_PHRASES })),
+  id: () => import('./translations/phrases/id_2').then((m) => ({ dict: m.ID_DICT, phrases: m.ID_PHRASES })),
+  th: () => import('./translations/phrases/th_2').then((m) => ({ dict: m.TH_DICT, phrases: m.TH_PHRASES })),
+  it: () => import('./translations/phrases/it_2').then((m) => ({ dict: m.IT_DICT, phrases: m.IT_PHRASES })),
+  nl: () => import('./translations/phrases/nl_2').then((m) => ({ dict: m.NL_DICT, phrases: m.NL_PHRASES })),
+  tr: () => import('./translations/phrases/tr_2').then((m) => ({ dict: m.TR_DICT, phrases: m.TR_PHRASES })),
+  pl: () => import('./translations/phrases/pl_2').then((m) => ({ dict: m.PL_DICT, phrases: m.PL_PHRASES })),
+  uk: () => import('./translations/phrases/uk_2').then((m) => ({ dict: m.UK_DICT, phrases: m.UK_PHRASES })),
+  fa: () => import('./translations/phrases/fa_2').then((m) => ({ dict: m.FA_DICT, phrases: m.FA_PHRASES })),
+  he: () => import('./translations/phrases/he_2').then((m) => ({ dict: m.HE_DICT, phrases: m.HE_PHRASES })),
+  ur: () => import('./translations/phrases/ur_2').then((m) => ({ dict: m.UR_DICT, phrases: m.UR_PHRASES })),
+  bn: () => import('./translations/phrases/bn_2').then((m) => ({ dict: m.BN_DICT, phrases: m.BN_PHRASES })),
+  ms: () => import('./translations/phrases/ms_2').then((m) => ({ dict: m.MS_DICT, phrases: m.MS_PHRASES })),
+  fil: () => import('./translations/phrases/fil_2').then((m) => ({ dict: m.FIL_DICT, phrases: m.FIL_PHRASES })),
+  sw: () => import('./translations/phrases/sw_2').then((m) => ({ dict: m.SW_DICT, phrases: m.SW_PHRASES })),
+  el: () => import('./translations/phrases/el_2').then((m) => ({ dict: m.EL_DICT, phrases: m.EL_PHRASES })),
+  cs: () => import('./translations/phrases/cs_2').then((m) => ({ dict: m.CS_DICT, phrases: m.CS_PHRASES })),
+  sv: () => import('./translations/phrases/sv_2').then((m) => ({ dict: m.SV_DICT, phrases: m.SV_PHRASES })),
+  da: () => import('./translations/phrases/da_2').then((m) => ({ dict: m.DA_DICT, phrases: m.DA_PHRASES })),
+  no: () => import('./translations/phrases/no_2').then((m) => ({ dict: m.NO_DICT, phrases: m.NO_PHRASES })),
+  fi: () => import('./translations/phrases/fi_2').then((m) => ({ dict: m.FI_DICT, phrases: m.FI_PHRASES })),
+};
+
+const PHRASE_MAPS: Partial<Record<LanguageCode, Record<string, string>>> = {};
+const LOADED_LANG_PACKS = new Set<LanguageCode>(['vi', 'en']);
+const PENDING_LANG_PACKS = new Map<LanguageCode, Promise<void>>();
+
+export const TRANSLATIONS: Partial<Record<LanguageCode, Record<string, string>>> & {
+  vi: Record<string, string>;
+  en: Record<string, string>;
+  'zh-CN': Record<string, string>;
+} = {
+  vi: VI_DICT,
+  en: EN_DICT,
+  'zh-CN': ZH_CN_DICT,
+};
+
+function ensureLanguagePackLoaded(lang: LanguageCode): Promise<void> {
+  if (LOADED_LANG_PACKS.has(lang)) return Promise.resolve();
+  const loader = LANG_PACK_LOADERS[lang];
+  if (!loader) {
+    LOADED_LANG_PACKS.add(lang);
+    return Promise.resolve();
+  }
+  const existing = PENDING_LANG_PACKS.get(lang);
+  if (existing) return existing;
+  const promise = loader()
+    .then((pack) => {
+      if (pack.dict) {
+        TRANSLATIONS[lang] = pack.dict;
+      }
+      PHRASE_MAPS[lang] = pack.phrases;
+      LOADED_LANG_PACKS.add(lang);
+    })
+    .catch((err) => {
+      console.warn('Could not load language pack:', lang, err);
+    })
+    .finally(() => {
+      PENDING_LANG_PACKS.delete(lang);
+    });
+  PENDING_LANG_PACKS.set(lang, promise);
+  return promise;
+}
 
 export function pickLang<T = string>(
   lang: LanguageCode | string,
@@ -257,42 +272,6 @@ export function pickActiveLang<T = string>(
 ): T {
   return pickLang<T>(getActiveLanguage(), vi, en, zhCN, extra);
 }
-
-export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
-  vi: VI_DICT,
-  en: EN_DICT,
-  'zh-CN': ZH_CN_DICT,
-  'zh-TW': ZH_TW_DICT,
-  ja: JA_DICT,
-  ko: KO_DICT,
-  fr: FR_DICT,
-  de: DE_DICT,
-  es: ES_DICT,
-  pt: PT_DICT,
-  ru: RU_DICT,
-  ar: AR_DICT,
-  hi: HI_DICT,
-  id: ID_DICT,
-  th: TH_DICT,
-  it: IT_DICT,
-  nl: NL_DICT,
-  tr: TR_DICT,
-  pl: PL_DICT,
-  uk: UK_DICT,
-  fa: FA_DICT,
-  he: HE_DICT,
-  ur: UR_DICT,
-  bn: BN_DICT,
-  ms: MS_DICT,
-  fil: FIL_DICT,
-  sw: SW_DICT,
-  el: EL_DICT,
-  cs: CS_DICT,
-  sv: SV_DICT,
-  da: DA_DICT,
-  no: NO_DICT,
-  fi: FI_DICT,
-};
 
 export function getMessageTargetLanguage(): LanguageCode {
   try {
@@ -345,10 +324,21 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return null;
   });
 
+  const [langPackVersion, setLangPackVersion] = useState(0);
+
   useEffect(() => {
     if (typeof document !== 'undefined') {
       document.documentElement.lang = currentLang;
       document.documentElement.dir = RTL_LANGUAGES.has(currentLang) ? 'rtl' : 'ltr';
+    }
+    if (!LOADED_LANG_PACKS.has(currentLang)) {
+      let active = true;
+      void ensureLanguagePackLoaded(currentLang).then(() => {
+        if (active) setLangPackVersion((v) => v + 1);
+      });
+      return () => {
+        active = false;
+      };
     }
   }, [currentLang]);
 
@@ -358,6 +348,11 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     try {
       localStorage.setItem('app_language', normalized);
     } catch {}
+    if (!LOADED_LANG_PACKS.has(normalized)) {
+      void ensureLanguagePackLoaded(normalized).then(() => {
+        setLangPackVersion((v) => v + 1);
+      });
+    }
   }, []);
 
   const setMessageLang = useCallback((lang: LanguageCode | null) => {
@@ -396,7 +391,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return VI_DICT[key];
     }
     return fallback || key;
-  }, [currentLang]);
+  }, [currentLang, langPackVersion]);
 
   const contextValue = useMemo(() => ({
     currentLang,
@@ -406,7 +401,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setMessageLang,
     t,
     languages: WORLD_LANGUAGES,
-  }), [currentLang, setLanguage, messageLang, hasCustomMessageLang, setMessageLang, t]);
+  }), [currentLang, setLanguage, messageLang, hasCustomMessageLang, setMessageLang, t, langPackVersion]);
 
   return (
     <LanguageContext.Provider value={contextValue}>

@@ -189,7 +189,6 @@ export const resolveUserLoginProvider = (u: any): string => {
     raw === 'github' ||
     raw === 'facebook' ||
     raw === 'discord' ||
-    raw === 'spotify' ||
     raw === 'twitch' ||
     raw === 'gitlab' ||
     raw === 'figma' ||
@@ -205,7 +204,6 @@ export const resolveUserLoginProvider = (u: any): string => {
   if (u?.githubUid) return 'github';
   if (u?.googleUid) return 'google';
   if (u?.discordUid) return 'discord';
-  if (u?.spotifyUid) return 'spotify';
   if (u?.twitchUid) return 'twitch';
   if (u?.gitlabUid) return 'gitlab';
   if (u?.figmaUid) return 'figma';

@@ -10,7 +10,7 @@ export type CustomCursorPresetId =
 
 export type CustomCursorSize = 'sm' | 'md' | 'lg';
 export type CustomCursorHotspot = 'top-left' | 'center';
-export type CustomCursorVariant = 'normal' | 'click' | 'text' | 'unavailable';
+export type CustomCursorVariant = 'normal' | 'click';
 
 export const CURRENT_CURSOR_VERSION = 2;
 
@@ -226,12 +226,6 @@ export const NORMAL_SHADING_PATH =
 export const CLICK_SHADING_PATH =
   'M 11.9 25.0 L 16.3 21.4 Q 17.3 20.6 18.6 20.2 L 23.0 19.1 L 23.4 19.9 L 18.6 21.1 Q 17.3 21.5 16.3 22.3 L 12.7 25.3 Z';
 
-/**
- * TEXT (I-beam) rounded silhouette — compact, sleek proportions so it feels crisp over UI text.
- */
-export const TEXT_IBEAM_PATH =
-  'M 12.8 8.0 H 19.2 A 1.25 1.25 0 0 1 19.2 10.5 H 17.2 V 21.5 H 19.2 A 1.25 1.25 0 0 1 19.2 24.0 H 12.8 A 1.25 1.25 0 0 1 12.8 21.5 H 14.8 V 10.5 H 12.8 A 1.25 1.25 0 0 1 12.8 8.0 Z';
-
 function buildArrowBodySvgMarkup(
   variant: 'normal' | 'click',
   fill: string,
@@ -262,24 +256,6 @@ function buildArrowBodySvgMarkup(
   `;
 }
 
-function buildTextCursorMarkup(): string {
-  return `
-    <path d="${TEXT_IBEAM_PATH}" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
-    <path d="${TEXT_IBEAM_PATH}" fill="#2D3136" stroke="#2D3136" stroke-width="0.3" stroke-linejoin="round" stroke-linecap="round"/>
-  `;
-}
-
-function buildUnavailableCursorMarkup(): string {
-  // Compact mask-free prohibited symbol with white outer sticker border, charcoal outline, and red ring + diagonal slash
-  return `
-    <circle cx="16" cy="16" r="8.8" fill="#FFFFFF"/>
-    <circle cx="16" cy="16" r="7.4" fill="#DC2626" stroke="#2D3136" stroke-width="1.05"/>
-    <circle cx="16" cy="16" r="4.6" fill="#FFFFFF" stroke="#2D3136" stroke-width="1.0"/>
-    <line x1="12.5" y1="19.5" x2="19.5" y2="12.5" stroke="#2D3136" stroke-width="3.2" stroke-linecap="butt"/>
-    <line x1="12.1" y1="19.9" x2="19.9" y2="12.1" stroke="#DC2626" stroke-width="1.9" stroke-linecap="butt"/>
-  `;
-}
-
 export function buildCursorVariantSvg(
   variant: CustomCursorVariant,
   config: CustomCursorConfig,
@@ -295,14 +271,7 @@ export function buildCursorVariantSvg(
     ? `<defs><filter id="${filterId}" x="-22%" y="-22%" width="148%" height="148%"><feDropShadow dx="0" dy="1.15" stdDeviation="0.95" flood-color="#020617" flood-opacity="0.42"/></filter></defs>`
     : '';
 
-  let bodyMarkup = '';
-  if (variant === 'text') {
-    bodyMarkup = buildTextCursorMarkup();
-  } else if (variant === 'unavailable') {
-    bodyMarkup = buildUnavailableCursorMarkup();
-  } else {
-    bodyMarkup = buildArrowBodySvgMarkup(variant, safeFill, safeStroke, sw);
-  }
+  const bodyMarkup = buildArrowBodySvgMarkup(variant, safeFill, safeStroke, sw);
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${sizePx}" height="${sizePx}" viewBox="0 0 32 32" fill="none">${filterDefs}<g opacity="${opacity}"${filterAttr}>${bodyMarkup}</g></svg>`;
 }
@@ -441,9 +410,6 @@ export function buildCustomCursorCss(
     ? normalUrl
     : buildCursorVariantDataUrl('click', config, px);
 
-  const textUrl = buildCursorVariantDataUrl('text', config, px);
-  const unavailableUrl = buildCursorVariantDataUrl('unavailable', config, px);
-
   const customHotX = config.hotspot === 'center' ? Math.round(px / 2) : Math.max(1, Math.round((4 / 32) * px));
   const customHotY = config.hotspot === 'center' ? Math.round(px / 2) : Math.max(1, Math.round((4 / 32) * px));
 
@@ -451,7 +417,6 @@ export function buildCustomCursorCss(
   const normalHotY = usingUploadedCursor ? customHotY : Math.max(1, Math.round((4 / 32) * px));
   const clickHotX = usingUploadedCursor ? customHotX : Math.max(1, Math.round((8 / 32) * px));
   const clickHotY = usingUploadedCursor ? customHotY : Math.max(1, Math.round((7 / 32) * px));
-  const centerHot = Math.round(px / 2);
 
   return `
 @media (hover: hover) and (pointer: fine) {
@@ -507,7 +472,7 @@ export function buildCustomCursorCss(
     cursor: url("${clickUrl}") ${clickHotX} ${clickHotY}, pointer !important;
   }
 
-  /* Compact I-beam text cursor (preserved while selecting inside text inputs) */
+  /* Native browser text I-beam cursor inside text inputs */
   input[type="text"]:not(:disabled):not([aria-disabled="true"]):not(.cursor-not-allowed),
   input[type="text"]:not(:disabled):not([aria-disabled="true"]):not(.cursor-not-allowed):active,
   input[type="email"]:not(:disabled):not([aria-disabled="true"]):not(.cursor-not-allowed),
@@ -530,10 +495,10 @@ export function buildCustomCursorCss(
   [contenteditable="true"]:not([aria-disabled="true"]):not(.cursor-not-allowed):active,
   .cursor-text:not(:disabled):not([aria-disabled="true"]):not(.cursor-not-allowed),
   .cursor-text:not(:disabled):not([aria-disabled="true"]):not(.cursor-not-allowed):active {
-    cursor: url("${textUrl}") ${centerHot} ${centerHot}, text !important;
+    cursor: text !important;
   }
 
-  /* Disabled / unclickable controls = compact UNAVAILABLE prohibited cursor (even on hover & press) */
+  /* Native browser unavailable cursor for disabled / unclickable controls */
   :disabled,
   :disabled *,
   :disabled:hover,
@@ -557,7 +522,7 @@ export function buildCustomCursorCss(
   .cursor-not-allowed *,
   .cursor-not-allowed:hover,
   .cursor-not-allowed:active {
-    cursor: url("${unavailableUrl}") ${centerHot} ${centerHot}, not-allowed !important;
+    cursor: not-allowed !important;
   }
 }
 `.trim();

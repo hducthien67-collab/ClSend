@@ -92,7 +92,6 @@ interface AuthContextType {
   loginWithFacebook: () => Promise<void>;
   loginWithGithub: () => Promise<void>;
   loginWithDiscord: () => Promise<void>;
-  loginWithSpotify: () => Promise<void>;
   loginWithTwitch: () => Promise<void>;
   loginWithGitlab: () => Promise<void>;
   loginWithFigma: () => Promise<void>;
@@ -640,7 +639,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
 
-    // Detect Supabase Auth provider ('google' | 'facebook' | 'github' | 'discord' | 'spotify' | 'twitch' | 'gitlab' | 'figma' | 'bitbucket' | 'email' | 'phone')
+    // Detect Supabase Auth provider ('google' | 'facebook' | 'github' | 'discord' | 'twitch' | 'gitlab' | 'figma' | 'bitbucket' | 'email' | 'phone')
     const rawProviderId = (user.providerData?.[0]?.providerId || '').toLowerCase();
     const detectedAuthProvider: AuthProviderType =
       rawProviderId === 'facebook.com' || rawProviderId === 'facebook'
@@ -649,8 +648,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ? 'github'
         : rawProviderId === 'discord' || rawProviderId === 'discord.com'
         ? 'discord'
-        : rawProviderId === 'spotify' || rawProviderId === 'spotify.com'
-        ? 'spotify'
         : rawProviderId === 'twitch' || rawProviderId === 'twitch.tv'
         ? 'twitch'
         : rawProviderId === 'gitlab' || rawProviderId === 'gitlab.com'
@@ -799,7 +796,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (detectedAuthProvider === 'github') updatePatch.githubUid = user.uid;
         if (detectedAuthProvider === 'google') updatePatch.googleUid = user.uid;
         if (detectedAuthProvider === 'discord') updatePatch.discordUid = user.uid;
-        if (detectedAuthProvider === 'spotify') updatePatch.spotifyUid = user.uid;
         if (detectedAuthProvider === 'twitch') updatePatch.twitchUid = user.uid;
         if (detectedAuthProvider === 'gitlab') updatePatch.gitlabUid = user.uid;
         if (detectedAuthProvider === 'figma') updatePatch.figmaUid = user.uid;
@@ -843,7 +839,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ...(detectedAuthProvider === 'facebook' ? { facebookUid: user.uid } : {}),
           ...(detectedAuthProvider === 'github' ? { githubUid: user.uid } : {}),
           ...(detectedAuthProvider === 'discord' ? { discordUid: user.uid } : {}),
-          ...(detectedAuthProvider === 'spotify' ? { spotifyUid: user.uid } : {}),
           ...(detectedAuthProvider === 'twitch' ? { twitchUid: user.uid } : {}),
           ...(detectedAuthProvider === 'gitlab' ? { gitlabUid: user.uid } : {}),
           ...(detectedAuthProvider === 'figma' ? { figmaUid: user.uid } : {}),
@@ -1358,7 +1353,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (pending.providerLabel === 'GitHub') providerPatch.githubUid = res.user.uid;
           if (pending.providerLabel === 'Google') providerPatch.googleUid = res.user.uid;
           if (pending.providerLabel === 'Discord') providerPatch.discordUid = res.user.uid;
-          if (pending.providerLabel === 'Spotify') providerPatch.spotifyUid = res.user.uid;
           if (pending.providerLabel === 'Twitch') providerPatch.twitchUid = res.user.uid;
           if (pending.providerLabel === 'GitLab') providerPatch.gitlabUid = res.user.uid;
           if (pending.providerLabel === 'Figma') providerPatch.figmaUid = res.user.uid;
@@ -1386,7 +1380,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const loginWithFacebook = async () => loginWithOAuthProvider('facebook');
   const loginWithGithub = async () => loginWithOAuthProvider('github');
   const loginWithDiscord = async () => loginWithOAuthProvider('discord');
-  const loginWithSpotify = async () => loginWithOAuthProvider('spotify');
   const loginWithTwitch = async () => loginWithOAuthProvider('twitch');
   const loginWithGitlab = async () => loginWithOAuthProvider('gitlab');
   const loginWithFigma = async () => loginWithOAuthProvider('figma');
@@ -3923,7 +3916,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     loginWithFacebook,
     loginWithGithub,
     loginWithDiscord,
-    loginWithSpotify,
     loginWithTwitch,
     loginWithGitlab,
     loginWithFigma,
@@ -3967,7 +3959,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     loginWithFacebook,
     loginWithGithub,
     loginWithDiscord,
-    loginWithSpotify,
     loginWithTwitch,
     loginWithGitlab,
     loginWithFigma,
@@ -4012,7 +4003,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       loginWithFacebook: (...args: Parameters<typeof loginWithFacebook>) => authMethodsRef.current.loginWithFacebook(...args),
       loginWithGithub: (...args: Parameters<typeof loginWithGithub>) => authMethodsRef.current.loginWithGithub(...args),
       loginWithDiscord: (...args: Parameters<typeof loginWithDiscord>) => authMethodsRef.current.loginWithDiscord(...args),
-      loginWithSpotify: (...args: Parameters<typeof loginWithSpotify>) => authMethodsRef.current.loginWithSpotify(...args),
       loginWithTwitch: (...args: Parameters<typeof loginWithTwitch>) => authMethodsRef.current.loginWithTwitch(...args),
       loginWithGitlab: (...args: Parameters<typeof loginWithGitlab>) => authMethodsRef.current.loginWithGitlab(...args),
       loginWithFigma: (...args: Parameters<typeof loginWithFigma>) => authMethodsRef.current.loginWithFigma(...args),

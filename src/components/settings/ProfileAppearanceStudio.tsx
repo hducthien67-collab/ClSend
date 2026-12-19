@@ -238,7 +238,7 @@ export const ProfileAppearanceStudio: React.FC<ProfileAppearanceStudioProps> = (
   };
 
   const renderCursorVariantTile = (variant: CustomCursorVariant, label: string, subtitle: string) => {
-    const useUploaded = Boolean(cursor.customImageUrl && (variant === 'normal' || variant === 'click'));
+    const useUploaded = Boolean(cursor.customImageUrl);
     const previewPx = Math.min(44, Math.max(24, cursor.sizePx));
     const previewDataUrl = !useUploaded ? buildCursorVariantDataUrl(variant, cursor, previewPx) : '';
 
@@ -502,7 +502,7 @@ export const ProfileAppearanceStudio: React.FC<ProfileAppearanceStudioProps> = (
     <section aria-label={pick('Xem trước con trỏ chuột', 'Cursor live preview', '指针实时预览')} className="space-y-2.5">
       <div className="flex items-center justify-between gap-2 text-xs">
         <h3 className="font-semibold text-slate-200">
-          {pick('4 Dạng Con Trỏ & Thử Trực Tiếp', '4 Cursor States & Live Stage', '四种指针状态与测试区')}
+          {pick('2 Dạng Con Trỏ & Thử Trực Tiếp', '2 Custom Cursors & Live Stage', '两种自定义指针与测试区')}
         </h3>
         <span className="text-xs font-mono text-emerald-400 tabular-nums">
           {cursor.enabled ? `${cursor.sizePx}px · ${Math.round(cursor.opacity * 100)}%` : pick('Đã tắt', 'Off', '已关闭')}
@@ -520,16 +520,6 @@ export const ProfileAppearanceStudio: React.FC<ProfileAppearanceStudioProps> = (
             'click',
             'Click',
             pick('Chỉ hiện khi nhấn giữ chuột', 'Shown while pressing', '仅按下鼠标时显示')
-          )}
-          {renderCursorVariantTile(
-            'text',
-            'Text',
-            pick('Khung nhập liệu (cỡ gọn)', 'Text input (compact)', '文本输入（精致尺寸）')
-          )}
-          {renderCursorVariantTile(
-            'unavailable',
-            'Unavailable',
-            pick('Mục bị khóa, không thể nhấn', 'Blocked / disabled target', '禁用不可点击')
           )}
         </div>
 
@@ -984,9 +974,9 @@ export const ProfileAppearanceStudio: React.FC<ProfileAppearanceStudioProps> = (
                   </h2>
                   <p className="text-xs text-slate-400 mt-1">
                     {pick(
-                      'Bộ trỏ 4 trạng thái (Normal · Click · Text · Unavailable), bảng màu, thuộc tính và kéo thả con trỏ yêu thích.',
-                      '4-state cursor system (Normal · Click · Text · Unavailable), palette, fine properties & custom cursor upload.',
-                      '四态圆角指针（常规 · 点击 · 文本 · 不可用）、调色板与自定义指针拖放。'
+                      'Tùy chỉnh con trỏ Normal & Click (bảng màu, thuộc tính, kéo thả ảnh); ô nhập text và mục bị khóa giữ con trỏ gốc của trình duyệt.',
+                      'Customize Normal & Click cursors (palette, fine properties & upload); text inputs and disabled controls use default browser cursors.',
+                      '自定义常规与点击指针；文本输入框与禁用项保留系统默认指针。'
                     )}
                   </p>
                 </div>
@@ -1040,7 +1030,7 @@ export const ProfileAppearanceStudio: React.FC<ProfileAppearanceStudioProps> = (
                     <span>{pick('Bảng màu con trỏ (Normal & Click)', 'Cursor Color Palette (Normal & Click)', '指针调色板')}</span>
                   </h3>
                   <span className="text-[11px] text-slate-400">
-                    {pick('Text & Unavailable giữ nguyên màu chuẩn', 'Text & Unavailable keep iconic palette', 'Text 与 Unavailable 保持经典配色')}
+                    {pick('Text & Unavailable dùng con trỏ gốc', 'Text & Unavailable use native cursor', 'Text 与 Unavailable 使用系统默认指针')}
                   </span>
                 </div>
 

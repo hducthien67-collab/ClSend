@@ -107,7 +107,6 @@ export const SUPPORTED_OAUTH_PROVIDERS = [
   'facebook',
   'github',
   'discord',
-  'spotify',
   'twitch',
   'gitlab',
   'figma',
@@ -121,7 +120,6 @@ export const OAUTH_PROVIDER_LABELS: Record<SupportedOAuthProvider, string> = {
   facebook: 'Facebook',
   github: 'GitHub',
   discord: 'Discord',
-  spotify: 'Spotify',
   twitch: 'Twitch',
   gitlab: 'GitLab',
   figma: 'Figma',
@@ -140,8 +138,6 @@ export function isSocialOAuthProviderId(providerId?: string | null): boolean {
     clean === 'github' ||
     clean === 'discord' ||
     clean === 'discord.com' ||
-    clean === 'spotify' ||
-    clean === 'spotify.com' ||
     clean === 'twitch' ||
     clean === 'twitch.tv' ||
     clean === 'gitlab' ||
@@ -174,12 +170,6 @@ export class GithubAuthProvider extends OAuthProvider {
 export class DiscordAuthProvider extends OAuthProvider {
   constructor() {
     super('discord');
-  }
-}
-
-export class SpotifyAuthProvider extends OAuthProvider {
-  constructor() {
-    super('spotify');
   }
 }
 
@@ -227,8 +217,6 @@ export function mapProviderId(provider?: string): string {
       return 'github.com';
     case 'discord':
       return 'discord';
-    case 'spotify':
-      return 'spotify';
     case 'twitch':
       return 'twitch';
     case 'gitlab':
@@ -248,7 +236,6 @@ export function toSupabaseProvider(providerId: string): Provider {
   if (clean.includes('facebook')) return 'facebook';
   if (clean.includes('github')) return 'github';
   if (clean.includes('discord')) return 'discord';
-  if (clean.includes('spotify')) return 'spotify';
   if (clean.includes('twitch')) return 'twitch';
   if (clean.includes('gitlab')) return 'gitlab';
   if (clean.includes('figma')) return 'figma';
@@ -265,7 +252,6 @@ function normalizeProviderKey(raw?: string | null): string {
   if (clean === 'facebook.com' || clean.includes('facebook')) return 'facebook';
   if (clean === 'github.com' || clean.includes('github')) return 'github';
   if (clean.includes('discord')) return 'discord';
-  if (clean.includes('spotify')) return 'spotify';
   if (clean.includes('twitch')) return 'twitch';
   if (clean.includes('gitlab')) return 'gitlab';
   if (clean.includes('figma')) return 'figma';

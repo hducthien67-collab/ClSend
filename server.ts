@@ -17,6 +17,7 @@ import { getSqliteStorageEngine } from './server/sqliteRegistry.ts';
 import { attachWebRtcSignalingHub } from './server/signalingHub.ts';
 import { getNetworkFingerprintFromRequest } from './server/networkFingerprint.ts';
 import { generateClSendLanAgentScript } from './server/lanAgentTemplate.ts';
+import { runAiAssistant } from './server/aiAssistantService.ts';
 import {
   getSupabaseServerStatus,
   isSupabaseServerConfigured,
@@ -4059,6 +4060,42 @@ Return strictly valid JSON:
 
 
 
+  // Server-side Multi-Provider AI Assistant (Gemma -> Groq -> OpenRouter -> Pollinations)
+  app.post('/api/ai-assistant', async (req, res) => {
+    try {
+      const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin : '';
+      const forwardedHost = typeof req.headers['x-forwarded-host'] === 'string'
+        ? req.headers['x-forwarded-host'].split(',')[0].trim()
+        : (typeof req.headers.host === 'string' ? req.headers.host : '');
+      const proto = typeof req.headers['x-forwarded-proto'] === 'string'
+        ? req.headers['x-forwarded-proto'].split(',')[0].trim()
+        : (req.protocol || 'https');
+      const siteUrl = originHeader || (forwardedHost ? `${proto}://${forwardedHost}` : '');
+
+      const forwardedFor = typeof req.headers['x-forwarded-for'] === 'string'
+        ? req.headers['x-forwarded-for'].split(',')[0].trim()
+        : '';
+      const clientIp = forwardedFor || req.ip || req.socket?.remoteAddress || 'unknown';
+
+      const result = await runAiAssistant({
+        message: req.body?.message,
+        history: req.body?.history,
+        attachment: req.body?.attachment,
+        lang: req.body?.lang,
+        siteUrl,
+        clientIp,
+      });
+
+      return res.status(result.status).json(result.body);
+    } catch (err: any) {
+      console.warn('AI assistant route error:', err?.message || err);
+      return res.status(500).json({
+        success: false,
+        error: 'Không thể xử lý yêu cầu trợ lý AI lúc này.',
+      });
+    }
+  });
+
   // ==========================================================
   // REAL-TIME AI CONTENT MODERATION (OpenAI Moderation API + Gemini AI Hybrid)
   // ==========================================================
@@ -5364,6 +5401,17 @@ exit
           hmr: false,
         },
         appType: 'spa',
+      });
+      app.get('/sw.js', (_req, res) => {
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+        res.send(
+          "self.addEventListener('install',()=>self.skipWaiting());" +
+          "self.addEventListener('activate',(e)=>{e.waitUntil(" +
+          "(self.caches?caches.keys().then((ks)=>Promise.all(ks.map((k)=>caches.delete(k)))):Promise.resolve())" +
+          ".then(()=>self.registration.unregister()).catch(()=>{})" +
+          ");});"
+        );
       });
       app.use(vite.middlewares);
       app.use('*', async (req, res, next) => {

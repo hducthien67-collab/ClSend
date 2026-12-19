@@ -482,9 +482,6 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ user, anchor
     if (raw === 'discord') {
       return { label: 'Discord', cls: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30' };
     }
-    if (raw === 'spotify') {
-      return { label: 'Spotify', cls: 'bg-green-500/15 text-green-300 border-green-500/30' };
-    }
     if (raw === 'twitch') {
       return { label: 'Twitch', cls: 'bg-purple-500/15 text-purple-300 border-purple-500/30' };
     }

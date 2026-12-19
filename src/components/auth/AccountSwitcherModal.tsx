@@ -119,8 +119,6 @@ export const AccountSwitcherModal: React.FC<AccountSwitcherModalProps> = ({
         return 'GitHub';
       case 'discord':
         return 'Discord';
-      case 'spotify':
-        return 'Spotify';
       case 'twitch':
         return 'Twitch';
       case 'gitlab':

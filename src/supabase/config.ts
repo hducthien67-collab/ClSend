@@ -15,7 +15,6 @@ import {
   FacebookAuthProvider,
   GithubAuthProvider,
   DiscordAuthProvider,
-  SpotifyAuthProvider,
   TwitchAuthProvider,
   GitlabAuthProvider,
   FigmaAuthProvider,
@@ -58,10 +57,6 @@ githubProvider.addScope('read:user');
 githubProvider.addScope('user:email');
 
 export const discordProvider = new DiscordAuthProvider();
-export const spotifyProvider = new SpotifyAuthProvider();
-spotifyProvider.setCustomParameters({
-  show_dialog: 'true',
-});
 export const twitchProvider = new TwitchAuthProvider();
 twitchProvider.setCustomParameters({
   force_verify: 'true',
@@ -75,7 +70,6 @@ export const OAUTH_PROVIDERS_MAP: Record<SupportedOAuthProvider, FirebaseAuthPro
   facebook: facebookProvider,
   github: githubProvider,
   discord: discordProvider,
-  spotify: spotifyProvider,
   twitch: twitchProvider,
   gitlab: gitlabProvider,
   figma: figmaProvider,

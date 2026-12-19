@@ -34,7 +34,6 @@ export interface UserDevice {
   facebookUid?: string;
   githubUid?: string;
   discordUid?: string;
-  spotifyUid?: string;
   twitchUid?: string;
   gitlabUid?: string;
   figmaUid?: string;
@@ -313,7 +312,6 @@ export type AuthProviderType =
   | 'phone'
   | 'github'
   | 'discord'
-  | 'spotify'
   | 'twitch'
   | 'gitlab'
   | 'figma'
@@ -335,7 +333,6 @@ export interface AppUser {
   facebookUid?: string;
   githubUid?: string;
   discordUid?: string;
-  spotifyUid?: string;
   twitchUid?: string;
   gitlabUid?: string;
   figmaUid?: string;
