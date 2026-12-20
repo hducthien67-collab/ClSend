@@ -174,80 +174,80 @@ export const DesktopInstallModal: React.FC<DesktopInstallModalProps> = ({
         {/* Modal Header */}
         <div className="px-5 sm:px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/90 sticky top-0 z-10">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20">
-              {isMobile || activeTab === 'mobile' ? (
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20 shrink-0">
+              {activeTab === 'mobile' ? (
                 <Smartphone className="w-5 h-5" />
               ) : (
                 <Monitor className="w-5 h-5" />
               )}
             </div>
-            <div>
-              <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                {isMobile
-                  ? pick('Ghim ClSend Ra Màn Hình Chính', 'Pin ClSend to Home Screen', '将 ClSend 固定到主屏幕')
-                  : pick('Cài Đặt ClSend (Web & PWA)', 'Install ClSend (Web & PWA)', '安装 ClSend (网页与 PWA)')}
+            <div className="min-w-0">
+              <h3 className="text-sm sm:text-lg font-bold text-white flex items-center gap-2 flex-wrap">
+                {activeTab === 'mobile'
+                  ? (isMobile
+                      ? pick('Tải Trên Điện Thoại', 'Download on Mobile', '手机端下载')
+                      : pick('Mở & Tải Trên Điện Thoại', 'Open & Install on Mobile', '手机端扫码安装'))
+                  : pick('Tải Trên Máy Tính', 'Download on Computer', '电脑端下载')}
                 <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 whitespace-nowrap shrink-0">
-                  {isMobile ? 'Mobile PWA' : activeTab === 'mobile' ? 'Mobile QR' : 'PC PWA'}
+                  {activeTab === 'mobile' ? (isMobile ? 'Mobile PWA' : 'Mobile QR') : 'PC PWA'}
                 </span>
               </h3>
               <p className="text-xs text-slate-400">
-                {isMobile 
-                  ? pick('Ghim ứng dụng Web (PWA) trực tiếp ra màn hình chính điện thoại', 'Pin the Web App (PWA) directly to your phone home screen', '直接将网页应用 (PWA) 固定到手机主屏幕')
-                  : activeTab === 'mobile'
-                  ? pick('Quét mã QR để mở bản Web và cài PWA trên Android & iOS', 'Scan QR code to open on web and install PWA on Android & iOS', '扫码打开网页并在 Android 与 iOS 手机上安装 PWA')
-                  : pick('Cài đặt dạng ứng dụng Web (PWA) chạy cửa sổ riêng trên Windows & macOS', 'Install as a standalone Web App (PWA) window on Windows & macOS', '在 Windows 与 macOS 上以独立 PWA 窗口运行')}
+                {activeTab === 'mobile'
+                  ? (isMobile
+                      ? pick('Ghim ứng dụng Web (PWA) trực tiếp ra màn hình chính điện thoại', 'Pin the Web App (PWA) directly to your phone home screen', '直接将网页应用 (PWA) 固定到手机主屏幕')
+                      : pick('Quét mã QR để mở bản Web và cài PWA trên Android & iOS', 'Scan QR code to open on web and install PWA on Android & iOS', '扫码打开网页并在 Android 与 iOS 手机上安装 PWA'))
+                  : pick('Cài đặt dạng ứng dụng Web (PWA) hoặc bộ cài Windows & macOS', 'Install as a standalone Web App (PWA) or Windows/macOS setup', '以独立 PWA 窗口或 Windows/macOS 安装方式使用')}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+            className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Tab Switcher on PC / Laptop */}
-        {!isMobile && (
-          <div className="px-5 sm:px-6 pt-3 pb-1 bg-slate-900">
-            <div className="grid grid-cols-2 p-1 bg-slate-950 rounded-2xl border border-slate-800 text-xs gap-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('mobile');
-                  setInstallStatusMessage(null);
-                  if (basePage) pushPageRoute([basePage, 'install', 'mobile']);
-                }}
-                className={`clsend-nav-item flex items-center justify-center gap-2 py-2 px-3 rounded-xl font-bold transition-colors duration-150 cursor-pointer ${
-                  activeTab === 'mobile'
-                    ? 'bg-emerald-600 text-white shadow-md'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <Smartphone className="w-4 h-4" />
-                <span>{pick('1. Điện Thoại (Quét QR)', '1. Mobile (Scan QR)', '1. 手机（扫码）')}</span>
-              </button>
+        {/* Dedicated Tab Switcher: Mobile vs Computer (visible on both Mobile & PC) */}
+        <div className="px-4 sm:px-6 pt-3 pb-1 bg-slate-900">
+          <div className="grid grid-cols-2 p-1 bg-slate-950 rounded-2xl border border-slate-800 text-xs gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('mobile');
+                setInstallStatusMessage(null);
+                if (basePage) pushPageRoute([basePage, 'install', 'mobile']);
+              }}
+              className={`clsend-nav-item min-h-[40px] flex items-center justify-center gap-1.5 sm:gap-2 py-2 px-2.5 sm:px-3 rounded-xl font-bold transition-colors duration-150 cursor-pointer whitespace-nowrap ${
+                activeTab === 'mobile'
+                  ? 'bg-emerald-600 text-white shadow-md'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Smartphone className="w-4 h-4 shrink-0" />
+              <span>{pick('Điện Thoại', 'Mobile', '手机版')}</span>
+            </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('pc');
-                  setInstallStatusMessage(null);
-                  if (basePage) pushPageRoute([basePage, 'install', 'pc']);
-                }}
-                className={`clsend-nav-item flex items-center justify-center gap-2 py-2 px-3 rounded-xl font-bold transition-colors duration-150 cursor-pointer ${
-                  activeTab === 'pc'
-                    ? 'bg-emerald-600 text-white shadow-md'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <Monitor className="w-4 h-4" />
-                <span>{pick('2. Máy Tính (PC / Laptop)', '2. Computer (PC / Laptop)', '2. 电脑 (PC / 笔记本)')}</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('pc');
+                setInstallStatusMessage(null);
+                if (basePage) pushPageRoute([basePage, 'install', 'pc']);
+              }}
+              className={`clsend-nav-item min-h-[40px] flex items-center justify-center gap-1.5 sm:gap-2 py-2 px-2.5 sm:px-3 rounded-xl font-bold transition-colors duration-150 cursor-pointer whitespace-nowrap ${
+                activeTab === 'pc'
+                  ? 'bg-emerald-600 text-white shadow-md'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Monitor className="w-4 h-4 shrink-0" />
+              <span>{pick('Máy Tính', 'Computer', '电脑版')}</span>
+            </button>
           </div>
-        )}
+        </div>
 
         {/* Modal Scrollable Content */}
         <div className="px-5 sm:px-6 py-4 overflow-y-auto space-y-4">
@@ -432,7 +432,7 @@ export const DesktopInstallModal: React.FC<DesktopInstallModalProps> = ({
               </div>
 
               {/* Direct Desktop Shortcut Script (.cmd) */}
-              <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-4">
+              <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
                 <div className="space-y-1">
                   <h5 className="text-xs font-bold text-white">{pick('Tải bộ cài App Windows & Chuột phải SendTo (.cmd)', 'Download Windows Standalone & Right-Click SendTo (.cmd)', '下载 Windows 桌面与右键 SendTo 脚本 (.cmd)')}</h5>
                   <p className="text-[11px] text-slate-400">
@@ -446,17 +446,17 @@ export const DesktopInstallModal: React.FC<DesktopInstallModalProps> = ({
                 <a
                   href="/api/download-desktop"
                   download="ClSend-Desktop-Setup.cmd"
-                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white border border-slate-700 text-xs font-bold transition-colors shrink-0 cursor-pointer whitespace-nowrap"
+                  className="px-4 py-2.5 sm:py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white border border-slate-700 text-xs font-bold transition-colors shrink-0 cursor-pointer whitespace-nowrap text-center"
                 >
                   {pick('Tải .cmd', 'Get .cmd', '下载 .cmd')}
                 </a>
               </div>
 
               {/* Local LAN Turbo Agent */}
-              <div className="p-4 rounded-2xl bg-cyan-950/25 border border-cyan-500/30 flex items-center justify-between gap-4">
+              <div className="p-4 rounded-2xl bg-cyan-950/25 border border-cyan-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
                 <div className="space-y-1">
                   <h5 className="text-xs font-bold text-cyan-300 flex items-center gap-1.5">
-                    <Zap className="w-3.5 h-3.5 text-cyan-400" />
+                    <Zap className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
                     <span>{pick('ClSend LAN Agent — Truyền nội bộ tối đa băng thông', 'ClSend LAN Agent — Max-Speed Local Relay', 'ClSend 局域网代理 — 极速本地传输')}</span>
                   </h5>
                   <p className="text-[11px] text-slate-400 leading-relaxed">
@@ -470,7 +470,7 @@ export const DesktopInstallModal: React.FC<DesktopInstallModalProps> = ({
                 <a
                   href="/api/download-lan-agent"
                   download="ClSend-LAN-Agent.mjs"
-                  className="px-4 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 hover:text-white border border-cyan-500/40 text-xs font-bold transition-colors shrink-0 cursor-pointer whitespace-nowrap"
+                  className="px-4 py-2.5 sm:py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 hover:text-white border border-cyan-500/40 text-xs font-bold transition-colors shrink-0 cursor-pointer whitespace-nowrap text-center"
                 >
                   {pick('Tải Agent', 'Get Agent', '下载代理')}
                 </a>

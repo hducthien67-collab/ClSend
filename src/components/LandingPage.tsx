@@ -303,38 +303,49 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               {/* Action Buttons */}
               {isMobile ? (
                 <div className="space-y-3">
-                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                  <button
+                    id="landing-use-web-btn"
+                    type="button"
+                    onClick={onEnterApp}
+                    style={{ '--stagger-index': 6 } as React.CSSProperties}
+                    className="clsend-btn-pop clsend-chip-interactive w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-sm shadow-lg shadow-emerald-500/20 cursor-pointer"
+                  >
+                    <Globe className="w-4 h-4 stroke-[2.2] shrink-0" />
+                    <span>{isLoggedIn ? pick('Vào ứng dụng', 'Open App', '进入应用') : pick('Dùng ngay bản web', 'Use Web Version', '使用网页版')}</span>
+                  </button>
+
+                  {/* Separate Download Options: Mobile vs Computer */}
+                  <div className="grid grid-cols-2 gap-2.5 pt-0.5">
                     <button
                       id="mobile-direct-install-cta-btn"
                       type="button"
                       onClick={handleMobileDownloadClick}
-                      style={{ '--stagger-index': 6 } as React.CSSProperties}
-                      className="clsend-btn-pop clsend-chip-interactive min-h-[46px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-sm shadow-lg shadow-emerald-500/20 cursor-pointer"
-                    >
-                      <Smartphone className="w-4 h-4 stroke-[2.5] text-slate-950 shrink-0" />
-                      <span>{pick('Cài Đặt PWA (1-Chạm)', 'Install PWA (1-Tap)', '一键安装 PWA')}</span>
-                    </button>
-
-                    <button
-                      id="landing-use-web-btn"
-                      type="button"
-                      onClick={onEnterApp}
                       style={{ '--stagger-index': 7 } as React.CSSProperties}
-                      className="clsend-btn-pop clsend-chip-interactive min-h-[46px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl border border-emerald-500/70 hover:bg-emerald-500/15 text-emerald-300 hover:text-emerald-200 font-bold text-sm cursor-pointer bg-[#101827]"
+                      className="clsend-btn-pop clsend-chip-interactive min-h-[58px] flex flex-col items-start justify-center gap-0.5 px-3.5 py-2.5 rounded-xl bg-[#101c22] hover:bg-[#13262e] border border-emerald-500/45 text-left cursor-pointer transition-colors"
                     >
-                      <Globe className="w-4 h-4 shrink-0" />
-                      <span>{isLoggedIn ? pick('Vào ứng dụng', 'Open App', '进入应用') : pick('Dùng ngay bản web', 'Use Web Version', '使用网页版')}</span>
+                      <span className="inline-flex items-center gap-1.5 text-emerald-300 font-bold text-xs">
+                        <Smartphone className="w-4 h-4 text-emerald-400 shrink-0" />
+                        <span>{pick('Tải cho Điện thoại', 'For Mobile', '手机版下载')}</span>
+                      </span>
+                      <span className="text-[10.5px] text-slate-400 pl-5 leading-tight">
+                        {pick('Android · iOS (1 chạm)', 'Android · iOS PWA', 'Android · iOS 一键')}
+                      </span>
                     </button>
-                  </div>
 
-                  <div style={{ '--stagger-index': 8 } as React.CSSProperties} className="clsend-pop-in pt-1 flex flex-wrap items-center gap-x-4 gap-y-2">
                     <button
+                      id="landing-mobile-download-pc-btn"
                       type="button"
                       onClick={() => onOpenDownload('pc')}
-                      className="min-h-[36px] text-xs text-slate-400 hover:text-emerald-400 transition-colors cursor-pointer inline-flex items-center gap-1"
+                      style={{ '--stagger-index': 8 } as React.CSSProperties}
+                      className="clsend-btn-pop clsend-chip-interactive min-h-[58px] flex flex-col items-start justify-center gap-0.5 px-3.5 py-2.5 rounded-xl bg-[#0e1523] hover:bg-[#152036] border border-slate-700/90 hover:border-emerald-500/40 text-left cursor-pointer transition-colors"
                     >
-                      <span>{pick('Hướng dẫn cài PWA trên máy tính', 'Desktop PWA install guide', '查看电脑版 PWA 安装指南')}</span>
-                      <ArrowRight className="w-3 h-3" />
+                      <span className="inline-flex items-center gap-1.5 text-slate-100 font-bold text-xs">
+                        <Monitor className="w-4 h-4 text-emerald-400 shrink-0" />
+                        <span>{pick('Tải cho Máy tính', 'For Computer', '电脑版下载')}</span>
+                      </span>
+                      <span className="text-[10.5px] text-slate-400 pl-5 leading-tight">
+                        {pick('Windows · macOS PWA', 'Windows · macOS PWA', 'Windows · macOS 桌面')}
+                      </span>
                     </button>
                   </div>
                 </div>
