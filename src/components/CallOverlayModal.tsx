@@ -56,13 +56,11 @@ export const CallOverlayModal: React.FC = () => {
     mediaWarning,
     audioPlaybackBlocked,
     aiNoiseSuppression,
-    voiceEffect,
     acceptIncomingCall,
     declineIncomingCall,
     hangupCall,
     toggleMic,
     toggleAiNoiseSuppression,
-    setVoiceEffect,
     toggleCamera,
     switchCamera,
     toggleScreenShare,
@@ -710,31 +708,6 @@ export const CallOverlayModal: React.FC = () => {
                   <span className="w-3 h-3 rounded-full bg-white shadow-sm" />
                 </span>
               </button>
-
-              <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-slate-700 bg-slate-900 text-[11px] text-slate-300">
-                <span className="text-slate-400 whitespace-nowrap">
-                  {pick('Hiệu ứng giọng nói:', 'Voice effect:', '变声效果：')}
-                </span>
-                <select
-                  value={voiceEffect}
-                  onChange={(e) => setVoiceEffect(e.target.value as 'normal' | 'radio' | 'warm' | 'muffled')}
-                  aria-label={pick('Hiệu ứng giọng nói', 'Voice effect', '变声效果')}
-                  className="bg-transparent text-white font-semibold focus:outline-none cursor-pointer pr-1"
-                >
-                  <option value="normal" className="bg-slate-900 text-white">
-                    {pick('Bình thường', 'Normal', '正常')}
-                  </option>
-                  <option value="radio" className="bg-slate-900 text-white">
-                    {pick('Bộ đàm / Radio', 'Radio / Walkie-talkie', '对讲机')}
-                  </option>
-                  <option value="warm" className="bg-slate-900 text-white">
-                    {pick('Trầm ấm', 'Warm Bass', '低沉温暖')}
-                  </option>
-                  <option value="muffled" className="bg-slate-900 text-white">
-                    {pick('Giọng nghẹt', 'Muffled', '闷声')}
-                  </option>
-                </select>
-              </label>
             </div>
 
             <div className="flex items-center justify-center gap-3 sm:gap-4">

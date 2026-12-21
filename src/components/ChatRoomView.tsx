@@ -165,6 +165,13 @@ import {
 } from './chat/ChatMessageFeed';
 import { ChatRoomModals } from './chat/ChatRoomModals';
 import { ChatRoomSidebar } from './chat/ChatRoomSidebar';
+import {
+  PRESENCE_TTL_MS,
+  getPresenceTimestampMs,
+  isPeerCurrentlyOnline,
+  parseLastSeenMs,
+  formatOfflineDuration,
+} from '../utils/presence';
 
 const ChatRoomViewComponent: React.FC = () => {
   const { currentUser, userProfile, settings } = useAuth();
@@ -189,6 +196,7 @@ const ChatRoomViewComponent: React.FC = () => {
     isWebAdmin?: boolean;
     isOnline?: boolean;
     lastSeen?: string;
+    lastSeenMs?: number;
     email?: string;
     deviceName?: string;
     deviceType?: string;
@@ -198,6 +206,13 @@ const ChatRoomViewComponent: React.FC = () => {
     equippedBadgeId?: string | null;
     createdAt?: string;
   }>>({});
+  const [presenceNowMs, setPresenceNowMs] = useState<number>(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setPresenceNowMs(Date.now());
+    }, 5_000);
+    return () => clearInterval(timer);
+  }, []);
   const [selectedProfileUser, setSelectedProfileUser] = useState<any>(null);
   const [profileAnchor, setProfileAnchor] = useState<{
     top: number;
@@ -982,6 +997,7 @@ const ChatRoomViewComponent: React.FC = () => {
               ...nextEntry,
               isOnline: prevEntry.isOnline ?? nextEntry.isOnline,
               lastSeen: prevEntry.lastSeen ?? nextEntry.lastSeen,
+              lastSeenMs: prevEntry.lastSeenMs ?? nextEntry.lastSeenMs,
             }
           : { ...(prevEntry || {}), ...nextEntry };
       }
@@ -1101,11 +1117,8 @@ const ChatRoomViewComponent: React.FC = () => {
         const isDev = Boolean(data.isDev || isDevUser(data.email));
         const isWebAdmin = !isDev && Boolean(data.isWebAdmin);
 
-        const peerTime = data.lastSeenServer?.toMillis?.() || 
-          (data.lastSeenServer?.seconds ? data.lastSeenServer.seconds * 1000 : 0) || 
-          data.lastSeenMs || 
-          (data.lastSeen ? new Date(data.lastSeen).getTime() : 0);
-        const isOnline = peerTime > 0 && Math.abs(now - peerTime) <= 180000 && data.status !== 'offline';
+        const peerTime = getPresenceTimestampMs(data);
+        const isOnline = peerTime > 0 && Math.abs(now - peerTime) <= PRESENCE_TTL_MS && data.status !== 'offline';
 
         if (displayName) {
           const item: MemberMetaEntry = {
@@ -1116,6 +1129,7 @@ const ChatRoomViewComponent: React.FC = () => {
             isWebAdmin,
             isOnline,
             lastSeen: data.lastSeen,
+            lastSeenMs: peerTime || undefined,
             ...(data.equippedBadgeId !== undefined ? { equippedBadgeId: data.equippedBadgeId } : {}),
           };
           if (data.uid) {
@@ -2796,13 +2810,14 @@ const ChatRoomViewComponent: React.FC = () => {
     [rooms, activeRoomId]
   );
 
-  const activeDmPeer = useMemo(
-    () =>
-      activeRoom?.isDirect
-        ? resolveDirectPeer(activeRoom, currentUser?.uid, memberMetaMap, memberNamesMap, chatPrefs.dmNicknames)
-        : null,
-    [activeRoom, currentUser?.uid, memberMetaMap, memberNamesMap, chatPrefs.dmNicknames]
-  );
+  const activeDmPeer = useMemo(() => {
+    if (!activeRoom?.isDirect) return null;
+    const resolved = resolveDirectPeer(activeRoom, currentUser?.uid, memberMetaMap, memberNamesMap, chatPrefs.dmNicknames);
+    if (!resolved) return null;
+    const lastSeenMs = parseLastSeenMs(resolved.lastSeenMs, resolved.lastSeen);
+    const liveOnline = isPeerCurrentlyOnline(resolved.isOnline, lastSeenMs, presenceNowMs);
+    return { ...resolved, lastSeenMs: lastSeenMs || undefined, isOnline: liveOnline };
+  }, [activeRoom, currentUser?.uid, memberMetaMap, memberNamesMap, chatPrefs.dmNicknames, presenceNowMs]);
 
   const activeDmPeerUid = useMemo(
     () => (activeRoom?.isDirect ? getDirectRoomPeerUid(activeRoom, currentUser?.uid) : ''),
@@ -3134,7 +3149,7 @@ const ChatRoomViewComponent: React.FC = () => {
                   {activeRoom.isDirect && activeDmPeer
                     ? activeDmPeer.isOnline
                       ? pick('Đang hoạt động · Tin nhắn riêng', 'Active now · Direct message', '当前在线 · 私聊')
-                      : pick('Ngoại tuyến · Tin nhắn riêng', 'Offline · Direct message', '离线 · 私聊')
+                      : formatOfflineDuration(activeDmPeer.lastSeenMs || activeDmPeer.lastSeen, currentLang, presenceNowMs)
                     : activeRoom.id === PUBLIC_ANNOUNCEMENT_ROOM_ID
                     ? getAnnouncementRoomDesc(currentLang)
                     : (activeRoom.description || (activeRoom.isPrivate !== false ? pick('Phòng riêng tư bảo mật', 'Private secure room', '私密安全房间') : pick('Sảnh kết nối công khai', 'Public connection lounge', '公共连接大厅')))}

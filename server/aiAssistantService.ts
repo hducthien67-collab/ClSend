@@ -841,6 +841,26 @@ export async function runAiAssistant(params: {
 
   const isDocRequest = Boolean(attachment);
   const timeoutForText = isDocRequest ? DOC_TIMEOUT_MS : FAST_TIMEOUT_MS;
+  const hasServerApiKeys = Boolean(
+    (process.env.GROQ_API_KEY || '').trim() ||
+    (process.env.GEMINI_API_KEY || '').trim() ||
+    (process.env.OPENROUTER_API_KEY || '').trim()
+  );
+
+  // When no server AI keys are configured on serverless hosts (e.g. Vercel shared IP),
+  // hand text-only chats straight back to the browser so it uses the visitor's own IP
+  // immediately instead of hitting shared-IP 402/429 limits and returning HTTP 503.
+  if (!hasServerApiKeys && !isDocRequest) {
+    return {
+      status: 200,
+      body: {
+        success: false,
+        clientFallbackRecommended: true,
+        error: 'Đang chuyển sang kết nối AI trực tiếp trên trình duyệt...',
+        providerStatus: ['no_server_keys'],
+      },
+    };
+  }
 
   // Ordered by real-world latency & free-tier headroom:
   // Groq fast LPUs -> Gemini 3.5 Flash Lite (~0.8s) -> OpenRouter free -> Gemini Helium (~2.7s) -> Gemma 4 -> Pollinations
@@ -932,13 +952,27 @@ export async function runAiAssistant(params: {
   }
 
   console.warn(
-    `[ai-assistant] 503 (${hasConfiguredKey ? 'keys-present' : 'no-api-keys'})`,
+    `[ai-assistant] unavailable (${hasConfiguredKey ? 'keys-present' : 'no-api-keys'})`,
     providerStatus.join(', ')
   );
 
   const errorMessage = maxRetryAfterSec
     ? `Các nguồn AI hiện đang tạm giới hạn lượt (vui lòng đợi khoảng ${maxRetryAfterSec} giây rồi thử lại nhé!).`
     : 'Các nguồn AI hiện đang tạm bận hoặc hết lượt. Bạn thử lại sau ít giây nhé!';
+
+  if (!isDocRequest) {
+    return {
+      status: 200,
+      retryAfterSec: maxRetryAfterSec,
+      body: {
+        success: false,
+        error: errorMessage,
+        ...(maxRetryAfterSec ? { retryAfterSeconds: maxRetryAfterSec } : {}),
+        clientFallbackRecommended: true,
+        providerStatus,
+      },
+    };
+  }
 
   return {
     status: 503,
@@ -947,7 +981,7 @@ export async function runAiAssistant(params: {
       success: false,
       error: errorMessage,
       ...(maxRetryAfterSec ? { retryAfterSeconds: maxRetryAfterSec } : {}),
-      clientFallbackRecommended: !isDocRequest,
+      clientFallbackRecommended: false,
       providerStatus,
     },
   };

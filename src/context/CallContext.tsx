@@ -25,9 +25,7 @@ import { sendDesktopMessageNotification } from '../utils/desktopNotification';
 import { wrapSecureBase64Message } from '../utils/base64Security';
 import { cleanFirestoreObject } from '../utils/firestoreClean';
 import { PUBLIC_ANNOUNCEMENT_ROOM_ID } from '../utils/announcements';
-import { CallAudioProcessor, type VoiceEffectId } from '../utils/callAudioProcessor';
-
-export type { VoiceEffectId };
+import { CallAudioProcessor } from '../utils/callAudioProcessor';
 
 export type CallType = 'audio' | 'video';
 export type CallStatus = 'idle' | 'outgoing' | 'incoming' | 'connecting' | 'connected' | 'ended';
@@ -86,14 +84,12 @@ interface CallContextValue {
   audioPlaybackBlocked: boolean;
   aiNoiseSuppression: boolean;
   aiNoiseReady: boolean;
-  voiceEffect: VoiceEffectId;
   startCall: (input: StartCallInput) => Promise<void>;
   acceptIncomingCall: () => Promise<void>;
   declineIncomingCall: () => void;
   hangupCall: () => void;
   toggleMic: () => void;
   toggleAiNoiseSuppression: () => Promise<void>;
-  setVoiceEffect: (effect: VoiceEffectId) => void;
   toggleCamera: () => Promise<void>;
   switchCamera: () => Promise<void>;
   toggleScreenShare: () => Promise<void>;
@@ -145,7 +141,6 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [audioPlaybackBlocked, setAudioPlaybackBlocked] = useState(false);
   const [aiNoiseSuppression, setAiNoiseSuppression] = useState(true);
   const [aiNoiseReady, setAiNoiseReady] = useState(false);
-  const [voiceEffect, setVoiceEffectState] = useState<VoiceEffectId>('normal');
 
   // Mutable refs for race-free WebRTC signaling callbacks
   const pcRef = useRef<RTCPeerConnection | null>(null);
@@ -178,7 +173,6 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const isCamOffRef = useRef(false);
   const isScreenSharingRef = useRef(false);
   const aiNoiseEnabledRef = useRef(true);
-  const voiceEffectRef = useRef<VoiceEffectId>('normal');
 
   callIdRef.current = callId;
   callStatusRef.current = callStatus;
@@ -190,7 +184,6 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   isCamOffRef.current = isCamOff;
   isScreenSharingRef.current = isScreenSharing;
   aiNoiseEnabledRef.current = aiNoiseSuppression;
-  voiceEffectRef.current = voiceEffect;
 
   const myDisplayName =
     userProfile?.displayName || currentUser?.displayName || settings?.deviceName || 'ClSend User';
@@ -563,7 +556,6 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const processor = await CallAudioProcessor.create(rawAudio, {
       aiNoiseSuppression: aiNoiseEnabledRef.current,
-      voiceEffect: voiceEffectRef.current,
     });
 
     if (!processor) return;
@@ -1071,14 +1063,6 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
           noiseSuppression: !next,
         })
         .catch(() => {});
-    }
-  }, []);
-
-  const setVoiceEffect = useCallback((effect: VoiceEffectId) => {
-    voiceEffectRef.current = effect;
-    setVoiceEffectState(effect);
-    if (audioProcessorRef.current) {
-      audioProcessorRef.current.setVoiceEffect(effect);
     }
   }, []);
 
@@ -1880,14 +1864,12 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     audioPlaybackBlocked,
     aiNoiseSuppression,
     aiNoiseReady,
-    voiceEffect,
     startCall,
     acceptIncomingCall,
     declineIncomingCall,
     hangupCall,
     toggleMic,
     toggleAiNoiseSuppression,
-    setVoiceEffect,
     toggleCamera,
     switchCamera,
     toggleScreenShare,

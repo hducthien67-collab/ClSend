@@ -77,6 +77,7 @@ export type MemberMetaEntry = {
   isWebAdmin?: boolean;
   isOnline?: boolean;
   lastSeen?: string;
+  lastSeenMs?: number;
   email?: string;
   deviceName?: string;
   deviceType?: string;
@@ -96,6 +97,8 @@ export function areMemberMetaEntriesEquivalent(a: MemberMetaEntry | undefined, b
     a.isDev === b.isDev &&
     a.isWebAdmin === b.isWebAdmin &&
     a.isOnline === b.isOnline &&
+    a.lastSeen === b.lastSeen &&
+    a.lastSeenMs === b.lastSeenMs &&
     a.email === b.email &&
     a.deviceName === b.deviceName &&
     a.deviceType === b.deviceType &&

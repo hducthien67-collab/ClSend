@@ -537,58 +537,169 @@ function applyQueryConstraints<T = DocumentData>(
   return docs.map(({ row }) => makeQueryDocSnapshot<T>(firestore, row));
 }
 
+const READ_CACHE_TTL_MS = 1500;
+const inFlightDocReads = new Map<string, Promise<RawDocumentRow | null>>();
+const docReadCache = new Map<string, { row: RawDocumentRow | null; expiresAt: number }>();
+const inFlightColReads = new Map<string, Promise<RawDocumentRow[]>>();
+const colReadCache = new Map<string, { rows: RawDocumentRow[]; expiresAt: number }>();
+
+function invalidateDocAndCollectionCaches(docPath: string, collectionPath: string): void {
+  docReadCache.delete(docPath);
+  for (const key of colReadCache.keys()) {
+    if (key.startsWith(`eq:${collectionPath}|`) || key.startsWith(`grp:`)) {
+      colReadCache.delete(key);
+    }
+  }
+}
+
+function buildCollectionCacheKey(
+  targetPath: string,
+  isCollectionGroup: boolean,
+  constraints: QueryConstraint[]
+): string {
+  const pushedEq: Array<[string, any]> = [];
+  let hasUnsafeForLimit = false;
+  let explicitLimit: number | null = null;
+  for (const c of constraints) {
+    if (c.type === 'where' && c.op === '==' && c.field !== '__name__' && !c.field.includes('.')) {
+      if (typeof c.value === 'string' || typeof c.value === 'number' || typeof c.value === 'boolean') {
+        pushedEq.push([c.field, c.value]);
+      } else {
+        hasUnsafeForLimit = true;
+      }
+    } else if (c.type === 'where' || c.type === 'orderBy' || c.type === 'startAfter' || c.type === 'limitToLast') {
+      hasUnsafeForLimit = true;
+    } else if (c.type === 'limit' && c.count >= 0) {
+      explicitLimit = explicitLimit === null ? c.count : Math.min(explicitLimit, c.count);
+    }
+  }
+  pushedEq.sort((a, b) => a[0].localeCompare(b[0]));
+  const safeLimit = !hasUnsafeForLimit && explicitLimit !== null ? Math.min(explicitLimit, 2000) : 2000;
+  return `${isCollectionGroup ? 'grp' : 'eq'}:${targetPath}|${JSON.stringify(pushedEq)}|lim:${safeLimit}`;
+}
+
 async function fetchCollectionRows(
   firestore: Firestore,
   targetPath: string,
   isCollectionGroup: boolean,
-  constraints: QueryConstraint[]
+  constraints: QueryConstraint[],
+  bypassCache = false
 ): Promise<RawDocumentRow[]> {
-  const client = requireClient(firestore);
-  let q = client.from(TABLE_NAME).select('path, collection_path, doc_id, data, created_at, updated_at');
-
-  if (isCollectionGroup) {
-    q = q.or(`collection_path.eq.${targetPath},collection_path.like.%/${targetPath}`);
-  } else {
-    q = q.eq('collection_path', targetPath);
-  }
-
-  // Push simple equality filters to Postgres JSONB when safe (top-level non-__name__ primitive values)
-  for (const c of constraints) {
-    if (c.type === 'where' && c.op === '==' && c.field !== '__name__' && !c.field.includes('.')) {
-      if (typeof c.value === 'string' || typeof c.value === 'number' || typeof c.value === 'boolean') {
-        q = q.contains('data', { [c.field]: c.value });
-      }
+  const cacheKey = buildCollectionCacheKey(targetPath, isCollectionGroup, constraints);
+  const now = Date.now();
+  if (!bypassCache) {
+    const cached = colReadCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      return cached.rows;
     }
   }
+  const existing = inFlightColReads.get(cacheKey);
+  if (existing) return existing;
 
-  const { data, error } = await q.limit(2000);
-  if (error) {
-    throw new Error(error.message || 'Supabase query failed');
+  const promise = (async () => {
+    try {
+      const client = requireClient(firestore);
+      let q = client.from(TABLE_NAME).select('path, collection_path, doc_id, data, created_at, updated_at');
+
+      if (isCollectionGroup) {
+        q = q.or(`collection_path.eq.${targetPath},collection_path.like.%/${targetPath}`);
+      } else {
+        q = q.eq('collection_path', targetPath);
+      }
+
+      let hasUnsafeForLimit = false;
+      let explicitLimit: number | null = null;
+      // Push simple equality filters to Postgres JSONB when safe (top-level non-__name__ primitive values)
+      for (const c of constraints) {
+        if (c.type === 'where' && c.op === '==' && c.field !== '__name__' && !c.field.includes('.')) {
+          if (typeof c.value === 'string' || typeof c.value === 'number' || typeof c.value === 'boolean') {
+            q = q.contains('data', { [c.field]: c.value });
+          } else {
+            hasUnsafeForLimit = true;
+          }
+        } else if (c.type === 'where' || c.type === 'orderBy' || c.type === 'startAfter' || c.type === 'limitToLast') {
+          hasUnsafeForLimit = true;
+        } else if (c.type === 'limit' && c.count >= 0) {
+          explicitLimit = explicitLimit === null ? c.count : Math.min(explicitLimit, c.count);
+        }
+      }
+
+      const safeLimit = !hasUnsafeForLimit && explicitLimit !== null ? Math.min(explicitLimit, 2000) : 2000;
+      const { data, error } = await q.limit(safeLimit);
+      if (error) {
+        throw new Error(error.message || 'Supabase query failed');
+      }
+      const rows = (data || []) as RawDocumentRow[];
+      colReadCache.set(cacheKey, { rows, expiresAt: Date.now() + READ_CACHE_TTL_MS });
+      if (colReadCache.size > 120) {
+        const oldestKey = colReadCache.keys().next().value;
+        if (oldestKey) colReadCache.delete(oldestKey);
+      }
+      return rows;
+    } finally {
+      inFlightColReads.delete(cacheKey);
+    }
+  })();
+
+  inFlightColReads.set(cacheKey, promise);
+  return promise;
+}
+
+async function fetchDocRow(
+  firestore: Firestore,
+  docPath: string,
+  bypassCache = false
+): Promise<RawDocumentRow | null> {
+  const now = Date.now();
+  if (!bypassCache) {
+    const cached = docReadCache.get(docPath);
+    if (cached && cached.expiresAt > now) {
+      return cached.row;
+    }
   }
-  return (data || []) as RawDocumentRow[];
+  const existing = inFlightDocReads.get(docPath);
+  if (existing) return existing;
+
+  const promise = (async () => {
+    try {
+      const client = requireClient(firestore);
+      const { data, error } = await client
+        .from(TABLE_NAME)
+        .select('path, collection_path, doc_id, data')
+        .eq('path', docPath)
+        .maybeSingle();
+
+      if (error) {
+        throw new Error(error.message || 'Supabase getDoc failed');
+      }
+      const row = data as RawDocumentRow | null;
+      docReadCache.set(docPath, { row, expiresAt: Date.now() + READ_CACHE_TTL_MS });
+      if (docReadCache.size > 200) {
+        const oldestKey = docReadCache.keys().next().value;
+        if (oldestKey) docReadCache.delete(oldestKey);
+      }
+      return row;
+    } finally {
+      inFlightDocReads.delete(docPath);
+    }
+  })();
+
+  inFlightDocReads.set(docPath, promise);
+  return promise;
 }
 
 export async function getDoc<T = DocumentData>(
   docRef: DocumentReference<T>
 ): Promise<DocumentSnapshot<T>> {
-  const client = requireClient(docRef.firestore);
-  const { data, error } = await client
-    .from(TABLE_NAME)
-    .select('path, collection_path, doc_id, data')
-    .eq('path', docRef.path)
-    .maybeSingle();
-
-  if (error) {
-    throw new Error(error.message || 'Supabase getDoc failed');
-  }
-  const row = data as RawDocumentRow | null;
+  const row = await fetchDocRow(docRef.firestore, docRef.path, false);
   return makeDocSnapshot<T>(docRef.firestore, docRef.path, row ? row.data : null);
 }
 
 export async function getDocFromServer<T = DocumentData>(
   docRef: DocumentReference<T>
 ): Promise<DocumentSnapshot<T>> {
-  return getDoc(docRef);
+  const row = await fetchDocRow(docRef.firestore, docRef.path, true);
+  return makeDocSnapshot<T>(docRef.firestore, docRef.path, row ? row.data : null);
 }
 
 function buildQuerySnapshot<T = DocumentData>(
@@ -627,7 +738,11 @@ export async function getDocs<T = DocumentData>(
 export async function getDocsFromServer<T = DocumentData>(
   target: CollectionReference<T> | Query<T>
 ): Promise<QuerySnapshot<T>> {
-  return getDocs(target);
+  const constraints = target.type === 'query' ? target.constraints : [];
+  const isGroup = target.type === 'query' ? target.isCollectionGroup : false;
+  const rows = await fetchCollectionRows(target.firestore, target.path, isGroup, constraints, true);
+  const docs = applyQueryConstraints<T>(target.firestore, rows, constraints);
+  return buildQuerySnapshot<T>(docs);
 }
 
 export async function setDoc<T = DocumentData>(
@@ -658,6 +773,7 @@ export async function setDoc<T = DocumentData>(
   if (error) {
     throw new Error(error.message || 'Supabase setDoc failed');
   }
+  invalidateDocAndCollectionCaches(docRef.path, split.collectionPath);
 }
 
 export async function updateDoc<T = DocumentData>(
@@ -691,6 +807,7 @@ export async function updateDoc<T = DocumentData>(
   if (error) {
     throw new Error(error.message || 'Supabase updateDoc failed');
   }
+  invalidateDocAndCollectionCaches(docRef.path, split.collectionPath);
 }
 
 export async function addDoc<T = DocumentData>(
@@ -708,6 +825,8 @@ export async function deleteDoc<T = DocumentData>(docRef: DocumentReference<T>):
   if (error) {
     throw new Error(error.message || 'Supabase deleteDoc failed');
   }
+  const split = splitPath(docRef.path);
+  invalidateDocAndCollectionCaches(docRef.path, split.collectionPath);
 }
 
 export interface WriteBatch {
@@ -768,14 +887,18 @@ export function onSnapshot<T = DocumentData>(
   let prevDocsMap = new Map<string, { doc: QueryDocumentSnapshot<T>; serialized: string; index: number }>();
   let hasInitialEmit = false;
 
-  const emitSnapshot = async () => {
+  let realtimeSubscribed = false;
+  let lastPollAt = Date.now();
+
+  const emitSnapshot = async (bypassCache = false) => {
     if (!active) return;
+    lastPollAt = Date.now();
     try {
       if (target.type === 'document') {
-        const snap = await getDoc(target);
+        const snap = bypassCache ? await getDocFromServer(target) : await getDoc(target);
         if (active) onNext(snap);
       } else {
-        const rawSnap = await getDocs(target);
+        const rawSnap = bypassCache ? await getDocsFromServer(target) : await getDocs(target);
         if (!active) return;
 
         const nextDocsMap = new Map<string, { doc: QueryDocumentSnapshot<T>; serialized: string; index: number }>();
@@ -820,11 +943,20 @@ export function onSnapshot<T = DocumentData>(
     if (!active) return;
     if (refreshTimer) clearTimeout(refreshTimer);
     refreshTimer = setTimeout(() => {
-      emitSnapshot();
+      if (target.type === 'document') {
+        docReadCache.delete(target.path);
+      } else {
+        for (const key of colReadCache.keys()) {
+          if (key.startsWith(`eq:${target.path}|`) || key.startsWith(`grp:${target.path}|`)) {
+            colReadCache.delete(key);
+          }
+        }
+      }
+      void emitSnapshot(true);
     }, 60);
   };
 
-  void emitSnapshot();
+  void emitSnapshot(false);
 
   const client = target.firestore.client;
   if (!client) {
@@ -856,19 +988,36 @@ export function onSnapshot<T = DocumentData>(
         scheduleEmit();
       }
     )
-    .subscribe();
+    .subscribe((status) => {
+      realtimeSubscribed = status === 'SUBSCRIBED';
+    });
 
-  // Safety fallback poll in case Realtime websocket drops behind restrictive proxies
+  // Safety fallback poll: pause when tab is hidden, slower when Realtime is joined
   fallbackPollTimer = setInterval(() => {
-    if (active) {
-      void emitSnapshot();
+    if (!active) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const minInterval = realtimeSubscribed ? 30_000 : 18_000;
+    if (Date.now() - lastPollAt < minInterval) return;
+    void emitSnapshot(false);
+  }, 10_000);
+
+  const onVisChange = () => {
+    if (!active || typeof document === 'undefined' || document.hidden) return;
+    if (Date.now() - lastPollAt >= 5_000) {
+      void emitSnapshot(false);
     }
-  }, 15000);
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisChange);
+  }
 
   return () => {
     active = false;
     if (refreshTimer) clearTimeout(refreshTimer);
     if (fallbackPollTimer) clearInterval(fallbackPollTimer);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisChange);
+    }
     try {
       void client.removeChannel(channel);
     } catch {

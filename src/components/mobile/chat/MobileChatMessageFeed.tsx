@@ -75,6 +75,7 @@ export type MobileMemberMetaEntry = {
   isWebAdmin?: boolean;
   isOnline?: boolean;
   lastSeen?: string;
+  lastSeenMs?: number;
   equippedBadgeId?: string | null;
 };
 
@@ -87,6 +88,8 @@ export function areMobileMetaEquivalent(a: MobileMemberMetaEntry | undefined, b:
     a.isDev === b.isDev &&
     a.isWebAdmin === b.isWebAdmin &&
     a.isOnline === b.isOnline &&
+    a.lastSeen === b.lastSeen &&
+    a.lastSeenMs === b.lastSeenMs &&
     a.equippedBadgeId === b.equippedBadgeId
   );
 }

@@ -19,6 +19,7 @@ import {
   getDocsFromServer
 } from '../supabase/firestoreCompat';
 import { PresenceDevice, DeviceType } from './types';
+import { PRESENCE_TTL_MS } from '../utils/presence';
 import { 
   Send, 
   FileText, 
@@ -428,9 +429,9 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
 
       const diff = Math.abs(referenceTime - peerTime);
 
-      // Thời gian sống của web/thiết bị là 3 phút (180.000ms) chuẩn như Facebook
-      // Trong vòng 3 phút nếu client không có heartbeat phản hồi mới chấp nhận là offline!
-      const PRESENCE_LIFETIME_MS = 180000; // 3 phút = 180.000 ms
+      // Thời gian sống của web/thiết bị là 30 giây (30.000ms)
+      // Sau 30 giây nếu client không có heartbeat phản hồi thì thiết bị chuyển sang ngủ / offline
+      const PRESENCE_LIFETIME_MS = PRESENCE_TTL_MS;
       if (diff > PRESENCE_LIFETIME_MS) {
         toPurgeDocIds.push(docSnap.id);
         continue;

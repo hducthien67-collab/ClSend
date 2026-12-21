@@ -250,29 +250,37 @@ export const evaluateOnlineStatus = (lastSeen?: string, status?: string) => {
 
   const seenTime = new Date(lastSeen).getTime();
   const now = Date.now();
-  const diffSeconds = Math.floor((now - seenTime) / 1000);
+  const diffSeconds = Math.max(0, Math.floor((now - seenTime) / 1000));
 
-  if (diffSeconds <= 180 && status !== 'offline') {
+  if (diffSeconds <= 30 && status !== 'offline') {
     return {
       isOnline: true,
-      badgeText: '🟢 Đang Online (Thời gian sống 3p)',
-      detailText: diffSeconds < 60 ? `Tín hiệu sống (${diffSeconds}s trước)` : `Tín hiệu sống (${Math.floor(diffSeconds / 60)}p trước)`,
+      badgeText: '🟢 Đang Online (Thời gian sống 30s)',
+      detailText: `Tín hiệu sống (${diffSeconds}s trước)`,
       color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30',
     };
-  } else if (diffSeconds < 600) {
+  } else if (diffSeconds < 60) {
+    return {
+      isOnline: false,
+      badgeText: '🟡 Vừa ngoại tuyến',
+      detailText: `Ngưng phản hồi ${diffSeconds}s trước`,
+      color: 'text-amber-400 bg-amber-500/10 border-amber-500/30',
+    };
+  } else if (diffSeconds < 3600) {
     const mins = Math.max(1, Math.floor(diffSeconds / 60));
     return {
       isOnline: false,
       badgeText: '🟡 Vừa hoạt động',
-      detailText: `Cách đây ${mins} phút trước`,
+      detailText: `Ngoại tuyến ${mins} phút trước`,
       color: 'text-amber-400 bg-amber-500/10 border-amber-500/30',
     };
   } else {
     const hours = Math.floor(diffSeconds / 3600);
+    const days = Math.floor(hours / 24);
     return {
       isOnline: false,
       badgeText: '⚪ Ngoại tuyến (Offline)',
-      detailText: hours > 0 ? `Đã thoát ${hours} giờ trước` : 'Không hoạt động',
+      detailText: days > 0 ? `Ngoại tuyến ${days} ngày trước` : `Ngoại tuyến ${hours} giờ trước`,
       color: 'text-slate-400 bg-slate-800/60 border-slate-700/60',
     };
   }

@@ -307,6 +307,7 @@ export interface DirectPeerInfo {
   avatarColor: string;
   isOnline: boolean;
   lastSeen?: string;
+  lastSeenMs?: number;
   isDev: boolean;
   isWebAdmin: boolean;
   email?: string;
@@ -351,6 +352,7 @@ export function resolveDirectPeer(
     avatarColor: meta?.avatarColor || memberObj?.avatarColor || room.avatarColor || '#10b981',
     isOnline: Boolean(meta?.isOnline),
     lastSeen: meta?.lastSeen,
+    lastSeenMs: meta?.lastSeenMs,
     isDev: Boolean(meta?.isDev || memberObj?.isDev),
     isWebAdmin: Boolean(!meta?.isDev && (meta?.isWebAdmin || memberObj?.isWebAdmin)),
     email: meta?.email || memberObj?.email || '',

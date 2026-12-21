@@ -1,46 +1,5 @@
 import { loadRnnoise, RnnoiseWorkletNode } from '@sapphi-red/web-noise-suppressor';
 
-export type VoiceEffectId = 'normal' | 'radio' | 'warm' | 'muffled';
-
-export interface VoiceEffectOption {
-  id: VoiceEffectId;
-  filterType: BiquadFilterType;
-  frequency: number;
-  Q: number;
-  gain: number;
-}
-
-export const VOICE_EFFECT_PRESETS: Record<VoiceEffectId, VoiceEffectOption> = {
-  normal: {
-    id: 'normal',
-    filterType: 'allpass',
-    frequency: 1000,
-    Q: 1,
-    gain: 0,
-  },
-  radio: {
-    id: 'radio',
-    filterType: 'bandpass',
-    frequency: 1100,
-    Q: 1.8,
-    gain: 0,
-  },
-  warm: {
-    id: 'warm',
-    filterType: 'peaking',
-    frequency: 160,
-    Q: 1.0,
-    gain: 12,
-  },
-  muffled: {
-    id: 'muffled',
-    filterType: 'lowpass',
-    frequency: 450,
-    Q: 1.0,
-    gain: 0,
-  },
-};
-
 const RNNOISE_WASM_URL = '/rnnoise/rnnoise.wasm';
 const RNNOISE_SIMD_WASM_URL = '/rnnoise/rnnoise_simd.wasm';
 const RNNOISE_WORKLET_URL = '/rnnoise/workletProcessor.js';
@@ -69,29 +28,10 @@ function getAudioContextConstructor(): typeof AudioContext | null {
   );
 }
 
-function applyBiquadPreset(filter: BiquadFilterNode, ctx: AudioContext, effect: VoiceEffectId): void {
-  const preset = VOICE_EFFECT_PRESETS[effect] || VOICE_EFFECT_PRESETS.normal;
-  const now = ctx.currentTime;
-  filter.type = preset.filterType;
-  try {
-    filter.frequency.cancelScheduledValues(now);
-    filter.Q.cancelScheduledValues(now);
-    filter.gain.cancelScheduledValues(now);
-    filter.frequency.setTargetAtTime(preset.frequency, now, 0.015);
-    filter.Q.setTargetAtTime(preset.Q, now, 0.015);
-    filter.gain.setTargetAtTime(preset.gain, now, 0.015);
-  } catch {
-    filter.frequency.value = preset.frequency;
-    filter.Q.value = preset.Q;
-    filter.gain.value = preset.gain;
-  }
-}
-
 export class CallAudioProcessor {
   private readonly ctx: AudioContext;
   private readonly rawTrack: MediaStreamTrack;
   private readonly source: MediaStreamAudioSourceNode;
-  private readonly filter: BiquadFilterNode;
   private readonly destination: MediaStreamAudioDestinationNode;
   private rnnoiseNode: RnnoiseWorkletNode | null = null;
   private workletLoaded = false;
@@ -103,19 +43,17 @@ export class CallAudioProcessor {
     ctx: AudioContext,
     rawTrack: MediaStreamTrack,
     source: MediaStreamAudioSourceNode,
-    filter: BiquadFilterNode,
     destination: MediaStreamAudioDestinationNode
   ) {
     this.ctx = ctx;
     this.rawTrack = rawTrack;
     this.source = source;
-    this.filter = filter;
     this.destination = destination;
   }
 
   static async create(
     rawTrack: MediaStreamTrack,
-    options: { aiNoiseSuppression: boolean; voiceEffect: VoiceEffectId }
+    options: { aiNoiseSuppression: boolean }
   ): Promise<CallAudioProcessor | null> {
     const AC = getAudioContextConstructor();
     if (!AC) return null;
@@ -133,15 +71,12 @@ export class CallAudioProcessor {
 
     const inputStream = new MediaStream([rawTrack]);
     const source = ctx.createMediaStreamSource(inputStream);
-    const filter = ctx.createBiquadFilter();
     const destination = ctx.createMediaStreamDestination();
 
     // IMPORTANT: Never connect to ctx.destination to avoid local mic echo/feedback.
-    applyBiquadPreset(filter, ctx, options.voiceEffect);
-    source.connect(filter);
-    filter.connect(destination);
+    source.connect(destination);
 
-    const processor = new CallAudioProcessor(ctx, rawTrack, source, filter, destination);
+    const processor = new CallAudioProcessor(ctx, rawTrack, source, destination);
     await processor.setAiNoiseSuppression(options.aiNoiseSuppression);
     return processor;
   }
@@ -196,9 +131,9 @@ export class CallAudioProcessor {
 
     if (useRnnoise && this.rnnoiseNode) {
       this.source.connect(this.rnnoiseNode);
-      this.rnnoiseNode.connect(this.filter);
+      this.rnnoiseNode.connect(this.destination);
     } else {
-      this.source.connect(this.filter);
+      this.source.connect(this.destination);
     }
   }
 
@@ -250,14 +185,6 @@ export class CallAudioProcessor {
     return false;
   }
 
-  setVoiceEffect(effect: VoiceEffectId): void {
-    if (this.destroyed) return;
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume().catch(() => {});
-    }
-    applyBiquadPreset(this.filter, this.ctx, effect);
-  }
-
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
@@ -273,9 +200,6 @@ export class CallAudioProcessor {
       } catch {}
       this.rnnoiseNode = null;
     }
-    try {
-      this.filter.disconnect();
-    } catch {}
     this.destination.stream.getTracks().forEach((t) => {
       try {
         t.stop();

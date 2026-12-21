@@ -122,6 +122,13 @@ import {
 } from './chat/MobileChatMessageFeed';
 import { MobileChatModals, MobileNewDmModal } from './chat/MobileChatModals';
 import { MobileRoomsListView } from './chat/MobileRoomsListView';
+import {
+  PRESENCE_TTL_MS,
+  getPresenceTimestampMs,
+  isPeerCurrentlyOnline,
+  parseLastSeenMs,
+  formatOfflineDuration,
+} from '../../utils/presence';
 
 export const MobileChatView: React.FC = () => {
   const { currentUser, userProfile, settings } = useAuth();
@@ -138,6 +145,13 @@ export const MobileChatView: React.FC = () => {
   const [recentMessages, setRecentMessages] = useState<ChatMessage[]>([]);
   const [olderMessages, setOlderMessages] = useState<ChatMessage[]>([]);
   const [memberMetaMap, setMemberMetaMap] = useState<Record<string, MobileMemberMetaEntry>>({});
+  const [presenceNowMs, setPresenceNowMs] = useState<number>(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setPresenceNowMs(Date.now());
+    }, 5_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const messages = React.useMemo(() => {
     const map = new Map<string, ChatMessage>();
@@ -408,6 +422,7 @@ export const MobileChatView: React.FC = () => {
               ...nextEntry,
               isOnline: prevEntry.isOnline ?? nextEntry.isOnline,
               lastSeen: prevEntry.lastSeen ?? nextEntry.lastSeen,
+              lastSeenMs: prevEntry.lastSeenMs ?? nextEntry.lastSeenMs,
             }
           : { ...(prevEntry || {}), ...nextEntry };
       }
@@ -524,11 +539,8 @@ export const MobileChatView: React.FC = () => {
         const isDev = Boolean(data.isDev || isDevUser(data.email));
         const isWebAdmin = !isDev && Boolean(data.isWebAdmin);
 
-        const peerTime = data.lastSeenServer?.toMillis?.() || 
-          (data.lastSeenServer?.seconds ? data.lastSeenServer.seconds * 1000 : 0) || 
-          data.lastSeenMs || 
-          (data.lastSeen ? new Date(data.lastSeen).getTime() : 0);
-        const isOnline = peerTime > 0 && Math.abs(now - peerTime) <= 180000 && data.status !== 'offline';
+        const peerTime = getPresenceTimestampMs(data);
+        const isOnline = peerTime > 0 && Math.abs(now - peerTime) <= PRESENCE_TTL_MS && data.status !== 'offline';
 
         if (displayName) {
           const item: MobileMemberMetaEntry = {
@@ -539,6 +551,7 @@ export const MobileChatView: React.FC = () => {
             isWebAdmin,
             isOnline,
             lastSeen: data.lastSeen,
+            lastSeenMs: peerTime || undefined,
             ...(data.equippedBadgeId !== undefined ? { equippedBadgeId: data.equippedBadgeId } : {}),
           };
           if (data.uid) {
@@ -2225,13 +2238,14 @@ export const MobileChatView: React.FC = () => {
       .slice(0, 6);
   }, [roomSearchQuery, knownUsersDirectory, currentUser?.uid, chatPrefs.dmNicknames, memberMetaMap]);
 
-  const activeDmPeer = useMemo(
-    () =>
-      activeRoom?.isDirect
-        ? resolveDirectPeer(activeRoom, currentUser?.uid, memberMetaMap, memberNamesMap, chatPrefs.dmNicknames)
-        : null,
-    [activeRoom, currentUser?.uid, memberMetaMap, memberNamesMap, chatPrefs.dmNicknames]
-  );
+  const activeDmPeer = useMemo(() => {
+    if (!activeRoom?.isDirect) return null;
+    const resolved = resolveDirectPeer(activeRoom, currentUser?.uid, memberMetaMap, memberNamesMap, chatPrefs.dmNicknames);
+    if (!resolved) return null;
+    const lastSeenMs = parseLastSeenMs(resolved.lastSeenMs, resolved.lastSeen);
+    const liveOnline = isPeerCurrentlyOnline(resolved.isOnline, lastSeenMs, presenceNowMs);
+    return { ...resolved, lastSeenMs: lastSeenMs || undefined, isOnline: liveOnline };
+  }, [activeRoom, currentUser?.uid, memberMetaMap, memberNamesMap, chatPrefs.dmNicknames, presenceNowMs]);
 
   const activeDmPeerUid = useMemo(
     () => (activeRoom?.isDirect ? getDirectRoomPeerUid(activeRoom, currentUser?.uid) : ''),
@@ -2555,7 +2569,7 @@ export const MobileChatView: React.FC = () => {
                   <span>
                     {activeDmPeer.isOnline
                       ? pick('Đang hoạt động · Tin nhắn riêng', 'Active now · Direct', '在线 · 私聊')
-                      : pick('Tin nhắn riêng 1-1', 'Direct message', '私聊')}
+                      : formatOfflineDuration(activeDmPeer.lastSeenMs || activeDmPeer.lastSeen, currentLang, presenceNowMs)}
                   </span>
                 </>
               ) : (

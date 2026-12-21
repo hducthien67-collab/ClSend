@@ -43,6 +43,7 @@ import {
 } from '../supabase/firestoreCompat';
 import { db } from '../supabase/config';
 import { ChatRoom, ChatMessage, UserSanction, UserDevice } from './types';
+import { PRESENCE_TTL_MS } from '../utils/presence';
 import { openSafeExternalTab } from '../utils/fileDownload';
 import { applyTierSanction, removeDevSanction, isDevUser, SANCTION_TIERS } from '../utils/devModeration';
 import { runDevContentAudit, censorProfanity, ContentAuditReport } from '../utils/moderation';
@@ -362,8 +363,8 @@ export const DevCloudConsoleModal: React.FC<DevCloudConsoleModalProps> = ({
       if (!uid) return;
 
       const seenTime = device.lastSeen ? new Date(device.lastSeen).getTime() : 0;
-      // Thời gian sống 3 phút (180.000ms) chuẩn Facebook: chỉ offline khi > 3 phút không phản hồi
-      const isAlive = seenTime > 0 ? (Date.now() - seenTime) <= 180000 && (device.status as string) !== 'offline' : false;
+      // Thời gian sống 30 giây (30.000ms): chỉ offline khi > 30 giây không phản hồi
+      const isAlive = seenTime > 0 ? Math.abs(Date.now() - seenTime) <= PRESENCE_TTL_MS && (device.status as string) !== 'offline' : false;
 
       if (!userMap.has(uid)) {
         userMap.set(uid, {

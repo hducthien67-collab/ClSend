@@ -37,6 +37,7 @@ import { downloadFileSafely } from '../../utils/fileDownload';
 import { resolveApiUrl } from '../../utils/apiOrigin';
 import { formatFileSize } from '../../utils/fileUpload';
 import { DEFAULT_ANNOUNCEMENT_ROOM_AVATAR } from '../../utils/announcements';
+import { formatOfflineDuration, isPeerCurrentlyOnline, parseLastSeenMs } from '../../utils/presence';
 import {
   AUTO_DELETE_OPTIONS,
   CombinedMediaItem,
@@ -318,15 +319,25 @@ export const RoomDetailsOverview: React.FC<RoomDetailsOverviewProps> = ({
         {/* Quiet unboxed 1-line metadata */}
         <div className="mt-1 flex items-center justify-center gap-1.5 text-[11px] text-slate-400 flex-wrap">
           {isDirect && dmPeer ? (
-            <>
-              <span className={dmPeer.isOnline ? 'text-emerald-400' : 'text-slate-400'}>
-                {dmPeer.isOnline
-                  ? pick('Đang hoạt động', 'Online', '当前在线')
-                  : pick('Ngoại tuyến', 'Offline', '离线')}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>{pick('Tin nhắn riêng', 'Direct Message', '私聊')}</span>
-            </>
+            (() => {
+              const peerLastSeenMs = parseLastSeenMs(dmPeer.lastSeenMs, dmPeer.lastSeen);
+              const peerOnlineNow = isPeerCurrentlyOnline(dmPeer.isOnline, peerLastSeenMs);
+              return (
+                <>
+                  <span className={peerOnlineNow ? 'text-emerald-400' : 'text-slate-400'}>
+                    {peerOnlineNow
+                      ? pick('Đang hoạt động', 'Online', '当前在线')
+                      : formatOfflineDuration(peerLastSeenMs, currentLang)}
+                  </span>
+                  {peerOnlineNow && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>{pick('Tin nhắn riêng', 'Direct Message', '私聊')}</span>
+                    </>
+                  )}
+                </>
+              );
+            })()
           ) : isOfficial ? (
             <>
               <Megaphone className="w-3 h-3 text-emerald-400" />

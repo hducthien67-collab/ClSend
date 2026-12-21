@@ -48,6 +48,7 @@ import {
   OperationType,
 } from '../supabase/config';
 import { UserDevice, DeviceType, AppSettings, AppUser, LoginSession, EmailVerificationRecord, AuthProviderType } from '../types';
+import { PRESENCE_HEARTBEAT_MS } from '../utils/presence';
 import { detectDeviceType, generateDefaultDeviceName, getRandomColor, isSmartTv, getRecommendedTvDpi, detectBrowserInfo, detectLocationInfo, fetchSpecificLocation } from '../utils/device';
 import { getClientNetworkFingerprint, getCachedClientNetworkFingerprint } from '../utils/networkContext';
 import { 
@@ -1123,7 +1124,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     });
 
-    // Presence Heartbeat loop: ping every 75s when visible (well within 3-minute / 180,000ms lifetime window)
+    // Presence Heartbeat loop: ping every 12s when visible (well within 30s / 30,000ms lifetime window)
     if (heartbeatTimer.current) clearInterval(heartbeatTimer.current);
     heartbeatTimer.current = setInterval(() => {
       if (
@@ -1133,7 +1134,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ) {
         updatePresence(currentUserRef.current.uid);
       }
-    }, 75000);
+    }, PRESENCE_HEARTBEAT_MS);
 
     const handleVisibilityChange = () => {
       if (currentUserRef.current && typeof document !== 'undefined' && !document.hidden) {
@@ -1148,9 +1149,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('focus', handleFocus);
 
-    // Lưu ý: Chuẩn Facebook giữ thời gian sống 3 phút (180.000ms).
-    // Không xóa presence tức thì khi tải lại trang / chuyển tab để duy trì trạng thái online 3 phút
-    // Chỉ khi quá 3 phút không có heartbeat/phản hồi từ client thì các máy khác mới coi là offline.
+    // Thời gian sống của thiết bị là 30 giây (30.000ms).
+    // Không xóa presence tức thì khi tải lại trang / chuyển tab để tránh chớp offline khi F5.
+    // Nếu quá 30 giây không có heartbeat/phản hồi từ client thì các máy khác coi là ngủ / offline.
 
     return () => {
       isMounted = false;

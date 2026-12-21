@@ -177,6 +177,8 @@ class WebRtcP2PClient {
   private processedRealtimeSigIds = new Set<string>();
   private rtInboxChannel: any = null;
   private rtInboxUid = '';
+  private rtReconnectTimer: any = null;
+  private rtReconnectDelayMs = 1500;
   private rtOutboundChannels = new Map<string, { channel: any; timer: any }>();
   private probeResolvers = new Map<string, (res: { online: boolean; sameNetwork: boolean }) => void>();
   private lifecycleListenersAttached = false;
@@ -318,9 +320,25 @@ class WebRtcP2PClient {
     }
   }
 
+  private scheduleRealtimeReconnect() {
+    if (this.intentionalClose || !this.uid || !supabase) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (this.rtReconnectTimer) return;
+    const delay = this.rtReconnectDelayMs;
+    this.rtReconnectDelayMs = Math.min(this.rtReconnectDelayMs * 1.7, 20000);
+    this.rtReconnectTimer = setTimeout(() => {
+      this.rtReconnectTimer = null;
+      if (this.intentionalClose || !this.uid) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      this.ensureRealtimeBroadcastInbox();
+    }, delay);
+  }
+
   private ensureRealtimeBroadcastInbox() {
     if (!supabase || !this.uid || this.intentionalClose) return;
-    if (this.rtInboxChannel && this.rtInboxUid === this.uid) return;
+    const existingState = this.rtInboxChannel?.state ? String(this.rtInboxChannel.state) : '';
+    const isAlive = existingState === 'joined' || existingState === 'joining';
+    if (this.rtInboxChannel && this.rtInboxUid === this.uid && isAlive) return;
     this.teardownRealtimeBroadcast();
     try {
       const ch = supabase.channel(`clsend:p2p:${this.uid}`, {
@@ -333,13 +351,28 @@ class WebRtcP2PClient {
         }
         this.handleMessage(payload);
       });
-      ch.subscribe();
       this.rtInboxChannel = ch;
       this.rtInboxUid = this.uid;
-    } catch {}
+      ch.subscribe((status: string) => {
+        if (this.rtInboxChannel !== ch) return;
+        if (status === 'SUBSCRIBED') {
+          this.rtReconnectDelayMs = 1500;
+          this.emitStatusChange();
+        } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          this.emitStatusChange();
+          this.scheduleRealtimeReconnect();
+        }
+      });
+    } catch {
+      this.scheduleRealtimeReconnect();
+    }
   }
 
   private teardownRealtimeBroadcast() {
+    if (this.rtReconnectTimer) {
+      clearTimeout(this.rtReconnectTimer);
+      this.rtReconnectTimer = null;
+    }
     if (this.rtInboxChannel && supabase) {
       try {
         void supabase.removeChannel(this.rtInboxChannel);
@@ -411,6 +444,7 @@ class WebRtcP2PClient {
       this.uid === uid &&
       this.deviceId === deviceId
     ) {
+      this.ensureRealtimeBroadcastInbox();
       return;
     }
 
