@@ -81,15 +81,28 @@ export function installDiagnosticsBridge(): void {
           setTimeout(() => resolve({ error: { message: 'Quá thời gian chờ (5s)' } }), 5000);
         });
         const queryPromise = supabase
-          .from('presence')
-          .select('id', { head: true, count: 'exact' })
-          .limit(1) as unknown as Promise<{ error: { message?: string; code?: string } | null }>;
+          .from('clsend_documents')
+          .select('path', { head: true, count: 'exact' })
+          .limit(1) as unknown as Promise<{
+            error: { message?: string; code?: string } | null;
+            status?: number;
+            statusText?: string;
+          }>;
 
         const result: any = await Promise.race([queryPromise, timeoutPromise]);
         const latencyMs = Math.max(1, Math.round(performance.now() - start));
-        if (result?.error) {
-          const code = result.error.code ? `[${String(result.error.code)}] ` : '';
-          const msg = String(result.error.message || 'Lỗi truy vấn').slice(0, 80);
+        const httpStatus = typeof result?.status === 'number' ? result.status : 0;
+        if (result?.error || httpStatus >= 400) {
+          const code = result?.error?.code
+            ? `[${String(result.error.code)}] `
+            : httpStatus >= 400
+              ? `[HTTP ${httpStatus}] `
+              : '';
+          const msg = String(
+            result?.error?.message ||
+            result?.statusText ||
+            (httpStatus >= 400 ? 'Không truy vấn được bảng clsend_documents' : 'Lỗi truy vấn')
+          ).slice(0, 80);
           return { ok: false, configured: true, latencyMs, error: `${code}${msg}` };
         }
         return { ok: true, configured: true, latencyMs };

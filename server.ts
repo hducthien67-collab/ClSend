@@ -4086,6 +4086,9 @@ Return strictly valid JSON:
         clientIp,
       });
 
+      if (result.retryAfterSec) {
+        res.setHeader('Retry-After', String(result.retryAfterSec));
+      }
       return res.status(result.status).json(result.body);
     } catch (err: any) {
       console.warn('AI assistant route error:', err?.message || err);

@@ -17,6 +17,7 @@ import {
   Maximize,
   Minimize,
   Volume2,
+  AudioWaveform,
 } from 'lucide-react';
 import { useCall } from '../context/CallContext';
 import { useLanguage, pickLang } from '../context/LanguageContext';
@@ -54,10 +55,14 @@ export const CallOverlayModal: React.FC = () => {
     durationSec,
     mediaWarning,
     audioPlaybackBlocked,
+    aiNoiseSuppression,
+    voiceEffect,
     acceptIncomingCall,
     declineIncomingCall,
     hangupCall,
     toggleMic,
+    toggleAiNoiseSuppression,
+    setVoiceEffect,
     toggleCamera,
     switchCamera,
     toggleScreenShare,
@@ -676,7 +681,63 @@ export const CallOverlayModal: React.FC = () => {
 
         {/* Bottom Control Dock */}
         {callStatus !== 'ended' && (
-          <div className="px-4 py-4 bg-slate-950/90 border-t border-slate-800/80 flex items-center justify-center gap-3 sm:gap-4 shrink-0 z-20 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
+          <div className="px-4 py-3 sm:py-4 bg-slate-950/90 border-t border-slate-800/80 flex flex-col items-center gap-2.5 shrink-0 z-20 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
+            <div className="flex flex-wrap items-center justify-center gap-2 max-w-full">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={aiNoiseSuppression}
+                onClick={() => void toggleAiNoiseSuppression()}
+                title={pick(
+                  'Lọc tiếng ồn AI (RNNoise) — giảm tiếng quạt, tạp âm nền',
+                  'AI Noise Suppression (RNNoise) — reduces fan and background noise',
+                  'AI 降噪 (RNNoise) — 降低风扇与环境噪音'
+                )}
+                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-[11px] font-semibold cursor-pointer transition-colors ${
+                  aiNoiseSuppression
+                    ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
+                    : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <AudioWaveform className="w-3.5 h-3.5 shrink-0" />
+                <span>{pick('Lọc ồn AI', 'AI Noise Filter', 'AI 降噪')}</span>
+                <span
+                  aria-hidden="true"
+                  className={`w-7 h-4 rounded-full p-0.5 flex items-center transition-colors ${
+                    aiNoiseSuppression ? 'bg-emerald-500 justify-end' : 'bg-slate-700 justify-start'
+                  }`}
+                >
+                  <span className="w-3 h-3 rounded-full bg-white shadow-sm" />
+                </span>
+              </button>
+
+              <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-slate-700 bg-slate-900 text-[11px] text-slate-300">
+                <span className="text-slate-400 whitespace-nowrap">
+                  {pick('Hiệu ứng giọng nói:', 'Voice effect:', '变声效果：')}
+                </span>
+                <select
+                  value={voiceEffect}
+                  onChange={(e) => setVoiceEffect(e.target.value as 'normal' | 'radio' | 'warm' | 'muffled')}
+                  aria-label={pick('Hiệu ứng giọng nói', 'Voice effect', '变声效果')}
+                  className="bg-transparent text-white font-semibold focus:outline-none cursor-pointer pr-1"
+                >
+                  <option value="normal" className="bg-slate-900 text-white">
+                    {pick('Bình thường', 'Normal', '正常')}
+                  </option>
+                  <option value="radio" className="bg-slate-900 text-white">
+                    {pick('Bộ đàm / Radio', 'Radio / Walkie-talkie', '对讲机')}
+                  </option>
+                  <option value="warm" className="bg-slate-900 text-white">
+                    {pick('Trầm ấm', 'Warm Bass', '低沉温暖')}
+                  </option>
+                  <option value="muffled" className="bg-slate-900 text-white">
+                    {pick('Giọng nghẹt', 'Muffled', '闷声')}
+                  </option>
+                </select>
+              </label>
+            </div>
+
+            <div className="flex items-center justify-center gap-3 sm:gap-4">
             <button
               type="button"
               onClick={toggleMic}
@@ -742,6 +803,7 @@ export const CallOverlayModal: React.FC = () => {
               <PhoneOff className="w-5 h-5" />
               <span className="hidden sm:inline">{pick('Kết thúc', 'End', '挂断')}</span>
             </button>
+            </div>
           </div>
         )}
       </div>

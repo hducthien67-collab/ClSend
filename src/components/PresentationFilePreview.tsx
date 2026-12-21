@@ -25,6 +25,7 @@ import {
 import { useLanguage, pickLang } from '../context/LanguageContext';
 import { formatFileSize } from '../utils/device';
 import { getOfficeOnlineEmbedUrl, loadPreviewFileBlob } from '../utils/previewFileLoader';
+import { OnlineDocViewerFrame } from './OnlineDocViewerFrame';
 
 const PRESENTATION_EXTENSIONS = new Set([
   'pptx',
@@ -1985,9 +1986,11 @@ export const PresentationFilePreview: React.FC<PresentationFilePreviewProps> = (
 
       {/* Main Content Area */}
       {viewMode === 'office' && officeOnline.embedUrl ? (
-        <div className="w-full flex-1 min-h-[380px] rounded-2xl overflow-hidden border border-slate-800 bg-white">
-          <iframe src={officeOnline.embedUrl} title={fileName} className="w-full h-full border-0" />
-        </div>
+        <OnlineDocViewerFrame
+          msUrl={officeOnline.embedUrl}
+          googleUrl={officeOnline.googleEmbedUrl}
+          title={fileName}
+        />
       ) : showGrid ? (
         <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 p-1 modal-scrollable clsend-enter">
           {slides.map((s, idx) => (

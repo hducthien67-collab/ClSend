@@ -315,17 +315,18 @@ export function getOfficeOnlineEmbedUrl(
 ): {
   available: boolean;
   embedUrl: string | null;
+  googleEmbedUrl: string | null;
   reason: 'ok' | 'unsupported_format' | 'blob_or_data' | 'local_or_private';
 } {
   const cleanName = (fileName || '').split('?')[0].split('#')[0].trim();
   const ext = cleanName.includes('.') ? cleanName.split('.').pop()?.toLowerCase() || '' : '';
   if (!ext || !OFFICE_ONLINE_EXTENSIONS.has(ext)) {
-    return { available: false, embedUrl: null, reason: 'unsupported_format' };
+    return { available: false, embedUrl: null, googleEmbedUrl: null, reason: 'unsupported_format' };
   }
 
   const raw = (src || '').trim();
   if (!raw || raw.startsWith('data:') || raw.startsWith('blob:')) {
-    return { available: false, embedUrl: null, reason: 'blob_or_data' };
+    return { available: false, embedUrl: null, googleEmbedUrl: null, reason: 'blob_or_data' };
   }
 
   try {
@@ -333,15 +334,17 @@ export function getOfficeOnlineEmbedUrl(
     const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
     const parsed = new URL(resolved, origin);
     if (parsed.protocol !== 'https:' || isPrivateOrLocalHost(parsed.hostname)) {
-      return { available: false, embedUrl: null, reason: 'local_or_private' };
+      return { available: false, embedUrl: null, googleEmbedUrl: null, reason: 'local_or_private' };
     }
-    // Telegram direct/proxy URLs often return JSON manifests or bot-token endpoints not safe/compatible with MS fetcher
+    // Telegram direct/proxy URLs often return JSON manifests or bot-token endpoints not safe/compatible with MS/Google fetchers
     if (parsed.pathname.includes('/api/telegram/download')) {
-      return { available: false, embedUrl: null, reason: 'local_or_private' };
+      return { available: false, embedUrl: null, googleEmbedUrl: null, reason: 'local_or_private' };
     }
-    const embedUrl = `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(parsed.toString())}`;
-    return { available: true, embedUrl, reason: 'ok' };
+    const encoded = encodeURIComponent(parsed.toString());
+    const embedUrl = `https://view.officeapps.live.com/op/embed.aspx?src=${encoded}`;
+    const googleEmbedUrl = `https://docs.google.com/gview?url=${encoded}&embedded=true`;
+    return { available: true, embedUrl, googleEmbedUrl, reason: 'ok' };
   } catch {
-    return { available: false, embedUrl: null, reason: 'local_or_private' };
+    return { available: false, embedUrl: null, googleEmbedUrl: null, reason: 'local_or_private' };
   }
 }

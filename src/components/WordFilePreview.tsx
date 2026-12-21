@@ -1,8 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import JSZip from 'jszip';
 import mammoth from 'mammoth';
+import { renderDocx, type DocxView } from 'ooxml-pages/docx';
+import { metafileToPng } from 'ooxml-pages/metafile';
+import 'ooxml-pages/docx.css';
 import {
   AlertCircle,
+  BookOpen,
   Check,
   Copy,
   Download,
@@ -23,6 +27,7 @@ import {
 import { useLanguage, pickLang } from '../context/LanguageContext';
 import { formatFileSize } from '../utils/device';
 import { getOfficeOnlineEmbedUrl, loadPreviewFileBlob } from '../utils/previewFileLoader';
+import { OnlineDocViewerFrame } from './OnlineDocViewerFrame';
 
 const WORD_EXTENSIONS = new Set(['docx', 'docm', 'dotx', 'dotm', 'odt', 'rtf', 'doc']);
 
@@ -75,6 +80,31 @@ function getImageMime(path: string): string {
   if (ext === 'svg') return 'image/svg+xml';
   if (ext === 'bmp') return 'image/bmp';
   return 'application/octet-stream';
+}
+
+async function getBlobImageSize(blob: Blob): Promise<{ w: number; h: number } | null> {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bmp = await createImageBitmap(blob);
+      const size = { w: bmp.width, h: bmp.height };
+      bmp.close();
+      return size;
+    } catch {}
+  }
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      const size = { w: img.naturalWidth, h: img.naturalHeight };
+      URL.revokeObjectURL(url);
+      resolve(size);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(null);
+    };
+    img.src = url;
+  });
 }
 
 function normalizeZipPath(baseDir: string, target: string): string {
@@ -619,12 +649,25 @@ function renderSafeHtmlNodes(
     case 'img': {
       const imgSrc = el.getAttribute('src') || '';
       if (!isSafeImageSrc(imgSrc)) return null;
+      const attrW = parseInt(el.getAttribute('width') || '', 10);
+      const attrH = parseInt(el.getAttribute('height') || '', 10);
+      const isFormula = el.getAttribute('data-metafile') === '1';
+      const imgStyle: React.CSSProperties =
+        !isNaN(attrW) && attrW > 0
+          ? {
+              width: `${attrW}px`,
+              height: !isNaN(attrH) && attrH > 0 ? `${attrH}px` : 'auto',
+              maxWidth: '100%',
+              objectFit: 'contain',
+            }
+          : { maxWidth: '100%', maxHeight: '24rem', objectFit: 'contain' };
       return (
         <img
           key={key}
           src={imgSrc}
-          alt={el.getAttribute('alt') || 'Document image'}
-          className="max-h-96 max-w-full rounded-xl my-2 object-contain border border-slate-300/40 shadow-sm mx-auto block"
+          alt={el.getAttribute('alt') || ''}
+          style={imgStyle}
+          className={isFormula ? 'inline-block align-middle mx-0.5' : 'max-w-full inline-block align-middle'}
           loading="lazy"
         />
       );
@@ -701,6 +744,13 @@ export const WordFilePreview: React.FC<WordFilePreviewProps> = ({
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [docxBlob, setDocxBlob] = useState<Blob | null>(null);
+  const [pageCount, setPageCount] = useState<number>(0);
+  const [basePageWidth, setBasePageWidth] = useState<number>(794);
+  const [pageRenderFailed, setPageRenderFailed] = useState<boolean>(false);
+  const [containerWidth, setContainerWidth] = useState<number>(0);
+  const [isRenderingPages, setIsRenderingPages] = useState<boolean>(false);
+  const [pageRenderTick, setPageRenderTick] = useState<number>(0);
   const [richHtml, setRichHtml] = useState<string | null>(null);
   const [rawExtractedText, setRawExtractedText] = useState<string>('');
   const [blocks, setBlocks] = useState<WordBlock[]>([]);
@@ -708,12 +758,15 @@ export const WordFilePreview: React.FC<WordFilePreviewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [copied, setCopied] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [fitWidth, setFitWidth] = useState(false);
+  const [fitWidth, setFitWidth] = useState(true);
   const [zoomPct, setZoomPct] = useState(100);
   const [paperMode, setPaperMode] = useState(true);
-  const [viewMode, setViewMode] = useState<'local' | 'office'>('local');
+  const [viewMode, setViewMode] = useState<'page' | 'local' | 'office'>('local');
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [docVisualSize, setDocVisualSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const rootRef = useRef<HTMLDivElement>(null);
+  const pageScrollRef = useRef<HTMLDivElement>(null);
+  const pageHostRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -745,9 +798,13 @@ export const WordFilePreview: React.FC<WordFilePreviewProps> = ({
       setLoading(true);
       setError(null);
       setIsLegacyNotice(false);
+      setDocxBlob(null);
+      setPageCount(0);
+      setPageRenderFailed(false);
       setRichHtml(null);
       setRawExtractedText('');
       setBlocks([]);
+      setViewMode('local');
 
       try {
         const blob = await loadPreviewFileBlob({
@@ -789,6 +846,16 @@ export const WordFilePreview: React.FC<WordFilePreviewProps> = ({
             if (parsed.length === 0) throw new Error(pick('Không đọc được nội dung ODT.', 'No readable ODT content.', '无法读取 ODT 内容。'));
             setBlocks(parsed);
           } else {
+            const hasDocxXml = Boolean(zip.file('word/document.xml'));
+            if (hasDocxXml && !cancelled) {
+              setDocxBlob(
+                new Blob([arrayBuf], {
+                  type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                })
+              );
+              setViewMode('page');
+            }
+
             let mammothOk = false;
             try {
               const htmlResult = await mammoth.convertToHtml(
@@ -799,9 +866,32 @@ export const WordFilePreview: React.FC<WordFilePreviewProps> = ({
                     "p[style-name='Subtitle'] => h2:fresh",
                     "p[style-name='Quote'] => blockquote:fresh",
                     "p[style-name='Intense Quote'] => blockquote:fresh",
+                    'u => u',
                   ],
                   convertImage: mammoth.images.imgElement(async (image) => {
                     const ab = await image.readAsArrayBuffer();
+                    const ct = (image.contentType || 'image/png').toLowerCase();
+                    if (ct.includes('wmf') || ct.includes('emf') || ct.includes('metafile')) {
+                      const pngBlob = await metafileToPng(new Uint8Array(ab)).catch(() => null);
+                      if (pngBlob) {
+                        const pngUrl = URL.createObjectURL(pngBlob);
+                        createdUrls.push(pngUrl);
+                        // metafileToPng renders at 4x device pixels; divide by 4 for true CSS document size
+                        const nat = await getBlobImageSize(pngBlob);
+                        if (nat && nat.w > 0 && nat.h > 0) {
+                          const cssW = Math.max(8, Math.round(nat.w / 4));
+                          const cssH = Math.max(8, Math.round(nat.h / 4));
+                          return {
+                            src: pngUrl,
+                            width: String(cssW),
+                            height: String(cssH),
+                            'data-metafile': '1',
+                          };
+                        }
+                        return { src: pngUrl, 'data-metafile': '1' };
+                      }
+                      return { src: '' };
+                    }
                     const imgBlob = new Blob([ab], { type: image.contentType || 'image/png' });
                     const url = URL.createObjectURL(imgBlob);
                     createdUrls.push(url);
@@ -819,7 +909,7 @@ export const WordFilePreview: React.FC<WordFilePreviewProps> = ({
 
             if (!mammothOk && !cancelled) {
               const parsed = await parseDocxArchiveFallback(zip, createdUrls);
-              if (parsed.length === 0) {
+              if (!hasDocxXml && parsed.length === 0) {
                 throw new Error(
                   pick(
                     'Không trích xuất được nội dung văn bản từ tài liệu này (tệp có thể trống hoặc được đặt mật khẩu).',
@@ -828,7 +918,7 @@ export const WordFilePreview: React.FC<WordFilePreviewProps> = ({
                   )
                 );
               }
-              setBlocks(parsed);
+              if (parsed.length > 0) setBlocks(parsed);
             }
           }
         } else {
@@ -864,6 +954,90 @@ export const WordFilePreview: React.FC<WordFilePreviewProps> = ({
       });
     };
   }, [src, fileId, fileName, ext, fileSize, reloadNonce]);
+
+  useEffect(() => {
+    const el = pageScrollRef.current;
+    if (!el || viewMode !== 'page') return;
+    const updateSize = () => {
+      setContainerWidth(el.clientWidth);
+    };
+    updateSize();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateSize) : null;
+    if (ro) ro.observe(el);
+    window.addEventListener('resize', updateSize);
+    return () => {
+      if (ro) ro.disconnect();
+      window.removeEventListener('resize', updateSize);
+    };
+  }, [viewMode, loading]);
+
+  useEffect(() => {
+    if (loading || viewMode !== 'page' || !docxBlob || !pageHostRef.current || pageRenderFailed) {
+      setIsRenderingPages(false);
+      return;
+    }
+    let cancelled = false;
+    let activeView: DocxView | null = null;
+    const host = pageHostRef.current;
+    host.textContent = '';
+    setIsRenderingPages(true);
+
+    const run = async () => {
+      try {
+        const view = await renderDocx(docxBlob, host, { lazy: false });
+        if (cancelled) {
+          view.destroy();
+          return;
+        }
+        activeView = view;
+        const pages = view.layout?.pages || [];
+        setPageCount(pages.length);
+        const widest = pages.reduce((max, p) => Math.max(max, p.width || 0), 0);
+        if (widest > 0) setBasePageWidth(widest);
+        await view.settled().catch(() => {});
+        if (!cancelled) {
+          setIsRenderingPages(false);
+          setPageRenderTick((t) => t + 1);
+        }
+      } catch (err) {
+        console.warn('[WordFilePreview] ooxml-pages render failed, falling back to text view:', err);
+        if (!cancelled) {
+          setIsRenderingPages(false);
+          setPageRenderFailed(true);
+          setViewMode('local');
+        }
+      }
+    };
+
+    void run();
+    return () => {
+      cancelled = true;
+      if (activeView) {
+        try {
+          activeView.destroy();
+        } catch {}
+      }
+    };
+  }, [loading, viewMode, docxBlob, pageRenderFailed]);
+
+  const effectivePageScale = useMemo(() => {
+    const fitScale =
+      fitWidth && containerWidth > 0 && basePageWidth > 0
+        ? Math.min(1.25, Math.max(0.32, (containerWidth - 40) / basePageWidth))
+        : 1;
+    return Number((fitScale * (zoomPct / 100)).toFixed(3));
+  }, [fitWidth, containerWidth, basePageWidth, zoomPct]);
+
+  useEffect(() => {
+    if (viewMode !== 'page' || !pageHostRef.current) return;
+    const host = pageHostRef.current;
+    const raf = requestAnimationFrame(() => {
+      const w = host.scrollWidth || basePageWidth;
+      const h = host.scrollHeight || 0;
+      setDocVisualSize({ w, h });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [viewMode, pageRenderTick, basePageWidth, effectivePageScale, containerWidth]);
 
   const richHtmlElements = useMemo(() => {
     if (!richHtml) return [] as Element[];
@@ -973,6 +1147,14 @@ export const WordFilePreview: React.FC<WordFilePreviewProps> = ({
         <div className="flex items-center gap-2 text-[11px] text-slate-400">
           <FileText className="w-4 h-4 text-sky-400 shrink-0" />
           <span className="font-mono font-bold text-sky-300 uppercase">{ext || 'DOCX'}</span>
+          {pageCount > 0 && viewMode === 'page' && (
+            <>
+              <span>•</span>
+              <span className="tabular-nums">
+                {pageCount} {pick('trang', pageCount === 1 ? 'page' : 'pages', '页')}
+              </span>
+            </>
+          )}
           <span>•</span>
           <span className="tabular-nums">
             {wordCount.toLocaleString()} {pick('từ', 'words', '词')}
@@ -987,33 +1169,35 @@ export const WordFilePreview: React.FC<WordFilePreviewProps> = ({
 
         <div className="flex items-center gap-1.5 flex-wrap">
           {viewMode === 'local' && (
-            <>
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={pick('Tìm trong tài liệu...', 'Find in doc...', '文档内搜索...')}
-                  className="pl-7 pr-6 py-1 rounded-lg bg-slate-950 border border-slate-800 text-[11px] text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-500 w-32 sm:w-44"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={pick('Tìm trong tài liệu...', 'Find in doc...', '文档内搜索...')}
+                className="pl-7 pr-6 py-1 rounded-lg bg-slate-950 border border-slate-800 text-[11px] text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-500 w-32 sm:w-44"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+          )}
 
+          {viewMode !== 'office' && (
+            <>
               <div className="flex items-center gap-0.5 bg-slate-800/90 border border-slate-700 rounded-lg p-0.5">
                 <button
                   type="button"
-                  onClick={() => setZoomPct((z) => Math.max(75, z - 15))}
+                  onClick={() => setZoomPct((z) => Math.max(60, z - 15))}
                   className="p-1 rounded text-slate-300 hover:text-white hover:bg-slate-700 cursor-pointer"
-                  title={pick('Thu nhỏ chữ', 'Smaller text', '缩小')}
+                  title={pick('Thu nhỏ', 'Zoom out', '缩小')}
                 >
                   <ZoomOut className="w-3.5 h-3.5" />
                 </button>
@@ -1027,9 +1211,9 @@ export const WordFilePreview: React.FC<WordFilePreviewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setZoomPct((z) => Math.min(180, z + 15))}
+                  onClick={() => setZoomPct((z) => Math.min(200, z + 15))}
                   className="p-1 rounded text-slate-300 hover:text-white hover:bg-slate-700 cursor-pointer"
-                  title={pick('Phóng to chữ', 'Larger text', '放大')}
+                  title={pick('Phóng to', 'Zoom in', '放大')}
                 >
                   <ZoomIn className="w-3.5 h-3.5" />
                 </button>
@@ -1043,27 +1227,62 @@ export const WordFilePreview: React.FC<WordFilePreviewProps> = ({
                     ? 'bg-sky-500/20 border-sky-500/40 text-sky-300'
                     : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
                 }`}
-                title={fitWidth ? pick('Khổ trang chuẩn', 'Page width', '页面宽度') : pick('Co dãn đầy chiều ngang', 'Full width', '铺满宽度')}
+                title={fitWidth ? pick('Khổ trang chuẩn', 'Page width', '页面宽度') : pick('Co dãn vừa khung', 'Fit width', '适应宽度')}
               >
                 <MoveHorizontal className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">{fitWidth ? pick('Đầy khung', 'Full', '全宽') : pick('Khổ A4', 'Page', '标准页')}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setPaperMode((v) => !v)}
-                className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-medium flex items-center gap-1 cursor-pointer"
-                title={paperMode ? pick('Nền tối', 'Dark page', '深色模式') : pick('Trang giấy sáng', 'Paper mode', '纸张模式')}
-              >
-                {paperMode ? <Moon className="w-3.5 h-3.5 text-sky-400" /> : <Sun className="w-3.5 h-3.5 text-amber-400" />}
+                <span className="hidden md:inline">{fitWidth ? pick('Vừa khung', 'Fit', '适应') : pick('Khổ gốc', 'Actual', '原尺寸')}</span>
               </button>
             </>
+          )}
+
+          {viewMode === 'local' && (
+            <button
+              type="button"
+              onClick={() => setPaperMode((v) => !v)}
+              className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-medium flex items-center gap-1 cursor-pointer"
+              title={paperMode ? pick('Nền tối', 'Dark page', '深色模式') : pick('Trang giấy sáng', 'Paper mode', '纸张模式')}
+            >
+              {paperMode ? <Moon className="w-3.5 h-3.5 text-sky-400" /> : <Sun className="w-3.5 h-3.5 text-amber-400" />}
+            </button>
+          )}
+
+          {docxBlob && !pageRenderFailed && (
+            <div className="inline-flex items-center rounded-lg border border-slate-700 bg-slate-800/80 p-0.5">
+              <button
+                type="button"
+                onClick={() => setViewMode('page')}
+                className={`px-2 py-0.5 rounded-md text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors ${
+                  viewMode === 'page'
+                    ? 'bg-sky-500/25 text-sky-300'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+                title={pick('Xem đúng bố cục trang Word gốc', 'Original Word page layout', '原版 Word 页面排版')}
+              >
+                <BookOpen className="w-3 h-3" />
+                <span>{pick('Trang gốc', 'Page', '原版')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('local')}
+                className={`px-2 py-0.5 rounded-md text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors ${
+                  viewMode === 'local'
+                    ? 'bg-emerald-500/25 text-emerald-300'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+                title={pick('Chế độ văn bản (hỗ trợ tìm kiếm và nền tối)', 'Text mode (supports search and dark mode)', '文本模式（支持搜索和深色背景）')}
+              >
+                <FileText className="w-3 h-3" />
+                <span>{pick('Văn bản', 'Text', '文本')}</span>
+              </button>
+            </div>
           )}
 
           {officeOnline.available && (
             <button
               type="button"
-              onClick={() => setViewMode((m) => (m === 'local' ? 'office' : 'local'))}
+              onClick={() =>
+                setViewMode((m) => (m === 'office' ? (docxBlob && !pageRenderFailed ? 'page' : 'local') : 'office'))
+              }
               className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 cursor-pointer ${
                 viewMode === 'office'
                   ? 'bg-sky-500/20 border-sky-500/40 text-sky-300'
@@ -1071,7 +1290,7 @@ export const WordFilePreview: React.FC<WordFilePreviewProps> = ({
               }`}
             >
               <Globe className="w-3.5 h-3.5" />
-              <span>{viewMode === 'office' ? pick('Trình đọc nội bộ', 'Built-in', '内置预览') : 'Office Online'}</span>
+              <span>{viewMode === 'office' ? pick('Bản nội bộ', 'Built-in', '内置预览') : 'Office Online'}</span>
             </button>
           )}
 
@@ -1106,12 +1325,42 @@ export const WordFilePreview: React.FC<WordFilePreviewProps> = ({
       )}
 
       {viewMode === 'office' && officeOnline.embedUrl ? (
-        <div className="w-full flex-1 min-h-[380px] rounded-2xl overflow-hidden border border-slate-800 bg-white">
-          <iframe
-            src={officeOnline.embedUrl}
-            title={fileName}
-            className="w-full h-full border-0"
-          />
+        <OnlineDocViewerFrame
+          msUrl={officeOnline.embedUrl}
+          googleUrl={officeOnline.googleEmbedUrl}
+          title={fileName}
+        />
+      ) : viewMode === 'page' && docxBlob && !pageRenderFailed ? (
+        <div
+          ref={pageScrollRef}
+          className="w-full flex-1 min-h-[300px] overflow-auto rounded-2xl border border-slate-800 bg-slate-900/80 p-3 sm:p-5 shadow-inner modal-scrollable relative"
+        >
+          {isRenderingPages && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-slate-300 bg-slate-900/60 z-10 pointer-events-none">
+              <Loader2 className="w-6 h-6 animate-spin text-sky-400" />
+              <span className="text-xs font-medium">
+                {pick('Đang dựng trang Word gốc...', 'Rendering Word pages...', '正在渲染 Word 页面...')}
+              </span>
+            </div>
+          )}
+          <div
+            className="mx-auto relative"
+            style={{
+              width: docVisualSize.w > 0 ? Math.ceil(docVisualSize.w * effectivePageScale) : undefined,
+              height: docVisualSize.h > 0 ? Math.ceil(docVisualSize.h * effectivePageScale) : undefined,
+              minHeight: 200,
+            }}
+          >
+            <div
+              ref={pageHostRef}
+              className="origin-top-left select-text"
+              style={{
+                width: basePageWidth > 0 ? basePageWidth : undefined,
+                transform: effectivePageScale !== 1 ? `scale(${effectivePageScale})` : undefined,
+                transformOrigin: 'top left',
+              }}
+            />
+          </div>
         </div>
       ) : (
         <div

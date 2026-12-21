@@ -25,6 +25,9 @@ import { sendDesktopMessageNotification } from '../utils/desktopNotification';
 import { wrapSecureBase64Message } from '../utils/base64Security';
 import { cleanFirestoreObject } from '../utils/firestoreClean';
 import { PUBLIC_ANNOUNCEMENT_ROOM_ID } from '../utils/announcements';
+import { CallAudioProcessor, type VoiceEffectId } from '../utils/callAudioProcessor';
+
+export type { VoiceEffectId };
 
 export type CallType = 'audio' | 'video';
 export type CallStatus = 'idle' | 'outgoing' | 'incoming' | 'connecting' | 'connected' | 'ended';
@@ -81,11 +84,16 @@ interface CallContextValue {
   durationSec: number;
   mediaWarning: string | null;
   audioPlaybackBlocked: boolean;
+  aiNoiseSuppression: boolean;
+  aiNoiseReady: boolean;
+  voiceEffect: VoiceEffectId;
   startCall: (input: StartCallInput) => Promise<void>;
   acceptIncomingCall: () => Promise<void>;
   declineIncomingCall: () => void;
   hangupCall: () => void;
   toggleMic: () => void;
+  toggleAiNoiseSuppression: () => Promise<void>;
+  setVoiceEffect: (effect: VoiceEffectId) => void;
   toggleCamera: () => Promise<void>;
   switchCamera: () => Promise<void>;
   toggleScreenShare: () => Promise<void>;
@@ -135,11 +143,16 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [durationSec, setDurationSec] = useState(0);
   const [mediaWarning, setMediaWarning] = useState<string | null>(null);
   const [audioPlaybackBlocked, setAudioPlaybackBlocked] = useState(false);
+  const [aiNoiseSuppression, setAiNoiseSuppression] = useState(true);
+  const [aiNoiseReady, setAiNoiseReady] = useState(false);
+  const [voiceEffect, setVoiceEffectState] = useState<VoiceEffectId>('normal');
 
   // Mutable refs for race-free WebRTC signaling callbacks
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const remoteStreamRef = useRef<MediaStream | null>(null);
+  const audioProcessorRef = useRef<CallAudioProcessor | null>(null);
+  const rawAudioTrackRef = useRef<MediaStreamTrack | null>(null);
   const screenTrackRef = useRef<MediaStreamTrack | null>(null);
   const displayAudioTrackRef = useRef<MediaStreamTrack | null>(null);
   const cameraTrackBeforeScreenRef = useRef<MediaStreamTrack | null>(null);
@@ -164,6 +177,8 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const isMicMutedRef = useRef(false);
   const isCamOffRef = useRef(false);
   const isScreenSharingRef = useRef(false);
+  const aiNoiseEnabledRef = useRef(true);
+  const voiceEffectRef = useRef<VoiceEffectId>('normal');
 
   callIdRef.current = callId;
   callStatusRef.current = callStatus;
@@ -174,6 +189,8 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   isMicMutedRef.current = isMicMuted;
   isCamOffRef.current = isCamOff;
   isScreenSharingRef.current = isScreenSharing;
+  aiNoiseEnabledRef.current = aiNoiseSuppression;
+  voiceEffectRef.current = voiceEffect;
 
   const myDisplayName =
     userProfile?.displayName || currentUser?.displayName || settings?.deviceName || 'ClSend User';
@@ -220,6 +237,19 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       cameraTrackBeforeScreenRef.current = null;
     }
     wasCamOffBeforeScreenRef.current = false;
+    if (audioProcessorRef.current) {
+      try {
+        audioProcessorRef.current.destroy();
+      } catch {}
+      audioProcessorRef.current = null;
+    }
+    setAiNoiseReady(false);
+    if (rawAudioTrackRef.current) {
+      try {
+        rawAudioTrackRef.current.stop();
+      } catch {}
+      rawAudioTrackRef.current = null;
+    }
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach((t) => {
         try {
@@ -460,7 +490,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const stream = await navigator.mediaDevices.getUserMedia({
             audio: {
               echoCancellation: true,
-              noiseSuppression: true,
+              noiseSuppression: !aiNoiseEnabledRef.current,
               autoGainControl: true,
             },
             video: {
@@ -484,7 +514,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const audioStream = await navigator.mediaDevices.getUserMedia({
           audio: {
             echoCancellation: true,
-            noiseSuppression: true,
+            noiseSuppression: !aiNoiseEnabledRef.current,
             autoGainControl: true,
           },
           video: false,
@@ -518,6 +548,62 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     },
     [pick]
   );
+
+  const attachAudioProcessorToLocalStream = useCallback(async (cid: string, rawStream: MediaStream) => {
+    const rawAudio = rawStream.getAudioTracks()[0] || null;
+    if (!rawAudio) return;
+
+    rawAudioTrackRef.current = rawAudio;
+    if (audioProcessorRef.current) {
+      try {
+        audioProcessorRef.current.destroy();
+      } catch {}
+      audioProcessorRef.current = null;
+    }
+
+    const processor = await CallAudioProcessor.create(rawAudio, {
+      aiNoiseSuppression: aiNoiseEnabledRef.current,
+      voiceEffect: voiceEffectRef.current,
+    });
+
+    if (!processor) return;
+
+    // Discard cleanly if user hung up or started a different call while WASM was initializing
+    if (callIdRef.current !== cid || rawAudio.readyState !== 'live') {
+      processor.destroy();
+      return;
+    }
+
+    audioProcessorRef.current = processor;
+    setAiNoiseReady(processor.isAiActive);
+
+    const processedTrack = processor.processedTrack;
+    if (!processedTrack) return;
+
+    processedTrack.enabled = !isMicMutedRef.current;
+    rawAudio.enabled = !isMicMutedRef.current;
+
+    const currentLocal = localStreamRef.current;
+    if (currentLocal) {
+      currentLocal.getAudioTracks().forEach((oldTrack) => {
+        if (oldTrack !== processedTrack) {
+          currentLocal.removeTrack(oldTrack);
+        }
+      });
+      currentLocal.addTrack(processedTrack);
+      setLocalStreamRevision((n) => n + 1);
+    }
+
+    const pc = pcRef.current;
+    if (pc && pc.signalingState !== 'closed') {
+      const audioSender = pc.getSenders().find((s) => s.track?.kind === 'audio');
+      if (audioSender) {
+        try {
+          await audioSender.replaceTrack(processedTrack);
+        } catch {}
+      }
+    }
+  }, []);
 
   const inspectRoute = useCallback(async (pc: RTCPeerConnection) => {
     try {
@@ -823,6 +909,9 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setLocalStreamRevision((n) => n + 1);
       setIsMicMuted(!actualHasAudio);
       setIsCamOff(!actualHasVideo);
+      if (actualHasAudio) {
+        void attachAudioProcessorToLocalStream(cid, stream);
+      }
 
       const sent = sendSignal({
         type: 'call:invite',
@@ -868,6 +957,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       myAvatarUrl,
       myDeviceName,
       myDisplayName,
+      attachAudioProcessorToLocalStream,
       pick,
       sendSignal,
     ]
@@ -902,6 +992,9 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setLocalStreamRevision((n) => n + 1);
     setIsMicMuted(!actualHasAudio);
     setIsCamOff(!actualHasVideo);
+    if (actualHasAudio) {
+      void attachAudioProcessorToLocalStream(cid, stream);
+    }
 
     createPeerConnection(cid, targetPeer);
 
@@ -957,11 +1050,43 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     finalizeCall(reason);
   }, [finalizeCall, sendSignal]);
 
+  const toggleAiNoiseSuppression = useCallback(async () => {
+    const next = !aiNoiseEnabledRef.current;
+    aiNoiseEnabledRef.current = next;
+    setAiNoiseSuppression(next);
+
+    const processor = audioProcessorRef.current;
+    if (processor) {
+      const active = await processor.setAiNoiseSuppression(next);
+      setAiNoiseReady(active);
+      return;
+    }
+
+    const rawAudio = rawAudioTrackRef.current || localStreamRef.current?.getAudioTracks()[0] || null;
+    if (rawAudio) {
+      await rawAudio
+        .applyConstraints({
+          echoCancellation: true,
+          autoGainControl: true,
+          noiseSuppression: !next,
+        })
+        .catch(() => {});
+    }
+  }, []);
+
+  const setVoiceEffect = useCallback((effect: VoiceEffectId) => {
+    voiceEffectRef.current = effect;
+    setVoiceEffectState(effect);
+    if (audioProcessorRef.current) {
+      audioProcessorRef.current.setVoiceEffect(effect);
+    }
+  }, []);
+
   const toggleMic = useCallback(() => {
     const stream = localStreamRef.current;
     if (!stream) return;
     const audioTracks = stream.getAudioTracks();
-    if (audioTracks.length === 0) {
+    if (audioTracks.length === 0 && !rawAudioTrackRef.current) {
       showGlobalToast(
         pick('Không tìm thấy micro trên thiết bị.', 'No microphone found on this device.', '未检测到麦克风设备。'),
         'info'
@@ -972,6 +1097,9 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     audioTracks.forEach((t) => {
       t.enabled = !nextMuted;
     });
+    if (rawAudioTrackRef.current) {
+      rawAudioTrackRef.current.enabled = !nextMuted;
+    }
     setIsMicMuted(nextMuted);
 
     const cid = callIdRef.current;
@@ -1750,11 +1878,16 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     durationSec,
     mediaWarning,
     audioPlaybackBlocked,
+    aiNoiseSuppression,
+    aiNoiseReady,
+    voiceEffect,
     startCall,
     acceptIncomingCall,
     declineIncomingCall,
     hangupCall,
     toggleMic,
+    toggleAiNoiseSuppression,
+    setVoiceEffect,
     toggleCamera,
     switchCamera,
     toggleScreenShare,

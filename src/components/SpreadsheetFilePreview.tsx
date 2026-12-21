@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useLanguage, pickLang } from '../context/LanguageContext';
 import { getOfficeOnlineEmbedUrl, loadPreviewFileBlob } from '../utils/previewFileLoader';
+import { OnlineDocViewerFrame } from './OnlineDocViewerFrame';
 
 const SPREADSHEET_EXTENSIONS = new Set(['xlsx', 'xlsm', 'xltx', 'xltm', 'xlsb', 'ods', 'csv', 'tsv', 'xls']);
 
@@ -536,9 +537,11 @@ export const SpreadsheetFilePreview: React.FC<SpreadsheetFilePreviewProps> = ({
       </div>
 
       {viewMode === 'office' && officeOnline.embedUrl ? (
-        <div className="w-full flex-1 min-h-[380px] rounded-2xl overflow-hidden border border-slate-800 bg-white">
-          <iframe src={officeOnline.embedUrl} title={fileName} className="w-full h-full border-0" />
-        </div>
+        <OnlineDocViewerFrame
+          msUrl={officeOnline.embedUrl}
+          googleUrl={officeOnline.googleEmbedUrl}
+          title={fileName}
+        />
       ) : (
         <>
           {/* Sheet Tabs */}
