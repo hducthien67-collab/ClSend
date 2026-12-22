@@ -15,12 +15,18 @@ import {
   Smartphone,
   Sparkles,
   Trash2,
+  Type,
   Upload,
   UserCircle2,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { LanguageCode, pickLang } from '../../context/LanguageContext';
+import { LanguageCode, pickLang, useLanguage } from '../../context/LanguageContext';
+import {
+  FontStyleId,
+  getFontPreviewItems,
+  preloadAllFontStylesForLanguage,
+} from '../../utils/languageFonts';
 import { AVATAR_COLORS } from '../../utils/device';
 import { ProfileMediaTarget } from '../../utils/profileMedia';
 import {
@@ -149,7 +155,9 @@ export const ProfileAppearanceStudio: React.FC<ProfileAppearanceStudioProps> = (
 }) => {
   const pick = pickProp || ((vi: string, en: string, zh: string) => pickLang(currentLang, vi, en, zh));
   const { settings, updateSettings } = useAuth();
+  const { fontStyle, setFontStyle } = useLanguage();
   const cursor = resolveCursorConfig(settings);
+  const fontPreviewItems = getFontPreviewItems(currentLang);
 
   const [sectionFilter, setSectionFilter] = useState<StudioSectionFilter>(initialSection);
   const [cursorUploadError, setCursorUploadError] = useState<string | null>(null);
@@ -159,6 +167,10 @@ export const ProfileAppearanceStudio: React.FC<ProfileAppearanceStudioProps> = (
   useEffect(() => {
     setSectionFilter(initialSection);
   }, [initialSection]);
+
+  useEffect(() => {
+    preloadAllFontStylesForLanguage(currentLang);
+  }, [currentLang]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -699,7 +711,7 @@ export const ProfileAppearanceStudio: React.FC<ProfileAppearanceStudioProps> = (
           [
             { id: 'all', label: pick('Tất cả', 'All', '全部') },
             { id: 'profile', label: pick('Hồ sơ', 'Profile', '个人资料') },
-            { id: 'appearance', label: pick('Con trỏ & Hiển thị', 'Cursor & Display', '指针与显示') },
+            { id: 'appearance', label: pick('Font & Con trỏ', 'Font & Cursor', '字体与指针') },
           ] as const
         ).map((tab) => {
           const active = sectionFilter === tab.id;
@@ -1452,6 +1464,84 @@ export const ProfileAppearanceStudio: React.FC<ProfileAppearanceStudioProps> = (
                       </div>
                     </div>
                   )}
+                </div>
+              </div>
+
+              {/* Font chữ giao diện (4 phong cách theo đúng ngôn ngữ đang chọn) */}
+              <div className="space-y-3 pt-1">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+                      <Type className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>{pick('Font chữ giao diện', 'Interface Font Style', '界面字体样式')}</span>
+                    </h3>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      {pick(
+                        'Tự động áp dụng bộ font đẹp chuẩn theo đúng ngôn ngữ đang chọn (hỗ trợ đầy đủ 33 ngôn ngữ).',
+                        'Automatically applies curated native fonts matching your active language (33 languages supported).',
+                        '根据当前所选语言自动匹配优化字体（支持全部 33 种语言）。'
+                      )}
+                    </p>
+                  </div>
+                  {fontStyle !== 'sans' && (
+                    <button
+                      type="button"
+                      onClick={() => setFontStyle('sans')}
+                      className="text-[11px] font-medium text-slate-400 hover:text-emerald-300 transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>{pick('Mặc định', 'Reset', '默认')}</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {fontPreviewItems.map((item) => {
+                    const active = fontStyle === item.id;
+                    const labelMap: Record<FontStyleId, string> = {
+                      sans: pick('Hiện đại', 'Modern', '现代默认'),
+                      rounded: pick('Bo tròn', 'Rounded', '圆润友好'),
+                      serif: pick('Có chân', 'Serif', '衬线正式'),
+                      handwriting: pick('Viết tay', 'Handwritten', '手写艺术'),
+                    };
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setFontStyle(item.id)}
+                        aria-pressed={active}
+                        className={`relative p-3 rounded-xl border text-left transition-all flex flex-col gap-1.5 cursor-pointer min-h-[92px] ${
+                          active
+                            ? 'bg-emerald-500/15 border-emerald-400/75 text-white ring-1 ring-emerald-400/30'
+                            : 'bg-[#101520] border-slate-800/90 text-slate-300 hover:border-slate-700 hover:bg-[#131a27]'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-1">
+                          <span
+                            className="text-2xl leading-none font-semibold text-white select-none"
+                            style={{ fontFamily: item.fontFamily }}
+                          >
+                            {item.sample}
+                          </span>
+                          {active && (
+                            <span className="w-4 h-4 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center shrink-0">
+                              <Check className="w-2.5 h-2.5 stroke-[3]" />
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-auto min-w-0">
+                          <div className="text-xs font-semibold truncate">{labelMap[item.id]}</div>
+                          <div
+                            className="text-[10px] text-slate-400 truncate"
+                            style={{ fontFamily: item.fontFamily }}
+                            title={item.fontName}
+                          >
+                            {item.fontName}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 

@@ -1,6 +1,17 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { VI_DICT, EN_DICT, ZH_CN_DICT } from './translations/viEnZh';
 import { getAnnouncementRoomTitle, getAnnouncementRoomDesc } from '../utils/announcementLocales';
+import {
+  FontStyleId,
+  FONT_STYLE_STORAGE_KEY,
+  applyLanguageFont,
+  ensureLanguageFontLoaded,
+  getSavedFontStyle,
+  normalizeFontStyle,
+} from '../utils/languageFonts';
+import { getAiWidgetStrings } from '../utils/aiWidgetLocales';
+
+export type { FontStyleId };
 
 export type LanguageCode =
   | 'vi'
@@ -289,6 +300,8 @@ interface LanguageContextType {
   messageLang: LanguageCode;
   hasCustomMessageLang: boolean;
   setMessageLang: (lang: LanguageCode | null) => void;
+  fontStyle: FontStyleId;
+  setFontStyle: (style: FontStyleId) => void;
   t: (key: string, fallback?: string) => string;
   languages: LanguageInfo[];
 }
@@ -324,13 +337,36 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return null;
   });
 
+  const [fontStyle, setFontStyleState] = useState<FontStyleId>(() => getSavedFontStyle());
+
   const [langPackVersion, setLangPackVersion] = useState(0);
 
   useEffect(() => {
+    const isRtl = RTL_LANGUAGES.has(currentLang);
     if (typeof document !== 'undefined') {
       document.documentElement.lang = currentLang;
-      document.documentElement.dir = RTL_LANGUAGES.has(currentLang) ? 'rtl' : 'ltr';
+      document.documentElement.dir = isRtl ? 'rtl' : 'ltr';
     }
+    if (typeof window !== 'undefined') {
+      const aiStrings = getAiWidgetStrings(currentLang);
+      (window as unknown as Record<string, unknown>).__CLSEND_AI_I18N__ = {
+        lang: currentLang,
+        locale: getLocaleTag(currentLang),
+        dir: isRtl ? 'rtl' : 'ltr',
+        strings: aiStrings,
+      };
+      window.dispatchEvent(
+        new CustomEvent('clsend:lang-changed', {
+          detail: {
+            lang: currentLang,
+            locale: getLocaleTag(currentLang),
+            dir: isRtl ? 'rtl' : 'ltr',
+            strings: aiStrings,
+          },
+        })
+      );
+    }
+    applyLanguageFont(currentLang, fontStyle);
     if (!LOADED_LANG_PACKS.has(currentLang)) {
       let active = true;
       void ensureLanguagePackLoaded(currentLang).then(() => {
@@ -340,6 +376,32 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         active = false;
       };
     }
+  }, [currentLang, fontStyle]);
+
+  useEffect(() => {
+    if (customMessageLang && customMessageLang !== currentLang) {
+      ensureLanguageFontLoaded(customMessageLang, fontStyle);
+    }
+  }, [customMessageLang, currentLang, fontStyle]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key === FONT_STYLE_STORAGE_KEY) {
+        setFontStyleState(normalizeFontStyle(ev.newValue));
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  const setFontStyle = useCallback((style: FontStyleId) => {
+    const normalized = normalizeFontStyle(style);
+    setFontStyleState(normalized);
+    try {
+      localStorage.setItem(FONT_STYLE_STORAGE_KEY, normalized);
+    } catch {}
+    applyLanguageFont(currentLang, normalized);
   }, [currentLang]);
 
   const setLanguage = useCallback((lang: LanguageCode) => {
@@ -399,9 +461,11 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     messageLang,
     hasCustomMessageLang,
     setMessageLang,
+    fontStyle,
+    setFontStyle,
     t,
     languages: WORLD_LANGUAGES,
-  }), [currentLang, setLanguage, messageLang, hasCustomMessageLang, setMessageLang, t, langPackVersion]);
+  }), [currentLang, setLanguage, messageLang, hasCustomMessageLang, setMessageLang, fontStyle, setFontStyle, t, langPackVersion]);
 
   return (
     <LanguageContext.Provider value={contextValue}>

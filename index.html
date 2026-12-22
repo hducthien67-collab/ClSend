@@ -64,6 +64,14 @@
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
 
+    <!-- Core Typography (Inter for Latin/Vietnamese/Cyrillic/Greek, JetBrains Mono for codes; other script & style fonts load on demand) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+    />
+
     <title>ClSend - Truyền Tệp Siêu Tốc &amp; Phòng Chat Trực Tuyến</title>
     <meta name="description" content="ClSend giúp truyền tệp siêu tốc, gửi ảnh và video giữ nguyên chất lượng gốc, trò chuyện phòng chat thời gian thực đa thiết bị an toàn." />
     <meta name="keywords" content="clsend, ClSend, clsend web, truyền tệp siêu tốc, chia sẻ tệp, gửi file qua mạng, gửi ảnh không nén, phòng chat trực tuyến, chuyển file không dây" />
@@ -204,7 +212,7 @@
         position: fixed;
         inset: 0;
         z-index: 970;
-        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        font-family: var(--clsend-font-sans, "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
         pointer-events: none;
         transition: opacity 180ms ease;
       }
@@ -3012,32 +3020,481 @@
         }
 
         var MODE_STORAGE_KEY = 'clsend_widget_tab_v2';
+        var POLL_COOLDOWN_STORAGE_KEY = 'clsend_ai_poll_cooldown_v1';
         var SYSTEM_PROMPT =
-          'Bạn là trợ lý ảo thân thiện, nhiệt tình của trang web ClSend (nền tảng truyền tệp siêu tốc tự động qua LAN/P2P/Cloud, phòng chat trực tuyến thời gian thực, kho lưu trữ Cloud Drive, xem trực tiếp video và tệp văn bản, cài đặt ứng dụng PWA/Windows/Android). ' +
-          'Hãy luôn trả lời bằng tiếng Việt tự nhiên, ngắn gọn, dễ hiểu và hướng dẫn người dùng thao tác đúng các mục trên web ClSend.';
+          'You are the friendly, concise virtual assistant for ClSend (fast LAN/P2P/Cloud file transfer, live chat rooms, Cloud Drive, PWA/Desktop/Android app, 33-language font & cursor customization, and built-in Diagnostics tab). ' +
+          'STRICT LANGUAGE RULE: Detect ONLY the language of the user\'s latest message and reply 100% in that exact same language. ' +
+          'NEVER force Vietnamese or English when the user writes in another language. Format cleanly with standard Markdown (no raw HTML tags).';
+
+        var AI_BOOTSTRAP_LOCALES = {
+          vi: {
+            title: 'Trợ lý AI ClSend',
+            subtitleMulti: 'Đa nguồn · Đa ngôn ngữ',
+            multiLang: 'Đa ngôn ngữ',
+            subtitleDiag: 'Kiểm tra lỗi & sao chép báo cáo',
+            newChat: 'Cuộc trò chuyện mới',
+            searchPlaceholder: 'Tìm đoạn chat...',
+            searchAria: 'Tìm đoạn chat đã lưu',
+            savedCount: '{n} đoạn chat đã lưu',
+            clearAll: 'Xóa tất cả',
+            clearAllConfirm: 'Chắc chắn?',
+            clearedAll: 'Đã xóa tất cả lịch sử',
+            savedToast: 'Đã lưu đoạn chat',
+            savedPinnedToast: 'Đã lưu & ghim đoạn chat ✓',
+            unpinnedToast: 'Đã bỏ ghim đoạn chat',
+            needMsgToSave: 'Hãy nhắn 1 câu để lưu đoạn chat',
+            sidebarToggleTitle: 'Mở/ẩn danh sách đoạn chat đã lưu',
+            saveTitle: 'Lưu & ghim đoạn chat hiện tại',
+            savePinnedTitle: 'Đã lưu & ghim đoạn chat (bấm để bỏ ghim)',
+            resetPosTitle: 'Đặt lại vị trí nút AI về góc mặc định',
+            closeTitle: 'Đóng khung chat',
+            tabChat: 'Chat AI',
+            tabDiag: 'Chẩn đoán lỗi',
+            tabsAria: 'Chọn chế độ',
+            quickbarAria: 'Tác vụ nhanh',
+            quickSummarize: 'Tóm tắt file',
+            quickRoom: 'Tên phòng & PIN',
+            quickPwa: 'Cài App',
+            quickLan: 'Lỗi LAN',
+            inputPlaceholder: 'Hỏi Trợ lý AI hoặc thả tệp tài liệu...',
+            inputAria: 'Nhập câu hỏi cho trợ lý AI',
+            attachTitle: 'Đính kèm PDF, Word, Excel, TXT để tóm tắt',
+            attachAria: 'Đính kèm tài liệu',
+            attachClearTitle: 'Bỏ tệp đính kèm',
+            sendTitle: 'Gửi tin nhắn',
+            sendAria: 'Gửi tin nhắn',
+            welcomeTitle: 'Xin chào! Mình giúp gì được cho bạn?',
+            welcomeSub: 'Hỏi bất cứ điều gì, thả tệp PDF/Word/Excel/TXT để tóm tắt nhanh. Mọi đoạn chat đều được tự động lưu lại gọn gàng!',
+            cardSummarizeTitle: 'Tóm tắt tài liệu',
+            cardSummarizeDesc: 'Chọn hoặc kéo thả PDF, Word, Excel, TXT',
+            cardRoomTitle: 'Tên phòng & mã PIN',
+            cardRoomDesc: 'Gợi ý tên vui nhộn và PIN dễ nhớ',
+            cardPwaTitle: 'Cài ứng dụng ClSend',
+            cardPwaDesc: 'Hướng dẫn nhanh iOS, Android, Windows',
+            cardLanTitle: 'Sửa lỗi truyền LAN',
+            cardLanDesc: '2 máy cùng mạng không thấy nhau',
+            roleUser: 'Bạn',
+            roleAssistant: 'Trợ lý AI ClSend',
+            copy: 'Sao chép',
+            copied: 'Đã sao chép ✓',
+            typingAria: 'AI đang trả lời',
+            fileSummaryLabel: 'Tóm tắt tệp',
+            untitledChat: 'Cuộc trò chuyện mới',
+            msgUnit: 'tin',
+            pinnedGroup: 'Đã ghim',
+            recentGroup: 'Gần đây',
+            historyGroup: 'Lịch sử đã lưu',
+            emptySearch: 'Không tìm thấy đoạn chat nào khớp.',
+            emptyHistory: 'Chưa có đoạn chat nào. Mọi cuộc trò chuyện sẽ tự động được lưu tại đây!',
+            pinTitle: 'Ghim đoạn chat',
+            unpinTitle: 'Bỏ ghim',
+            renameTitle: 'Đổi tên',
+            deleteTitle: 'Xóa đoạn chat',
+            fabOpenAria: 'Mở khung chat Trợ lý AI',
+            fabCloseAria: 'Đóng khung chat Trợ lý AI',
+            fabTitle: 'Hỏi Trợ lý AI (kéo thả để di chuyển)',
+            promptRoom: 'Gợi ý giúp mình 5 tên phòng chat dễ thương, vui nhộn và 3 mã PIN / mật khẩu an toàn, dễ nhớ trên ClSend nhé!',
+            promptPwa: 'Hướng dẫn chi tiết cách cài ứng dụng ClSend (PWA) trên iOS, Android và Windows giúp mình nhé!',
+            promptLan: 'Sao truyền file LAN trên ClSend 2 máy không thấy nhau? Chỉ mình cách khắc phục nhé!',
+            diagBadgeOk: 'Ổn định',
+            diagBadgeWarn: 'Lưu ý',
+            diagBadgeErr: 'Cần kiểm tra',
+            diagBadgeOffline: 'Mất mạng',
+            diagBadgeCount: '{n} lỗi',
+            diagSummaryTitle: 'Sẵn sàng kiểm tra sâu hệ thống',
+            diagSummaryHint: 'Kiểm tra kết nối API, Supabase, STUN/NAT, báo hiệu P2P, Service Worker, IndexedDB và quyền thiết bị.',
+            diagLogsTitle: 'Nhật ký lỗi & cảnh báo chậm',
+            diagClear: 'Xóa log',
+            diagEmpty: 'Chưa ghi nhận lỗi nào trong mục này.',
+            diagEmptySlow: 'Chưa có yêu cầu mạng nào phản hồi chậm (>2.5s).',
+            diagRescan: 'Quét sâu lại',
+            diagScanning: 'Đang quét...',
+            diagCopy: 'Sao chép báo cáo sâu',
+            diagCopied: 'Đã sao chép báo cáo sâu!',
+            diagFilterAll: 'Tất cả',
+            diagFilterNet: 'Mạng',
+            diagFilterJs: 'JS',
+            diagFilterConsole: 'Console',
+            diagFilterRes: 'Tài nguyên',
+            diagFilterSlow: 'Chậm',
+            fileTooLarge: 'Tệp **{name}** vượt quá giới hạn **8 MB** cho mỗi lần tóm tắt. Bạn chọn tệp nhỏ hơn nhé!',
+            fileReadError: 'Không đọc được tệp **{name}**. Bạn thử lại giúp mình nhé.',
+            fileEmptyError: 'Tệp đính kèm đang trống hoặc không hợp lệ.',
+            serverFileError: 'Hiện chưa kết nối được tới máy chủ để đọc tệp đính kèm. Bạn thử lại sau giây lát nhé!',
+            rateLimitedWait: 'Hệ thống AI miễn phí đang tạm giới hạn lượt gửi (vui lòng đợi khoảng {s} giây rồi thử lại nhé!).',
+            rateLimited: 'Hệ thống AI miễn phí đang tạm giới hạn lượt gửi. Bạn thử lại sau giây lát nhé!',
+            busyError: 'Các nguồn AI đang tạm bận hoặc hết lượt. Bạn đợi ít giây rồi thử lại hoặc mở tab "Chẩn đoán lỗi" nhé!',
+            emptyReplyError: 'Mình chưa nhận được phản hồi từ AI, bạn thử hỏi lại giúp mình nhé.'
+          },
+          en: {
+            title: 'ClSend AI Assistant',
+            subtitleMulti: 'Multi-provider · Multilingual',
+            multiLang: 'Multilingual',
+            subtitleDiag: 'Diagnostics & report copy',
+            newChat: 'New chat',
+            searchPlaceholder: 'Search chats...',
+            searchAria: 'Search saved chats',
+            savedCount: '{n} saved',
+            clearAll: 'Clear all',
+            clearAllConfirm: 'Confirm?',
+            clearedAll: 'All history cleared',
+            savedToast: 'Chat saved',
+            savedPinnedToast: 'Saved & pinned ✓',
+            unpinnedToast: 'Chat unpinned',
+            needMsgToSave: 'Send a message first to save this chat',
+            sidebarToggleTitle: 'Toggle saved chats',
+            saveTitle: 'Save & pin current chat',
+            savePinnedTitle: 'Saved & pinned (click to unpin)',
+            resetPosTitle: 'Reset AI button position',
+            closeTitle: 'Close chat',
+            tabChat: 'AI Chat',
+            tabDiag: 'Diagnostics',
+            tabsAria: 'Select mode',
+            quickbarAria: 'Quick actions',
+            quickSummarize: 'Summarize file',
+            quickRoom: 'Room & PIN',
+            quickPwa: 'Install App',
+            quickLan: 'LAN Help',
+            inputPlaceholder: 'Ask AI or drop a file...',
+            inputAria: 'Type a message for the AI assistant',
+            attachTitle: 'Attach PDF, Word, Excel, or TXT to summarize',
+            attachAria: 'Attach document',
+            attachClearTitle: 'Remove attachment',
+            sendTitle: 'Send message',
+            sendAria: 'Send message',
+            welcomeTitle: 'Hello! How can I help?',
+            welcomeSub: 'Ask anything or drop PDF/Word/Excel/TXT files to summarize. Chats are saved automatically!',
+            cardSummarizeTitle: 'Summarize a document',
+            cardSummarizeDesc: 'Pick or drop PDF, Word, Excel, or TXT',
+            cardRoomTitle: 'Room names & PINs',
+            cardRoomDesc: 'Creative names & memorable safe PINs',
+            cardPwaTitle: 'Install ClSend App',
+            cardPwaDesc: 'Quick guide for iOS, Android & PC',
+            cardLanTitle: 'Fix LAN transfer',
+            cardLanDesc: 'Devices not showing up on same Wi-Fi',
+            roleUser: 'You',
+            roleAssistant: 'ClSend AI',
+            copy: 'Copy',
+            copied: 'Copied ✓',
+            typingAria: 'AI is replying',
+            fileSummaryLabel: 'File summary',
+            untitledChat: 'New chat',
+            msgUnit: 'msgs',
+            pinnedGroup: 'Pinned',
+            recentGroup: 'Recent',
+            historyGroup: 'Saved history',
+            emptySearch: 'No matching chats found.',
+            emptyHistory: 'No saved chats yet. Conversations are saved here automatically!',
+            pinTitle: 'Pin chat',
+            unpinTitle: 'Unpin',
+            renameTitle: 'Rename',
+            deleteTitle: 'Delete chat',
+            fabOpenAria: 'Open AI Assistant chat',
+            fabCloseAria: 'Close AI Assistant chat',
+            fabTitle: 'Ask AI Assistant (drag to move)',
+            promptRoom: 'Suggest 5 cute & fun chat room names and 3 safe, memorable PINs/passwords for ClSend.',
+            promptPwa: 'How do I install ClSend as a PWA app on iOS, Android, and Windows?',
+            promptLan: 'Why can devices not see each other during LAN file transfer on ClSend, and how do I fix it?',
+            diagBadgeOk: 'Healthy',
+            diagBadgeWarn: 'Notice',
+            diagBadgeErr: 'Check',
+            diagBadgeOffline: 'Offline',
+            diagBadgeCount: '{n} errors',
+            diagSummaryTitle: 'Ready for deep system check',
+            diagSummaryHint: 'Checks API, Supabase, STUN/NAT, P2P signaling, Service Worker, IndexedDB, and device permissions.',
+            diagLogsTitle: 'Error & slow request logs',
+            diagClear: 'Clear logs',
+            diagEmpty: 'No errors recorded yet.',
+            diagEmptySlow: 'No slow network requests (>2.5s) yet.',
+            diagRescan: 'Rescan',
+            diagScanning: 'Scanning...',
+            diagCopy: 'Copy deep report',
+            diagCopied: 'Deep report copied!',
+            diagFilterAll: 'All',
+            diagFilterNet: 'Network',
+            diagFilterJs: 'JS',
+            diagFilterConsole: 'Console',
+            diagFilterRes: 'Resources',
+            diagFilterSlow: 'Slow',
+            fileTooLarge: 'File **{name}** exceeds the **8 MB** summary limit. Please choose a smaller file!',
+            fileReadError: 'Could not read **{name}**. Please try again.',
+            fileEmptyError: 'The attached file is empty or invalid.',
+            serverFileError: 'Cannot reach the server to read the attached file right now. Please try again in a moment!',
+            rateLimitedWait: 'Free AI is briefly rate-limited (please wait about {s}s and try again).',
+            rateLimited: 'Free AI is briefly rate-limited. Please try again in a moment!',
+            busyError: 'AI providers are temporarily busy or rate-limited. Wait a few seconds and try again, or open the Diagnostics tab!',
+            emptyReplyError: 'No response received from AI. Please try asking again.'
+          },
+          'zh-CN': {
+            title: 'ClSend AI 助手',
+            subtitleMulti: '多源 · 多语言',
+            multiLang: '多语言',
+            subtitleDiag: '系统诊断与报告复制',
+            newChat: '新对话',
+            searchPlaceholder: '搜索对话...',
+            searchAria: '搜索已保存的对话',
+            savedCount: '已保存 {n} 条',
+            clearAll: '清空全部',
+            clearAllConfirm: '确定？',
+            clearedAll: '已清空所有记录',
+            savedToast: '已保存对话',
+            savedPinnedToast: '已保存并置顶 ✓',
+            unpinnedToast: '已取消置顶',
+            needMsgToSave: '请先发送一条消息再保存',
+            sidebarToggleTitle: '显示/隐藏历史对话',
+            saveTitle: '保存并置顶当前对话',
+            savePinnedTitle: '已置顶（点击取消）',
+            resetPosTitle: '重置 AI 按钮位置',
+            closeTitle: '关闭聊天',
+            tabChat: 'AI 聊天',
+            tabDiag: '故障诊断',
+            tabsAria: '选择模式',
+            quickbarAria: '快捷操作',
+            quickSummarize: '文档摘要',
+            quickRoom: '房间名 & PIN',
+            quickPwa: '安装应用',
+            quickLan: 'LAN 帮助',
+            inputPlaceholder: '向 AI 提问或拖放文档...',
+            inputAria: '输入给 AI 助手的问题',
+            attachTitle: '附加 PDF、Word、Excel 或 TXT 进行摘要',
+            attachAria: '附加文档',
+            attachClearTitle: '移除附件',
+            sendTitle: '发送消息',
+            sendAria: '发送消息',
+            welcomeTitle: '你好！今天我能帮你什么？',
+            welcomeSub: '自由提问，或拖放 PDF/Word/Excel/TXT 快速摘要。所有对话都会自动保存！',
+            cardSummarizeTitle: '文档摘要',
+            cardSummarizeDesc: '选择或拖放 PDF、Word、Excel、TXT',
+            cardRoomTitle: '房间名与 PIN',
+            cardRoomDesc: '有趣的房间名与安全易记 PIN',
+            cardPwaTitle: '安装 ClSend 应用',
+            cardPwaDesc: 'iOS、Android 与 Windows 快捷指南',
+            cardLanTitle: '修复 LAN 传输',
+            cardLanDesc: '同一 Wi-Fi 下找不到设备',
+            roleUser: '你',
+            roleAssistant: 'ClSend AI 助手',
+            copy: '复制',
+            copied: '已复制 ✓',
+            typingAria: 'AI 正在回复',
+            fileSummaryLabel: '文件摘要',
+            untitledChat: '新对话',
+            msgUnit: '条',
+            pinnedGroup: '已置顶',
+            recentGroup: '最近',
+            historyGroup: '历史记录',
+            emptySearch: '未找到匹配的对话。',
+            emptyHistory: '暂无保存的对话，聊天会自动保存在这里！',
+            pinTitle: '置顶对话',
+            unpinTitle: '取消置顶',
+            renameTitle: '重命名',
+            deleteTitle: '删除对话',
+            fabOpenAria: '打开 AI 助手聊天',
+            fabCloseAria: '关闭 AI 助手聊天',
+            fabTitle: '询问 AI 助手（可拖动）',
+            promptRoom: '请帮我推荐 5 个有趣可爱的 ClSend 聊天室名称，以及 3 个安全易记的 PIN/密码。',
+            promptPwa: '如何在 iOS、Android 和 Windows 上安装 ClSend PWA 应用？',
+            promptLan: '为什么 ClSend 局域网传文件看不到对方设备？怎么解决？',
+            diagBadgeOk: '正常',
+            diagBadgeWarn: '提示',
+            diagBadgeErr: '需检查',
+            diagBadgeOffline: '离线',
+            diagBadgeCount: '{n} 个错误',
+            diagSummaryTitle: '准备进行深度系统检测',
+            diagSummaryHint: '检测 API、Supabase、STUN/NAT、P2P 信令、Service Worker、IndexedDB 和设备权限。',
+            diagLogsTitle: '错误与慢请求日志',
+            diagClear: '清除日志',
+            diagEmpty: '当前分类暂无错误记录。',
+            diagEmptySlow: '暂无超过 2.5s 的慢请求。',
+            diagRescan: '重新检测',
+            diagScanning: '检测中...',
+            diagCopy: '复制深度报告',
+            diagCopied: '已复制深度报告！',
+            diagFilterAll: '全部',
+            diagFilterNet: '网络',
+            diagFilterJs: 'JS',
+            diagFilterConsole: '控制台',
+            diagFilterRes: '资源',
+            diagFilterSlow: '较慢',
+            fileTooLarge: '文件 **{name}** 超过 **8 MB** 摘要限制，请选择更小的文件！',
+            fileReadError: '无法读取文件 **{name}**，请重试。',
+            fileEmptyError: '附件为空或无效。',
+            serverFileError: '暂时无法连接服务器读取附件，请稍后重试！',
+            rateLimitedWait: '免费 AI 当前请求受限（请等待约 {s} 秒后再试）。',
+            rateLimited: '免费 AI 当前请求受限，请稍后重试！',
+            busyError: 'AI 服务暂时繁忙或已达上限，请稍后再试或查看“故障诊断”标签！',
+            emptyReplyError: '未收到 AI 回复，请重新提问。'
+          }
+        };
+
+        var AI_RTL_SET = { ar: true, fa: true, he: true, ur: true };
 
         function getUserLangHint() {
           try {
+            var saved = localStorage.getItem('app_language');
+            if (saved && saved.trim()) return saved.trim();
             return String(document.documentElement.lang || navigator.language || 'vi').trim();
           } catch (e) {
             return 'vi';
           }
         }
 
-        var USER_LANG_LOWER = getUserLangHint().toLowerCase();
-        var IS_EN_UI = USER_LANG_LOWER.indexOf('en') === 0;
-        var IS_ZH_UI = USER_LANG_LOWER.indexOf('zh') === 0;
+        function getActiveAiLang() {
+          if (window.__CLSEND_AI_I18N__ && window.__CLSEND_AI_I18N__.lang) {
+            return String(window.__CLSEND_AI_I18N__.lang);
+          }
+          var raw = getUserLangHint().toLowerCase();
+          if (raw.indexOf('zh-tw') === 0 || raw.indexOf('zh_tw') === 0 || raw.indexOf('zh-hk') === 0) return 'zh-TW';
+          if (raw.indexOf('zh') === 0) return 'zh-CN';
+          if (raw.indexOf('vi') === 0) return 'vi';
+          return raw.split(/[-_]/)[0] || 'en';
+        }
 
-        var WELCOME_TEXT = IS_EN_UI
-          ? 'Hi! I am the **ClSend AI Assistant**. Drop a PDF/Word/Excel/TXT file to summarize, ask for room name & PIN ideas, or get instant ClSend help in any language!'
-          : IS_ZH_UI
-          ? '你好！我是 **ClSend AI 助手**。你可以拖放 PDF/Word/Excel/TXT 文件进行摘要、生成房间名与 PIN，或直接用你的语言提问！'
-          : 'Xin chào! Mình là **trợ lý AI của ClSend**. Bạn có thể thả tệp **PDF, Word, Excel, TXT** để tóm tắt nhanh, xin gợi ý **tên phòng & mã PIN**, tra cứu hướng dẫn hoặc nhắn bằng bất kỳ ngôn ngữ nào!';
+        function getActiveAiLocaleTag() {
+          if (window.__CLSEND_AI_I18N__ && window.__CLSEND_AI_I18N__.locale) {
+            return String(window.__CLSEND_AI_I18N__.locale);
+          }
+          var l = getActiveAiLang();
+          if (l === 'vi') return 'vi-VN';
+          if (l === 'zh-CN' || l === 'zh-TW') return l;
+          return 'en-US';
+        }
 
-        if (IS_EN_UI && inputEl) {
-          inputEl.placeholder = 'Ask anything or drop a file...';
-        } else if (IS_ZH_UI && inputEl) {
-          inputEl.placeholder = '输入问题或拖放文档...';
+        function getActiveAiStrings() {
+          if (window.__CLSEND_AI_I18N__ && window.__CLSEND_AI_I18N__.strings) {
+            return window.__CLSEND_AI_I18N__.strings;
+          }
+          var l = getActiveAiLang();
+          if (AI_BOOTSTRAP_LOCALES[l]) return AI_BOOTSTRAP_LOCALES[l];
+          return AI_BOOTSTRAP_LOCALES.en;
+        }
+
+        function aiT(key, vars) {
+          var dict = getActiveAiStrings();
+          var val = (dict && dict[key]) || AI_BOOTSTRAP_LOCALES.en[key] || AI_BOOTSTRAP_LOCALES.vi[key] || '';
+          if (vars) {
+            for (var k in vars) {
+              if (Object.prototype.hasOwnProperty.call(vars, k)) {
+                val = val.replace(new RegExp('\\{' + k + '\\}', 'g'), String(vars[k]));
+              }
+            }
+          }
+          return val;
+        }
+
+        function applyAiWidgetLocale() {
+          var lang = getActiveAiLang();
+          var isRtl = Boolean(
+            (window.__CLSEND_AI_I18N__ && window.__CLSEND_AI_I18N__.dir === 'rtl') ||
+            AI_RTL_SET[lang]
+          );
+          if (panel) {
+            panel.setAttribute('aria-label', aiT('title'));
+            panel.setAttribute('dir', isRtl ? 'rtl' : 'ltr');
+          }
+          if (sidebarEl) sidebarEl.setAttribute('aria-label', aiT('historyGroup'));
+          var titleHeading = panel.querySelector ? panel.querySelector('.clsend-ai-title') : null;
+          if (titleHeading) titleHeading.textContent = aiT('title');
+          if (newChatBtn) {
+            var newChatSpan = newChatBtn.querySelector ? newChatBtn.querySelector('span') : null;
+            if (newChatSpan) newChatSpan.textContent = aiT('newChat');
+          }
+          if (searchInputEl) {
+            searchInputEl.placeholder = aiT('searchPlaceholder');
+            searchInputEl.setAttribute('aria-label', aiT('searchAria'));
+          }
+          if (clearAllBtn && !clearAllArmed) clearAllBtn.textContent = aiT('clearAll');
+          if (sidebarToggleBtn) {
+            sidebarToggleBtn.title = aiT('sidebarToggleTitle');
+            sidebarToggleBtn.setAttribute('aria-label', aiT('sidebarToggleTitle'));
+          }
+          if (resetPosBtn) {
+            resetPosBtn.title = aiT('resetPosTitle');
+            resetPosBtn.setAttribute('aria-label', aiT('resetPosTitle'));
+          }
+          if (resetBtn) {
+            resetBtn.title = aiT('newChat');
+            resetBtn.setAttribute('aria-label', aiT('newChat'));
+          }
+          if (closeBtn) {
+            closeBtn.title = aiT('closeTitle');
+            closeBtn.setAttribute('aria-label', aiT('closeTitle'));
+          }
+          if (modeChatBtn) modeChatBtn.textContent = aiT('tabChat');
+          if (modeDiagBtn) modeDiagBtn.textContent = aiT('tabDiag');
+          var modeGroup = panel.querySelector ? panel.querySelector('.clsend-ai-mode-group') : null;
+          if (modeGroup) modeGroup.setAttribute('aria-label', aiT('tabsAria'));
+          if (quickbarEl) {
+            quickbarEl.setAttribute('aria-label', aiT('quickbarAria'));
+            var qBtns = quickbarEl.querySelectorAll('.clsend-ai-quick-btn');
+            var qMap = {
+              summarize: 'quickSummarize',
+              room: 'quickRoom',
+              pwa: 'quickPwa',
+              lan: 'quickLan'
+            };
+            for (var qi = 0; qi < qBtns.length; qi++) {
+              var qAct = qBtns[qi].getAttribute('data-ai-action');
+              if (qMap[qAct]) qBtns[qi].textContent = aiT(qMap[qAct]);
+            }
+          }
+          if (attachBtn) {
+            attachBtn.title = aiT('attachTitle');
+            attachBtn.setAttribute('aria-label', aiT('attachAria'));
+          }
+          if (attachClearBtn) {
+            attachClearBtn.title = aiT('attachClearTitle');
+            attachClearBtn.setAttribute('aria-label', aiT('attachClearTitle'));
+          }
+          if (inputEl) {
+            inputEl.placeholder = aiT('inputPlaceholder');
+            inputEl.setAttribute('aria-label', aiT('inputAria'));
+          }
+          if (sendBtn) {
+            sendBtn.title = aiT('sendTitle');
+            sendBtn.setAttribute('aria-label', aiT('sendAria'));
+          }
+          if (toggleBtn) {
+            toggleBtn.title = aiT('fabTitle');
+            toggleBtn.setAttribute('aria-label', isOpen ? aiT('fabCloseAria') : aiT('fabOpenAria'));
+          }
+          if (subtitleEl) {
+            subtitleEl.textContent = activeTabMode === 'diag'
+              ? aiT('subtitleDiag')
+              : (lastProviderLabel ? lastProviderLabel + ' · ' + aiT('multiLang') : aiT('subtitleMulti'));
+          }
+          if (diagSummaryTitleEl && lastDiagGroups.length === 0) {
+            diagSummaryTitleEl.textContent = aiT('diagSummaryTitle');
+          }
+          if (diagSummaryHintEl && lastDiagGroups.length === 0) {
+            diagSummaryHintEl.textContent = aiT('diagSummaryHint');
+          }
+          var diagLogsHeading = diagViewEl && diagViewEl.querySelector ? diagViewEl.querySelector('.clsend-diag-section-title') : null;
+          if (diagLogsHeading) diagLogsHeading.textContent = aiT('diagLogsTitle');
+          if (diagClearBtn) diagClearBtn.textContent = aiT('diagClear');
+          if (diagRescanBtn) diagRescanBtn.textContent = diagIsScanning ? aiT('diagScanning') : aiT('diagRescan');
+          if (diagCopyBtn) diagCopyBtn.textContent = aiT('diagCopy');
+          if (diagFiltersEl) {
+            var dfBtns = diagFiltersEl.querySelectorAll('.clsend-diag-filter-btn');
+            var dfMap = {
+              all: 'diagFilterAll',
+              network: 'diagFilterNet',
+              js: 'diagFilterJs',
+              console: 'diagFilterConsole',
+              resource: 'diagFilterRes',
+              slow: 'diagFilterSlow'
+            };
+            for (var dfi = 0; dfi < dfBtns.length; dfi++) {
+              var dfKey = dfBtns[dfi].getAttribute('data-diag-filter');
+              if (dfMap[dfKey]) dfBtns[dfi].textContent = aiT(dfMap[dfKey]);
+            }
+          }
+          updateSaveHeaderBtnState();
+          updateDiagBadge();
+          renderDiagnosticsLogs();
+          renderSessionList();
+          if (messagesEl && messagesEl.querySelector && messagesEl.querySelector('.clsend-ai-welcome')) {
+            renderWelcomeState();
+          }
         }
 
         var MAX_CLIENT_FILE_BYTES = 8 * 1024 * 1024;
@@ -3264,19 +3721,19 @@
           var offline = typeof navigator !== 'undefined' && navigator.onLine === false;
           diagBadgeEl.classList.remove('has-issues', 'has-errors');
           if (offline) {
-            diagBadgeEl.textContent = 'Mất mạng';
+            diagBadgeEl.textContent = aiT('diagBadgeOffline');
             diagBadgeEl.classList.add('has-errors');
           } else if (lastDiagVerdict && lastDiagVerdict.tone === 'is-err') {
-            diagBadgeEl.textContent = count > 0 ? count + ' lỗi' : 'Cần kiểm tra';
+            diagBadgeEl.textContent = count > 0 ? aiT('diagBadgeCount', { n: count }) : aiT('diagBadgeErr');
             diagBadgeEl.classList.add('has-errors');
           } else if (count > 0) {
-            diagBadgeEl.textContent = count + ' lỗi';
+            diagBadgeEl.textContent = aiT('diagBadgeCount', { n: count });
             diagBadgeEl.classList.add('has-issues');
           } else if (lastDiagVerdict && lastDiagVerdict.tone === 'is-warn') {
-            diagBadgeEl.textContent = 'Lưu ý';
+            diagBadgeEl.textContent = aiT('diagBadgeWarn');
             diagBadgeEl.classList.add('has-issues');
           } else {
-            diagBadgeEl.textContent = 'Ổn định';
+            diagBadgeEl.textContent = aiT('diagBadgeOk');
           }
         }
 
@@ -3312,8 +3769,8 @@
             var emptyP = document.createElement('p');
             emptyP.className = 'clsend-diag-empty';
             emptyP.textContent = activeDiagFilter === 'slow'
-              ? 'Chưa có yêu cầu mạng nào phản hồi chậm (>2.5s).'
-              : 'Chưa ghi nhận lỗi nào trong mục này.';
+              ? aiT('diagEmptySlow')
+              : aiT('diagEmpty');
             diagLogsEl.appendChild(emptyP);
             return;
           }
@@ -3566,7 +4023,7 @@
           diagIsScanning = true;
           if (diagRescanBtn) {
             diagRescanBtn.disabled = true;
-            diagRescanBtn.textContent = 'Đang quét...';
+            diagRescanBtn.textContent = aiT('diagScanning');
           }
 
           var isOnline = typeof navigator !== 'undefined' && navigator.onLine !== false;
@@ -4079,8 +4536,8 @@
 
           if (subtitleEl) {
             subtitleEl.textContent = isDiag
-              ? 'Kiểm tra lỗi & sao chép báo cáo'
-              : (lastProviderLabel ? lastProviderLabel + ' · Đa ngôn ngữ' : 'Đa nguồn · Đa ngôn ngữ');
+              ? aiT('subtitleDiag')
+              : (lastProviderLabel ? lastProviderLabel + ' · ' + aiT('multiLang') : aiT('subtitleMulti'));
           }
 
           if (isDiag) {
@@ -4499,7 +4956,7 @@
             .replace(/[\r\n]+/g, ' ')
             .replace(/\s+/g, ' ')
             .trim();
-          if (!clean) return 'Cuộc trò chuyện mới';
+          if (!clean) return aiT('untitledChat');
           return clean.length > 44 ? clean.slice(0, 44).trim() + '…' : clean;
         }
 
@@ -4508,10 +4965,11 @@
           try {
             var d = new Date(ts);
             var now = new Date();
+            var loc = getActiveAiLocaleTag();
             if (d.toDateString() === now.toDateString()) {
-              return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+              return d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' });
             }
-            return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+            return d.toLocaleDateString(loc, { day: '2-digit', month: '2-digit' });
           } catch (e) {
             return '';
           }
@@ -4573,7 +5031,8 @@
           var sess = findActiveSession();
           var isPinned = Boolean(sess && sess.pinned);
           saveBtn.classList.toggle('is-saved', isPinned);
-          saveBtn.title = isPinned ? 'Đã lưu & ghim đoạn chat (bấm để bỏ ghim)' : 'Lưu & ghim đoạn chat hiện tại';
+          saveBtn.title = isPinned ? aiT('savePinnedTitle') : aiT('saveTitle');
+          saveBtn.setAttribute('aria-label', isPinned ? aiT('savePinnedTitle') : aiT('saveTitle'));
         }
 
         function setSidebarOpen(open, persist) {
@@ -4623,12 +5082,13 @@
         }
 
         function appendMessageToActiveSession(role, content) {
-          var sess = ensureActiveSessionRecord(role === 'user' ? content : 'Cuộc trò chuyện mới');
+          var defaultTitle = aiT('untitledChat');
+          var sess = ensureActiveSessionRecord(role === 'user' ? content : defaultTitle);
           sess.messages.push({ role: role, content: content, ts: Date.now() });
           if (sess.messages.length > 60) {
             sess.messages = sess.messages.slice(-60);
           }
-          if ((!sess.title || sess.title === 'Cuộc trò chuyện mới') && role === 'user') {
+          if ((!sess.title || sess.title === 'Cuộc trò chuyện mới' || sess.title === defaultTitle) && role === 'user') {
             sess.title = deriveSessionTitle(content);
           }
           sess.updatedAt = Date.now();
@@ -4707,10 +5167,10 @@
           } else {
             var titleEl = document.createElement('div');
             titleEl.className = 'clsend-ai-session-title';
-            titleEl.textContent = sess.title || 'Cuộc trò chuyện mới';
+            titleEl.textContent = sess.title || aiT('untitledChat');
             var metaEl = document.createElement('div');
             metaEl.className = 'clsend-ai-session-meta';
-            var countLabel = (sess.messages ? sess.messages.length : 0) + ' tin';
+            var countLabel = (sess.messages ? sess.messages.length : 0) + ' ' + aiT('msgUnit');
             var timeLabel = formatSessionTime(sess.updatedAt);
             metaEl.textContent = timeLabel ? countLabel + ' · ' + timeLabel : countLabel;
             body.appendChild(titleEl);
@@ -4723,7 +5183,7 @@
           var pinBtn = document.createElement('button');
           pinBtn.type = 'button';
           pinBtn.className = 'clsend-ai-mini-btn' + (sess.pinned ? ' is-pinned' : '');
-          pinBtn.title = sess.pinned ? 'Bỏ ghim' : 'Ghim đoạn chat';
+          pinBtn.title = sess.pinned ? aiT('unpinTitle') : aiT('pinTitle');
           pinBtn.appendChild(makeSvgIcon(['m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z'], 12));
           pinBtn.addEventListener('click', function (e) {
             e.stopPropagation();
@@ -4740,7 +5200,7 @@
           var editBtn = document.createElement('button');
           editBtn.type = 'button';
           editBtn.className = 'clsend-ai-mini-btn';
-          editBtn.title = 'Đổi tên';
+          editBtn.title = aiT('renameTitle');
           editBtn.appendChild(makeSvgIcon(['M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z'], 12));
           editBtn.addEventListener('click', function (e) {
             e.stopPropagation();
@@ -4751,7 +5211,7 @@
           var delBtn = document.createElement('button');
           delBtn.type = 'button';
           delBtn.className = 'clsend-ai-mini-btn is-danger';
-          delBtn.title = 'Xóa đoạn chat';
+          delBtn.title = aiT('deleteTitle');
           delBtn.appendChild(makeSvgIcon(['M3 6h18', 'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6', 'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2'], 12));
           delBtn.addEventListener('click', function (e) {
             e.stopPropagation();
@@ -4795,15 +5255,15 @@
           });
 
           if (sessionCountEl) {
-            sessionCountEl.textContent = savedSessions.length + ' đoạn chat đã lưu';
+            sessionCountEl.textContent = aiT('savedCount', { n: savedSessions.length });
           }
 
           if (filtered.length === 0) {
             var empty = document.createElement('p');
             empty.className = 'clsend-ai-session-empty';
             empty.textContent = q
-              ? 'Không tìm thấy đoạn chat nào khớp.'
-              : 'Chưa có đoạn chat nào. Mọi cuộc trò chuyện sẽ tự động được lưu tại đây!';
+              ? aiT('emptySearch')
+              : aiT('emptyHistory');
             sessionListEl.appendChild(empty);
             return;
           }
@@ -4814,7 +5274,7 @@
           if (pinnedItems.length > 0) {
             var pLbl = document.createElement('p');
             pLbl.className = 'clsend-ai-session-group-label';
-            pLbl.textContent = 'Đã ghim';
+            pLbl.textContent = aiT('pinnedGroup');
             sessionListEl.appendChild(pLbl);
             for (var pi = 0; pi < pinnedItems.length; pi++) {
               sessionListEl.appendChild(createSessionItemElement(pinnedItems[pi]));
@@ -4824,7 +5284,7 @@
           if (recentItems.length > 0) {
             var rLbl = document.createElement('p');
             rLbl.className = 'clsend-ai-session-group-label';
-            rLbl.textContent = pinnedItems.length > 0 ? 'Gần đây' : 'Lịch sử đã lưu';
+            rLbl.textContent = pinnedItems.length > 0 ? aiT('recentGroup') : aiT('historyGroup');
             sessionListEl.appendChild(rLbl);
             for (var ri = 0; ri < recentItems.length; ri++) {
               sessionListEl.appendChild(createSessionItemElement(recentItems[ri]));
@@ -4845,29 +5305,20 @@
 
           var title = document.createElement('h3');
           title.className = 'clsend-ai-welcome-title';
-          title.textContent = IS_EN_UI ? 'Hello! How can I help?' : (IS_ZH_UI ? '你好！今天我能帮你什么？' : 'Xin chào! Mình giúp gì được cho bạn?');
+          title.textContent = aiT('welcomeTitle');
 
           var sub = document.createElement('p');
           sub.className = 'clsend-ai-welcome-sub';
-          sub.textContent = IS_EN_UI
-            ? 'Chat naturally, summarize PDF/Word/Excel files, or ask anything about ClSend. Conversations are saved automatically!'
-            : (IS_ZH_UI
-              ? '自然对话、摘要文档或咨询 ClSend 功能，聊天记录会自动保存！'
-              : 'Hỏi bất cứ điều gì, thả tệp PDF/Word/Excel/TXT để tóm tắt nhanh. Mọi đoạn chat đều được tự động lưu lại gọn gàng!');
+          sub.textContent = aiT('welcomeSub');
 
           var grid = document.createElement('div');
           grid.className = 'clsend-ai-welcome-grid';
 
-          var cards = IS_EN_UI ? [
-            { action: 'summarize', title: 'Summarize a document', desc: 'Drop PDF, Word, Excel or TXT' },
-            { action: 'room', title: 'Room names & PINs', desc: 'Fun room ideas & safe PINs' },
-            { action: 'pwa', title: 'Install ClSend App', desc: 'Setup on iOS, Android & PC' },
-            { action: 'lan', title: 'Fix LAN discovery', desc: 'Devices not showing up' }
-          ] : [
-            { action: 'summarize', title: 'Tóm tắt tài liệu', desc: 'Chọn hoặc kéo thả PDF, Word, Excel, TXT' },
-            { action: 'room', title: 'Tên phòng & mã PIN', desc: 'Gợi ý tên vui nhộn và PIN dễ nhớ' },
-            { action: 'pwa', title: 'Cài ứng dụng ClSend', desc: 'Hướng dẫn nhanh iOS, Android, Windows' },
-            { action: 'lan', title: 'Sửa lỗi truyền LAN', desc: '2 máy cùng mạng không thấy nhau' }
+          var cards = [
+            { action: 'summarize', title: aiT('cardSummarizeTitle'), desc: aiT('cardSummarizeDesc') },
+            { action: 'room', title: aiT('cardRoomTitle'), desc: aiT('cardRoomDesc') },
+            { action: 'pwa', title: aiT('cardPwaTitle'), desc: aiT('cardPwaDesc') },
+            { action: 'lan', title: aiT('cardLanTitle'), desc: aiT('cardLanDesc') }
           ];
 
           for (var ci = 0; ci < cards.length; ci++) {
@@ -4943,7 +5394,7 @@
 
           var label = document.createElement('span');
           label.className = 'clsend-ai-role';
-          label.textContent = role === 'user' ? 'Bạn' : 'Trợ lý AI ClSend';
+          label.textContent = role === 'user' ? aiT('roleUser') : aiT('roleAssistant');
 
           var bubble = document.createElement('div');
           bubble.className = 'clsend-ai-bubble';
@@ -4955,12 +5406,20 @@
             if (attachLineMatch) {
               var firstLine = String(attachLineMatch[1] || '').trim();
               var bodyAfterFile = attachLineMatch[2] || '';
-              var isSummaryOnly = /^Tóm tắt tệp:\s*/i.test(firstLine);
-              var parsedFileName = firstLine.replace(/^Tóm tắt tệp:\s*/i, '').trim() || firstLine;
+              var fileSumLbl = aiT('fileSummaryLabel');
+              var isSummaryOnly =
+                /^Tóm tắt tệp:\s*/i.test(firstLine) ||
+                /^File summary:\s*/i.test(firstLine) ||
+                (fileSumLbl && firstLine.indexOf(fileSumLbl + ':') === 0);
+              var parsedFileName = firstLine
+                .replace(/^Tóm tắt tệp:\s*/i, '')
+                .replace(/^File summary:\s*/i, '')
+                .replace(new RegExp('^' + fileSumLbl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ':\\s*', 'i'), '')
+                .trim() || firstLine;
               var fileChip = createAiFileChipEl(
                 parsedFileName,
                 '',
-                isSummaryOnly ? 'Tóm tắt tệp' : ''
+                isSummaryOnly ? fileSumLbl : ''
               );
               bubble.appendChild(fileChip);
               if (bodyAfterFile.trim()) {
@@ -4991,13 +5450,13 @@
             var copyMsgBtn = document.createElement('button');
             copyMsgBtn.type = 'button';
             copyMsgBtn.className = 'clsend-ai-copy-msg-btn';
-            copyMsgBtn.textContent = 'Sao chép';
+            copyMsgBtn.textContent = aiT('copy');
             (function (btnRef, rawContent) {
               btnRef.addEventListener('click', function () {
                 copyTextToClipboard(rawContent);
-                btnRef.textContent = 'Đã sao chép ✓';
+                btnRef.textContent = aiT('copied');
                 window.setTimeout(function () {
-                  btnRef.textContent = 'Sao chép';
+                  btnRef.textContent = aiT('copy');
                 }, 1500);
               });
             })(copyMsgBtn, String(text || ''));
@@ -5021,14 +5480,14 @@
 
           var label = document.createElement('span');
           label.className = 'clsend-ai-role';
-          label.textContent = 'Trợ lý AI ClSend';
+          label.textContent = aiT('roleAssistant');
 
           var bubble = document.createElement('div');
           bubble.className = 'clsend-ai-bubble';
 
           var dotsWrap = document.createElement('div');
           dotsWrap.className = 'clsend-ai-typing';
-          dotsWrap.setAttribute('aria-label', 'AI đang trả lời');
+          dotsWrap.setAttribute('aria-label', aiT('typingAria'));
 
           for (var i = 0; i < 3; i++) {
             var dot = document.createElement('span');
@@ -5070,7 +5529,7 @@
           panel.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
           toggleBtn.classList.toggle('is-open', isOpen);
           toggleBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-          toggleBtn.setAttribute('aria-label', isOpen ? 'Đóng khung chat Trợ lý AI' : 'Mở khung chat Trợ lý AI');
+          toggleBtn.setAttribute('aria-label', isOpen ? aiT('fabCloseAria') : aiT('fabOpenAria'));
 
           if (isOpen) {
             triggerFabPopPulse();
@@ -5117,79 +5576,157 @@
           }
         }
 
+        function getPollinationsCooldownRemainingSec() {
+          try {
+            var until = Number(localStorage.getItem(POLL_COOLDOWN_STORAGE_KEY) || 0);
+            if (!until || !isFinite(until)) return 0;
+            var diff = Math.ceil((until - Date.now()) / 1000);
+            if (diff <= 0) {
+              localStorage.removeItem(POLL_COOLDOWN_STORAGE_KEY);
+              return 0;
+            }
+            return Math.min(diff, 180);
+          } catch (e) {
+            return 0;
+          }
+        }
+
+        function setPollinationsCooldown(retryAfterHeader, fallbackSec) {
+          var sec = Number(retryAfterHeader);
+          if (!isFinite(sec) || sec <= 0) sec = fallbackSec || 45;
+          sec = Math.min(Math.max(Math.ceil(sec), 5), 180);
+          try {
+            localStorage.setItem(POLL_COOLDOWN_STORAGE_KEY, String(Date.now() + sec * 1000));
+          } catch (e) {}
+          return sec;
+        }
+
+        function detectMessageLangQuick(text) {
+          var s = String(text || '');
+          if (/[ăâđêôơưĂÂĐÊÔƠƯáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]/.test(s)) return 'vi';
+          if (/[\u3040-\u30ff]/.test(s)) return 'ja';
+          if (/[\uac00-\ud7af]/.test(s)) return 'ko';
+          if (/[\u4e00-\u9fff]/.test(s)) return 'zh';
+          if (/[\u0600-\u06ff]/.test(s)) return 'ar';
+          if (/[\u0400-\u04ff]/.test(s)) return 'ru';
+          if (/[\u0e00-\u0e7f]/.test(s)) return 'th';
+          return 'en';
+        }
+
+        function buildLocalClSendFallback(userMessage) {
+          var q = String(userMessage || '').toLowerCase();
+          var msgLang = detectMessageLangQuick(userMessage);
+          var isVi = msgLang === 'vi';
+
+          var isLan = /\b(lan|wifi|wi-fi|local|cùng mạng|không thấy nhau|not see each other|discover|mạng nội bộ|局域网|見つからない|안 보|не видят)\b/i.test(q);
+          var isPwa = /\b(pwa|cài app|cài ứng dụng|install|home screen|màn hình chính|ios|android|windows|安装|インストール|설치|установить)\b/i.test(q);
+          var isRoom = /\b(pin|tên phòng|room name|password|mật khẩu|房间名|ルーム名|방 이름|назван.*комнат)\b/i.test(q);
+
+          if (isLan) {
+            return isVi
+              ? '### Cách khắc phục khi truyền file LAN không thấy nhau\n1. Đảm bảo cả 2 thiết bị đang dùng **cùng một mạng Wi-Fi / LAN** (tắt 4G/5G trên điện thoại).\n2. Tạm tắt **VPN**, tường lửa/chặn quảng cáo quá chặt, hoặc kiểm tra chế độ **AP Isolation / Client Isolation** trên router Wi-Fi.\n3. Mở trình duyệt ở chế độ thường (hoặc cài **LAN Agent** trên PC để tốc độ tối đa và dò máy ổn định hơn).\n4. Nếu vẫn chưa thấy, ClSend sẽ tự chuyển sang **P2P (WebRTC) / Cloud**. Bạn có thể mở tab **Chẩn đoán lỗi** ngay phía trên để kiểm tra STUN/WebRTC!'
+              : '### Fixing LAN Discovery on ClSend\n1. Make sure both devices are on the **same Wi-Fi / LAN** (turn off mobile data on one device).\n2. Temporarily disable **VPN**, strict firewalls/ad blockers, or check **AP Isolation / Client Isolation** on your router.\n3. Open ClSend in a normal browser window (or install the **LAN Agent** on PC for faster, more reliable discovery).\n4. If devices still do not appear, ClSend automatically falls back to **P2P (WebRTC) / Cloud**. You can also open the **Diagnostics** tab above to test STUN/WebRTC!';
+          }
+          if (isPwa) {
+            return isVi
+              ? '### Cách cài ứng dụng ClSend (PWA)\n- **iPhone / iPad (iOS):** Mở ClSend bằng **Safari** → nhấn **Chia sẻ** → chọn **Thêm vào Màn hình chính**.\n- **Android:** Mở bằng **Chrome** → nhấn **⋮** → chọn **Cài đặt ứng dụng** hoặc **Thêm vào màn hình chính**.\n- **Windows / macOS:** Mở bằng **Chrome / Edge** → nhấn biểu tượng **Cài đặt** ở cuối thanh địa chỉ (hoặc tải bản Desktop/APK trong mục Tải ứng dụng).'
+              : '### How to Install ClSend (PWA)\n- **iPhone / iPad (iOS):** Open ClSend in **Safari** → tap **Share** → select **Add to Home Screen**.\n- **Android:** Open in **Chrome** → tap **⋮** → select **Install app** or **Add to home screen**.\n- **Windows / macOS:** Open in **Chrome / Edge** → click the **Install** icon in the address bar (or download the Desktop/APK installer from ClSend).';
+          }
+          if (isRoom) {
+            var pool = isVi
+              ? ['Cà phê Sáng', 'Trà Đá Chiều', 'Góc Chill 24h', 'Mèo Lười Club', 'Trạm Gửi File']
+              : ['Night Owl Hub', 'Cloud Coffee', 'Pixel Lounge', 'Quick Drop Base', 'Chill Station'];
+            var pins = [];
+            for (var p = 0; p < 3; p++) {
+              pins.push(String(Math.floor(100000 + Math.random() * 899999)));
+            }
+            return isVi
+              ? '### Gợi ý tên phòng & mã PIN\n**Tên phòng:**\n- ' + pool.join('\n- ') + '\n\n**Mã PIN ngẫu nhiên gợi ý:**\n- `' + pins[0] + '`\n- `' + pins[1] + '`\n- `' + pins[2] + '`'
+              : '### Room Name & PIN Ideas\n**Room names:**\n- ' + pool.join('\n- ') + '\n\n**Random PIN ideas:**\n- `' + pins[0] + '`\n- `' + pins[1] + '`\n- `' + pins[2] + '`';
+          }
+          return '';
+        }
+
+        function fetchWithTimeoutClient(url, init, timeoutMs) {
+          if (typeof AbortController !== 'function') {
+            return fetch(url, init);
+          }
+          var controller = new AbortController();
+          var timer = window.setTimeout(function () {
+            try { controller.abort(); } catch (e) {}
+          }, timeoutMs || 12000);
+          var opts = {};
+          for (var k in init) {
+            if (Object.prototype.hasOwnProperty.call(init, k)) opts[k] = init[k];
+          }
+          opts.signal = controller.signal;
+          return fetch(url, opts).finally(function () {
+            window.clearTimeout(timer);
+          });
+        }
+
         function parsePollinationsResponse(rawText) {
           var trimmed = String(rawText || '').trim();
           if (!trimmed) return '';
+          var lower = trimmed.toLowerCase();
+          if (lower.indexOf('<!doctype') === 0 || lower.indexOf('<html') === 0) return '';
+          if (lower.indexOf('free limit reached:') !== -1 || lower.indexOf('invalid model or alias') !== -1) return '';
           if (trimmed.charAt(0) === '{') {
             try {
               var parsed = JSON.parse(trimmed);
-              if (parsed && parsed.choices && parsed.choices[0] && parsed.choices[0].message && parsed.choices[0].message.content) {
+              if (!parsed || parsed.success === false || parsed.error) return '';
+              if (parsed.choices && parsed.choices[0] && parsed.choices[0].message && parsed.choices[0].message.content) {
                 return String(parsed.choices[0].message.content).trim();
               }
-              if (parsed && typeof parsed.content === 'string') {
+              if (typeof parsed.content === 'string') {
                 return parsed.content.trim();
               }
-              if (parsed && typeof parsed.text === 'string') {
+              if (typeof parsed.text === 'string') {
                 return parsed.text.trim();
               }
+              return '';
             } catch (e) {}
           }
           return trimmed;
         }
 
         async function askPollinationsAI(userMessage) {
-          var recentHistory = history.slice(-8);
-          var messagesPayload = [{ role: 'system', content: SYSTEM_PROMPT }]
-            .concat(recentHistory)
-            .concat([{ role: 'user', content: userMessage }]);
+          var localWait = getPollinationsCooldownRemainingSec();
+          if (localWait > 0) {
+            var faqWait = buildLocalClSendFallback(userMessage);
+            if (faqWait) return faqWait;
+            return aiT('rateLimitedWait', { s: localWait });
+          }
 
-          try {
-            var postRes = await fetch('https://text.pollinations.ai/', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                model: 'openai',
-                messages: messagesPayload
-              })
-            });
-
-            if (postRes.status === 402 || postRes.status === 429) {
-              var retrySec = postRes.headers.get('Retry-After');
-              return (
-                'Hệ thống AI miễn phí đang tạm giới hạn lượt gửi' +
-                (retrySec ? ' (vui lòng đợi khoảng ' + retrySec + ' giây)' : '') +
-                '. Bạn thử lại sau giây lát hoặc chuyển sang tab "Chẩn đoán lỗi" để kiểm tra máy nhé!'
-              );
-            }
-
-            if (postRes.ok) {
-              var postText = parsePollinationsResponse(await postRes.text());
-              if (postText) return postText;
-            }
-          } catch (postErr) {}
-
+          var shortMsg = String(userMessage || '').slice(0, 1200);
+          var shortSys =
+            'You are the ClSend virtual assistant (LAN/P2P/Cloud file transfer, chat rooms, Cloud Drive, PWA). ' +
+            'STRICT RULE: Reply ONLY in the exact language of the user message below. Never force Vietnamese or English if another language is used.';
           var getUrl =
             'https://text.pollinations.ai/' +
-            encodeURIComponent(userMessage) +
-            '?model=openai&system=' +
-            encodeURIComponent(SYSTEM_PROMPT);
+            encodeURIComponent(shortMsg) +
+            '?system=' +
+            encodeURIComponent(shortSys);
 
-          var getRes = await fetch(getUrl, { method: 'GET' });
-          if (getRes.status === 402 || getRes.status === 429) {
-            var getRetry = getRes.headers.get('Retry-After');
-            return (
-              'Hệ thống AI miễn phí đang tạm giới hạn lượt gửi' +
-              (getRetry ? ' (vui lòng đợi khoảng ' + getRetry + ' giây)' : '') +
-              '. Bạn thử lại sau giây lát nhé!'
-            );
-          }
+          try {
+            var getRes = await fetchWithTimeoutClient(getUrl, { method: 'GET' }, 12000);
+            if (getRes.status === 402 || getRes.status === 429) {
+              var waitSec = setPollinationsCooldown(getRes.headers.get('Retry-After'), 45);
+              var faqHit = buildLocalClSendFallback(userMessage);
+              if (faqHit) return faqHit;
+              return aiT('rateLimitedWait', { s: waitSec });
+            }
+            if (getRes.ok) {
+              var reply = parsePollinationsResponse(await getRes.text());
+              if (reply) return reply;
+            } else if (getRes.status === 400) {
+              setPollinationsCooldown(null, 60);
+            }
+          } catch (getErr) {}
 
-          if (!getRes.ok) {
-            throw new Error('HTTP ' + getRes.status);
-          }
-
-          var reply = parsePollinationsResponse(await getRes.text());
-          return reply || 'Mình chưa nhận được phản hồi từ AI, bạn thử hỏi lại giúp mình nhé.';
+          var fallbackGuide = buildLocalClSendFallback(userMessage);
+          if (fallbackGuide) return fallbackGuide;
+          return aiT('busyError');
         }
 
         function formatBytesCompact(bytes) {
@@ -5367,19 +5904,19 @@
         function stageFileForSummary(file, autoSendIfIdle) {
           if (!file) return;
           if (file.size > MAX_CLIENT_FILE_BYTES) {
-            appendMessage('assistant', 'Tệp **' + file.name + '** vượt quá giới hạn **8 MB** cho mỗi lần tóm tắt. Bạn chọn tệp nhỏ hơn nhé!');
+            appendMessage('assistant', aiT('fileTooLarge', { name: file.name }));
             return;
           }
           var reader = new FileReader();
           reader.onerror = function () {
-            appendMessage('assistant', 'Không đọc được tệp **' + file.name + '**. Bạn thử lại giúp mình nhé.');
+            appendMessage('assistant', aiT('fileReadError', { name: file.name }));
           };
           reader.onload = function () {
             var resStr = typeof reader.result === 'string' ? reader.result : '';
             var commaIdx = resStr.indexOf(',');
             var base64 = commaIdx >= 0 ? resStr.slice(commaIdx + 1) : resStr;
             if (!base64) {
-              appendMessage('assistant', 'Tệp đính kèm đang trống hoặc không hợp lệ.');
+              appendMessage('assistant', aiT('fileEmptyError'));
               return;
             }
             pendingAttachment = {
@@ -5402,20 +5939,19 @@
           var recentHistory = history.slice(-16);
 
           try {
-            var apiRes = await fetch('/api/ai-assistant', {
+            var apiRes = await fetchWithTimeoutClient('/api/ai-assistant', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 message: userMessage,
                 history: recentHistory,
-                lang: getUserLangHint(),
                 attachment: attachmentPayload ? {
                   name: attachmentPayload.name,
                   mimeType: attachmentPayload.mimeType,
                   contentBase64: attachmentPayload.contentBase64
                 } : undefined
               })
-            });
+            }, attachmentPayload ? 30000 : 18000);
 
             var contentType = apiRes.headers.get('content-type') || '';
             if (contentType.indexOf('application/json') !== -1) {
@@ -5424,7 +5960,7 @@
                 var pLabel = PROVIDER_LABELS[payload.provider] || 'AI';
                 lastProviderLabel = pLabel;
                 if (subtitleEl && activeTabMode !== 'diag') {
-                  subtitleEl.textContent = pLabel + ' · Đa ngôn ngữ';
+                  subtitleEl.textContent = pLabel + ' · ' + aiT('multiLang');
                 }
                 return String(payload.reply).trim();
               }
@@ -5435,31 +5971,24 @@
                 return String(payload.error);
               }
               if (canClientFallback) {
-                try {
-                  lastProviderLabel = 'Pollinations';
-                  if (subtitleEl && activeTabMode !== 'diag') {
-                    subtitleEl.textContent = 'Pollinations · Đa ngôn ngữ';
-                  }
-                  return await askPollinationsAI(userMessage);
-                } catch (clientFallbackErr) {
-                  if (payload && payload.error) {
-                    return String(payload.error);
-                  }
-                  throw clientFallbackErr;
+                lastProviderLabel = 'Pollinations';
+                if (subtitleEl && activeTabMode !== 'diag') {
+                  subtitleEl.textContent = 'Pollinations · ' + aiT('multiLang');
                 }
+                return await askPollinationsAI(userMessage);
               }
             }
           } catch (apiErr) {
-            // Fall back to direct Pollinations only if backend route is unreachable and no file attached
+            // Fall back to direct client AI or instant ClSend FAQ if backend route is unreachable
           }
 
           if (attachmentPayload) {
-            return 'Hiện chưa kết nối được tới máy chủ để đọc tệp đính kèm. Bạn thử lại sau giây lát nhé!';
+            return aiT('serverFileError');
           }
 
           lastProviderLabel = 'Pollinations';
           if (subtitleEl && activeTabMode !== 'diag') {
-            subtitleEl.textContent = 'Pollinations · Đa ngôn ngữ';
+            subtitleEl.textContent = 'Pollinations · ' + aiT('multiLang');
           }
           return await askPollinationsAI(userMessage);
         }
@@ -5475,29 +6004,11 @@
           if (action === 'summarize') {
             if (fileInputEl) fileInputEl.click();
           } else if (action === 'room') {
-            void sendQuickPrompt(
-              IS_EN_UI
-                ? 'Suggest 5 cute & fun chat room names and 3 safe, memorable PINs/passwords for ClSend.'
-                : IS_ZH_UI
-                ? '请帮我推荐 5 个有趣可爱的 ClSend 聊天室名称，以及 3 个既好记又安全的 PIN/密码。'
-                : 'Gợi ý giúp mình 5 tên phòng chat dễ thương, vui nhộn và 3 mã PIN / mật khẩu an toàn, dễ nhớ trên ClSend nhé!'
-            );
+            void sendQuickPrompt(aiT('promptRoom'));
           } else if (action === 'pwa') {
-            void sendQuickPrompt(
-              IS_EN_UI
-                ? 'How do I install ClSend as a PWA app on iOS, Android, and Windows?'
-                : IS_ZH_UI
-                ? '如何在 iOS、Android 和 Windows 上安装 ClSend PWA 应用？'
-                : 'Hướng dẫn chi tiết cách cài ứng dụng ClSend (PWA) trên iOS, Android và Windows giúp mình nhé!'
-            );
+            void sendQuickPrompt(aiT('promptPwa'));
           } else if (action === 'lan') {
-            void sendQuickPrompt(
-              IS_EN_UI
-                ? 'Why can devices not see each other during LAN file transfer on ClSend, and how do I fix it?'
-                : IS_ZH_UI
-                ? '为什么 ClSend 局域网传文件看不到对方设备？怎么解决？'
-                : 'Sao truyền file LAN trên ClSend 2 máy không thấy nhau? Chỉ mình cách khắc phục nhé!'
-            );
+            void sendQuickPrompt(aiT('promptLan'));
           }
         }
 
@@ -5565,7 +6076,7 @@
           sendBtn.disabled = true;
 
           var displayUserText = filePayload
-            ? (text ? '📎 ' + filePayload.name + '\n' + text : '📎 Tóm tắt tệp: ' + filePayload.name)
+            ? (text ? '📎 ' + filePayload.name + '\n' + text : '📎 ' + aiT('fileSummaryLabel') + ': ' + filePayload.name)
             : text;
 
           appendMessage('user', displayUserText);
@@ -5588,10 +6099,7 @@
             if (typingRow && typingRow.parentNode) {
               typingRow.parentNode.removeChild(typingRow);
             }
-            appendMessage(
-              'assistant',
-              'Các nguồn AI đang tạm bận hoặc hết lượt. Bạn đợi ít giây rồi thử lại hoặc mở tab "Chẩn đoán lỗi" nhé!'
-            );
+            appendMessage('assistant', buildLocalClSendFallback(text) || aiT('busyError'));
           } finally {
             isSending = false;
             sendBtn.disabled = false;
@@ -5683,10 +6191,10 @@
             }
             var report = buildDiagnosticReportText();
             copyTextToClipboard(report);
-            diagCopyBtn.textContent = 'Đã sao chép báo cáo sâu!';
+            diagCopyBtn.textContent = aiT('diagCopied');
             if (copyResetTimer) window.clearTimeout(copyResetTimer);
             copyResetTimer = window.setTimeout(function () {
-              diagCopyBtn.textContent = 'Sao chép báo cáo sâu';
+              diagCopyBtn.textContent = aiT('diagCopy');
             }, 2200);
           });
         }
@@ -5857,19 +6365,19 @@
             if (!clearAllArmed) {
               clearAllArmed = true;
               clearAllBtn.classList.add('is-confirm');
-              clearAllBtn.textContent = 'Chắc chắn?';
+              clearAllBtn.textContent = aiT('clearAllConfirm');
               if (clearAllConfirmTimer) window.clearTimeout(clearAllConfirmTimer);
               clearAllConfirmTimer = window.setTimeout(function () {
                 clearAllArmed = false;
                 clearAllBtn.classList.remove('is-confirm');
-                clearAllBtn.textContent = 'Xóa tất cả';
+                clearAllBtn.textContent = aiT('clearAll');
               }, 3000);
               return;
             }
             clearAllArmed = false;
             if (clearAllConfirmTimer) window.clearTimeout(clearAllConfirmTimer);
             clearAllBtn.classList.remove('is-confirm');
-            clearAllBtn.textContent = 'Xóa tất cả';
+            clearAllBtn.textContent = aiT('clearAll');
             savedSessions = [];
             activeSessionId = null;
             history = [];
@@ -5877,7 +6385,7 @@
             renderWelcomeState();
             renderSessionList();
             updateSaveHeaderBtnState();
-            showSaveToast('Đã xóa tất cả lịch sử');
+            showSaveToast(aiT('clearedAll'));
           });
         }
 
@@ -5885,7 +6393,7 @@
           saveBtn.addEventListener('click', function () {
             var sess = findActiveSession();
             if (!sess) {
-              showSaveToast('Hãy nhắn 1 câu để lưu đoạn chat');
+              showSaveToast(aiT('needMsgToSave'));
               return;
             }
             sess.pinned = !sess.pinned;
@@ -5896,7 +6404,7 @@
             saveSessionsToStorage();
             renderSessionList();
             updateSaveHeaderBtnState();
-            showSaveToast(sess.pinned ? 'Đã lưu & ghim đoạn chat ✓' : 'Đã bỏ ghim đoạn chat');
+            showSaveToast(sess.pinned ? aiT('savedPinnedToast') : aiT('unpinnedToast'));
           });
         }
 
@@ -5951,7 +6459,15 @@
         });
         loadSessionsFromStorage();
         initSidebarPreference();
-        updateDiagBadge();
+        applyAiWidgetLocale();
+        window.addEventListener('clsend:lang-changed', function () {
+          applyAiWidgetLocale();
+        });
+        window.addEventListener('storage', function (e) {
+          if (e && e.key === 'app_language') {
+            applyAiWidgetLocale();
+          }
+        });
         if (activeSessionId) {
           openSessionById(activeSessionId);
         } else {

@@ -1,6 +1,17 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: var(--clsend-font-sans);
+  --font-mono: var(--clsend-font-mono);
+}
+
+:root {
+  --clsend-font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --clsend-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+}
+
 html, body {
+  font-family: var(--clsend-font-sans);
   background-color: #020617;
   color: #f8fafc;
   width: 100%;
@@ -11,7 +22,7 @@ html, body {
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeSpeed;
+  text-rendering: optimizeLegibility;
   -webkit-text-size-adjust: 100%;
   -moz-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -19,6 +30,10 @@ html, body {
   -moz-user-select: none;
   -ms-user-select: none;
   user-select: none;
+}
+
+code, pre, kbd, samp, .font-mono {
+  font-family: var(--clsend-font-mono);
 }
 
 /* ==========================================================

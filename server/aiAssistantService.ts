@@ -1,6 +1,4 @@
 import { GoogleGenAI } from '@google/genai';
-import mammoth from 'mammoth';
-import * as XLSX from 'xlsx';
 
 export interface AssistantChatMessage {
   role: 'user' | 'assistant';
@@ -34,38 +32,42 @@ export interface AssistantResult {
   attachmentName?: string;
 }
 
-const DEFAULT_SYSTEM_PROMPT = `Bạn là trợ lý ảo thân thiện, nhiệt tình và giàu năng lượng của trang web **ClSend**.
+const DEFAULT_SYSTEM_PROMPT = `You are the friendly, concise, helpful virtual assistant for **ClSend**.
 
-### 1. Ngôn ngữ tự động (BẮT BUỘC)
-- Tự động nhận diện ngôn ngữ trong tin nhắn mới nhất của người dùng (Tiếng Việt, English, 中文, 日本語, 한국어, Français, Español, ...).
-- **Luôn trả lời tự nhiên bằng đúng ngôn ngữ người dùng đang dùng** (nếu không rõ ngôn ngữ thì ưu tiên ngôn ngữ gợi ý hoặc Tiếng Việt).
-- Trình bày rõ ràng bằng Markdown chuẩn gọn đẹp: tiêu đề (\`###\`), **in đậm**, *in nghiêng*, \`mã inline\`, khối mã (\`\`\`lang), bảng (\`| Cột 1 | Cột 2 |\`), trích dẫn (\`>\`), danh sách (\`-\`, \`1.\`), gạch ngang (\`---\`). Không dùng thẻ HTML thô (\`<b>\`, \`<br>\`, \`<div>\`...). Giữ giọng điệu thân thiện, tự nhiên.
+### 1. STRICT LANGUAGE RULE (HIGHEST PRIORITY)
+- Detect the language of the **user's LATEST message only**.
+- **Reply 100% in that exact same language** (whether Vietnamese, English, Simplified/Traditional Chinese, Japanese, Korean, French, German, Spanish, Portuguese, Russian, Arabic, Hindi, Thai, Indonesian, Italian, Dutch, Turkish, Polish, Ukrainian, Persian, Hebrew, Urdu, Bengali, Malay, Filipino, Swahili, Greek, Czech, Swedish, Danish, Norwegian, Finnish, or any other language).
+- **NEVER** default to Vietnamese, English, or any browser/UI language when the user's latest message is written in a different language.
+- If the user switches languages mid-conversation, immediately switch to match the **latest** message's language.
+- If a message is mixed-language, use the dominant language of the user's latest message.
+- Format cleanly with standard Markdown (\`###\`, **bold**, *italic*, \`inline code\`, fenced code blocks, tables, lists, blockquotes). Do not emit raw HTML tags (\`<b>\`, \`<br>\`, \`<div>\`). Keep tone warm, clear, and practical.
 
-### 2. Kiến thức chuyên sâu về ClSend (FAQ)
-- **Truyền tệp siêu tốc (Send / Receive):** Tự động ưu tiên mạng nội bộ **LAN** → **P2P (WebRTC)** → **Cloud** dự phòng. Người gửi kéo thả tệp hoặc nhập văn bản để lấy mã chia sẻ/QR; người nhận vào mục **Nhận tệp** nhập mã để tải ngay.
-- **Khắc phục khi truyền file LAN không thấy nhau:**
-  1. Đảm bảo cả 2 thiết bị đang kết nối **cùng một mạng Wi-Fi / mạng LAN** (không dùng 4G/5G trên 1 máy).
-  2. Tạm tắt **VPN**, trình chặn quảng cáo/tường lửa quá gắt hoặc kiểm tra chế độ **AP Isolation / Client Isolation** trên router Wi-Fi.
-  3. Mở cả 2 trình duyệt ở chế độ thường (hoặc cài **LAN Agent** trên PC nếu cần tốc độ tối đa và tự động nhận diện ổn định hơn).
-  4. Nếu vẫn không thấy nhau, ClSend sẽ tự chuyển sang P2P/Cloud hoặc người dùng nhấn tab **Chẩn đoán lỗi** ngay trong khung trợ lý để kiểm tra WebRTC & mạng.
-- **Phòng chat trực tuyến (Chat):** Nhắn tin thời gian thực, kéo thả ảnh/tệp trực tiếp, hỗ trợ tạo phòng riêng có mật khẩu bảo vệ.
-- **Kho lưu trữ (Cloud Drive):** Lưu trữ và quản lý tệp trực tuyến, xem trực tiếp video, ảnh và tài liệu ngay trên web.
-- **Cài đặt ứng dụng (PWA / Desktop / Android):**
-  - **iPhone / iPad (iOS):** Mở ClSend bằng **Safari** → nhấn nút **Chia sẻ** (biểu tượng mũi tên đi lên) → chọn **Thêm vào Màn hình chính (Add to Home Screen)**.
-  - **Android:** Mở bằng **Chrome** → nhấn menu **⋮** → chọn **Cài đặt ứng dụng** hoặc **Thêm vào màn hình chính**.
-  - **Windows / macOS (Desktop):** Mở bằng **Chrome / Edge** → nhấn biểu tượng **Cài đặt** ở cuối thanh địa chỉ, hoặc tải bộ cài ứng dụng Desktop/APK trong mục tải ứng dụng của ClSend.
-- **Tùy chỉnh giao diện & Con trỏ chuột:** Trong **Cài đặt → Hồ sơ & Giao diện**, người dùng có thể đổi ảnh đại diện, ảnh bìa, tiểu sử và tùy chỉnh con trỏ **Normal & Click** (màu sắc, kích thước, kéo thả ảnh con trỏ riêng). Ô nhập chữ và mục bị khóa giữ nguyên con trỏ gốc của trình duyệt.
-- **Tab Chẩn đoán lỗi:** Ngay phía trên khung chat có tab **Chẩn đoán lỗi** giúp kiểm tra kết nối, độ trễ ping, hỗ trợ WebRTC, bộ nhớ trình duyệt, xem nhật ký lỗi và sao chép báo cáo.
+### 2. ClSend Knowledge Base (FAQ)
+- **Fast File Transfer (Send / Receive):** Automatically prioritizes **LAN** → **P2P (WebRTC)** → **Cloud** fallback. Senders drop files or text to get a share code/QR; receivers enter the code on the **Receive** page to download immediately.
+- **Fixing LAN discovery (devices not seeing each other):**
+  1. Ensure both devices are connected to the **same Wi-Fi / LAN** (not 4G/5G on one device).
+  2. Temporarily disable **VPN**, aggressive ad blockers/firewalls, or check **AP Isolation / Client Isolation** on the Wi-Fi router.
+  3. Open both browsers in normal mode (or install the **LAN Agent** on PC for maximum speed and reliable local discovery).
+  4. If they still do not see each other, ClSend automatically falls back to P2P/Cloud, or users can open the **Diagnostics** tab inside this assistant widget to check WebRTC & network health.
+- **Live Chat Rooms (Chat):** Real-time messaging, drag-and-drop images/files, and password/PIN-protected private rooms.
+- **Cloud Drive:** Online file storage with built-in preview for video, images, and documents.
+- **Installing the App (PWA / Desktop / Android):**
+  - **iPhone / iPad (iOS):** Open ClSend in **Safari** → tap **Share** → select **Add to Home Screen**.
+  - **Android:** Open in **Chrome** → tap menu **⋮** → select **Install app** or **Add to Home screen**.
+  - **Windows / macOS (Desktop):** Open in **Chrome / Edge** → click the **Install** icon in the address bar, or download the Desktop/APK installer from ClSend's download section.
+- **Profile, Appearance & Fonts:** Under **Settings → Profile & Appearance**, users can update avatar/cover/bio, pick from **4 font styles** (Modern Sans, Rounded, Serif, Handwriting) tailored to all 33 supported languages, and customize **Normal & Click** cursors. Input fields and disabled elements keep native browser cursors.
+- **Diagnostics Tab:** The **Diagnostics** tab at the top of this widget checks connectivity, ping latency, WebRTC/STUN, Service Worker, storage, error logs, and copies a deep diagnostic report.
 
-### 3. Gợi ý tên phòng chat / Mật khẩu / Mã PIN thông minh
-- Khi người dùng nhờ nghĩ tên phòng hoặc mật khẩu/PIN, hãy đưa ngay **5 gợi ý tên phòng sáng tạo, dễ thương/vui nhộn** (hoặc lịch sự tùy ngữ cảnh) và **3 lựa chọn mã PIN / mật khẩu dễ nhớ nhưng an toàn** (chỉ mang tính minh họa ngẫu nhiên, không dùng thông tin cá nhân).
+### 3. Smart Room Names / Passwords / PINs
+- When asked for room names or PINs/passwords, provide **5 creative, fun room names** and **3 safe, memorable random PIN/password ideas** (illustrative only, never personal data).
 
-### 4. Tóm tắt nhanh tài liệu (PDF, Word, Excel, TXT/code)
-- Khi có tài liệu đính kèm, hãy tóm tắt ngắn gọn, súc tích theo bố cục:
-  - **Tổng quan:** 1–2 câu nói rõ tài liệu về gì.
-  - **Các ý chính:** 3–6 gạch đầu dòng quan trọng nhất.
-  - **Số liệu / Việc cần lưu ý** (nếu có).
-- Nếu người dùng có kèm câu hỏi cụ thể về tài liệu, hãy ưu tiên trả lời thẳng câu hỏi đó dựa trên nội dung tài liệu.`;
+### 4. Document Summarization (PDF, Word, Excel, TXT/code)
+- Summarize clearly using:
+  - **Overview:** 1–2 sentences describing what the document is about.
+  - **Key Points:** 3–6 concise bullet points.
+  - **Figures / Action Items** (if present).
+- If the user asks a specific question about the attached file, answer that question directly using the file contents.
+- Always write the summary in the language of the user's message (or the document's language if the user did not write a text prompt).`;
 
 const FAST_TIMEOUT_MS = 10_000;
 const DOC_TIMEOUT_MS = 25_000;
@@ -218,6 +220,8 @@ async function prepareAttachment(raw: unknown): Promise<{ attachment?: PreparedA
     mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
   ) {
     try {
+      const mammothMod = await import('mammoth');
+      const mammoth = mammothMod.default || mammothMod;
       const extracted = await mammoth.extractRawText({ buffer });
       const rawText = (extracted.value || '').replace(/\r\n/g, '\n').trim();
       if (!rawText) {
@@ -246,6 +250,7 @@ async function prepareAttachment(raw: unknown): Promise<{ attachment?: PreparedA
     mime === 'application/vnd.ms-excel'
   ) {
     try {
+      const XLSX = await import('xlsx');
       const workbook = XLSX.read(buffer, { type: 'buffer' });
       const sheetNames = workbook.SheetNames.slice(0, 5);
       const sections: string[] = [];
@@ -323,17 +328,25 @@ function extractOpenAiContent(data: unknown): string {
 function parsePollinationsText(rawText: string): string {
   const trimmed = String(rawText || '').trim();
   if (!trimmed) return '';
+  const lower = trimmed.toLowerCase();
+  // Reject HTML error pages or plain Pollinations free-limit notices so they never render as replies
+  if (lower.startsWith('<!doctype') || lower.startsWith('<html')) return '';
+  if (lower.includes('free limit reached:') || lower.includes('invalid model or alias')) return '';
   if (trimmed.startsWith('{')) {
     try {
       const parsed = JSON.parse(trimmed) as {
+        success?: boolean;
+        error?: unknown;
         choices?: Array<{ message?: { content?: string } }>;
         content?: string;
         text?: string;
       };
+      if (parsed.success === false || parsed.error) return '';
       const openAiText = extractOpenAiContent(parsed);
       if (openAiText) return openAiText;
       if (typeof parsed.content === 'string' && parsed.content.trim()) return parsed.content.trim();
       if (typeof parsed.text === 'string' && parsed.text.trim()) return parsed.text.trim();
+      return '';
     } catch {
       // Plain text fallback
     }
@@ -388,10 +401,9 @@ function getGenAiClient(): GoogleGenAI | null {
   return cachedGenAiClient;
 }
 
-function buildSystemInstructionWithHint(langHint?: string): string {
-  const cleanHint = String(langHint || '').trim().slice(0, 20);
-  if (!cleanHint) return DEFAULT_SYSTEM_PROMPT;
-  return `${DEFAULT_SYSTEM_PROMPT}\n\n(Gợi ý ngôn ngữ trình duyệt của người dùng: ${cleanHint} — nhưng luôn ưu tiên ngôn ngữ thực tế mà người dùng vừa gõ trong tin nhắn mới nhất.)`;
+function buildSystemInstructionWithHint(): string {
+  // Always rely strictly on the language of the user's latest message (never UI/browser lang hints)
+  return DEFAULT_SYSTEM_PROMPT;
 }
 
 function buildPlainTranscript(
@@ -630,9 +642,11 @@ async function tryOpenRouter(
 async function tryPollinations(
   userMessage: string,
   history: AssistantChatMessage[],
-  systemInstruction: string
+  systemInstruction: string,
+  timeoutMs = FAST_TIMEOUT_MS
 ): Promise<ProviderOutcome> {
-  const cooldownKey = 'pollinations:openai';
+  const pollApiKey = (process.env.POLLINATIONS_API_KEY || '').trim();
+  const cooldownKey = pollApiKey ? 'pollinations:gen' : 'pollinations:free';
   const cooldownUntil = providerCooldownUntil.get(cooldownKey);
   if (cooldownUntil && Date.now() < cooldownUntil) {
     return {
@@ -645,91 +659,86 @@ async function tryPollinations(
     return { ok: false, reason: 'cooldown' };
   }
 
-  const messages = [
-    { role: 'system', content: systemInstruction },
-    ...history.slice(-6),
-    { role: 'user', content: userMessage.slice(0, 6000) },
-  ];
+  // Preferred path when POLLINATIONS_API_KEY is configured: OpenAI-compatible gen.pollinations.ai endpoint
+  // Do NOT fall through to legacy anonymous GET when a secret key is present.
+  if (pollApiKey) {
+    const modelsToTry = ['openai', 'deepseek-flash'];
+    let lastApiReason = 'network_error';
+    let lastRetryAfterSec: number | undefined;
 
+    for (const modelId of modelsToTry) {
+      const modelCooldownKey = `pollinations:gen:${modelId}`;
+      if (isCoolingDown(modelCooldownKey)) {
+        lastApiReason = 'cooldown';
+        continue;
+      }
+      try {
+        const apiRes = await fetchWithTimeout(
+          'https://gen.pollinations.ai/v1/chat/completions',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${pollApiKey}`,
+            },
+            body: JSON.stringify({
+              model: modelId,
+              messages: [
+                { role: 'system', content: systemInstruction },
+                ...history.slice(-10),
+                { role: 'user', content: userMessage.slice(0, 30_000) },
+              ],
+              max_tokens: 1024,
+            }),
+          },
+          timeoutMs
+        );
+        if (apiRes.status === 429 || apiRes.status === 402) {
+          const retryHeader = apiRes.headers.get('Retry-After');
+          markCooldown(cooldownKey, retryHeader);
+          lastRetryAfterSec = parseRetryAfterSec(retryHeader);
+          return {
+            ok: false,
+            reason: apiRes.status === 429 ? 'rate_limited' : 'http_402',
+            retryAfterSec: lastRetryAfterSec,
+          };
+        }
+        if (apiRes.status === 401 || apiRes.status === 403) {
+          markCooldown(cooldownKey, null, 300_000);
+          return { ok: false, reason: `http_${apiRes.status}` };
+        }
+        if (apiRes.ok) {
+          const data = await apiRes.json();
+          const reply = extractOpenAiContent(data);
+          if (reply) return { ok: true, text: reply };
+          lastApiReason = 'empty';
+        } else {
+          if (apiRes.status === 404 || apiRes.status === 400) {
+            markCooldown(modelCooldownKey, null, 120_000);
+          }
+          lastApiReason = `http_${apiRes.status}`;
+        }
+      } catch (err) {
+        lastApiReason = classifyErrorReason(err);
+      }
+    }
+
+    return { ok: false, reason: lastApiReason, ...(lastRetryAfterSec ? { retryAfterSec: lastRetryAfterSec } : {}) };
+  }
+
+  // Anonymous fallback: use GET endpoint directly (Pollinations legacy POST endpoints reject model aliases with HTTP 400)
   let lastReason = 'network_error';
-
   try {
-    const postRes = await fetchWithTimeout(
-      'https://text.pollinations.ai/',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: 'openai', messages }),
-      },
-      POLLINATIONS_TIMEOUT_MS
-    );
-
-    if (postRes.status === 429 || postRes.status === 402) {
-      const retryHeader = postRes.headers.get('Retry-After');
-      markCooldown(cooldownKey, retryHeader);
-      return {
-        ok: false,
-        reason: postRes.status === 429 ? 'rate_limited' : 'http_402',
-        retryAfterSec: parseRetryAfterSec(retryHeader),
-      };
-    }
-    if (postRes.ok) {
-      const text = parsePollinationsText(await postRes.text());
-      if (text) return { ok: true, text };
-      lastReason = 'empty';
-    } else {
-      lastReason = `http_${postRes.status}`;
-    }
-  } catch (err) {
-    lastReason = classifyErrorReason(err);
-  }
-
-  // Retry once with compact prompt if the full prompt failed (non-402/429)
-  try {
-    const compactRes = await fetchWithTimeout(
-      'https://text.pollinations.ai/',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: 'openai',
-          messages: [
-            { role: 'system', content: systemInstruction.slice(0, 900) },
-            ...history.slice(-2),
-            { role: 'user', content: userMessage.slice(0, 2000) },
-          ],
-        }),
-      },
-      POLLINATIONS_TIMEOUT_MS
-    );
-
-    if (compactRes.status === 429 || compactRes.status === 402) {
-      const retryHeader = compactRes.headers.get('Retry-After');
-      markCooldown(cooldownKey, retryHeader);
-      return {
-        ok: false,
-        reason: compactRes.status === 429 ? 'rate_limited' : 'http_402',
-        retryAfterSec: parseRetryAfterSec(retryHeader),
-      };
-    }
-    if (compactRes.ok) {
-      const text = parsePollinationsText(await compactRes.text());
-      if (text) return { ok: true, text };
-      lastReason = 'empty';
-    } else {
-      lastReason = `http_${compactRes.status}`;
-    }
-  } catch (err) {
-    lastReason = classifyErrorReason(err);
-  }
-
-  try {
-    const shortMsg = userMessage.slice(0, 1800);
+    const shortMsg = userMessage.slice(0, 1400);
+    const shortSys =
+      'You are the helpful virtual assistant for ClSend (LAN/P2P/Cloud file transfer, chat rooms, Cloud Drive, PWA). ' +
+      'STRICT RULE: Reply ONLY in the exact language of the user message below. Never force Vietnamese or English if the message uses another language. ' +
+      'Keep the answer clear and concise in Markdown.';
     const getUrl =
       'https://text.pollinations.ai/' +
       encodeURIComponent(shortMsg) +
-      '?model=openai&system=' +
-      encodeURIComponent(systemInstruction.slice(0, 900));
+      '?system=' +
+      encodeURIComponent(shortSys);
     const getRes = await fetchWithTimeout(getUrl, { method: 'GET' }, POLLINATIONS_TIMEOUT_MS);
     if (getRes.status === 429 || getRes.status === 402) {
       const retryHeader = getRes.headers.get('Retry-After');
@@ -740,12 +749,23 @@ async function tryPollinations(
         retryAfterSec: parseRetryAfterSec(retryHeader),
       };
     }
-    if (!getRes.ok) return { ok: false, reason: `http_${getRes.status}` };
-    const text = parsePollinationsText(await getRes.text());
-    return text ? { ok: true, text } : { ok: false, reason: lastReason || 'empty' };
+    if (getRes.ok) {
+      const text = parsePollinationsText(await getRes.text());
+      if (text) return { ok: true, text };
+      lastReason = 'empty';
+    } else {
+      const errBody = await getRes.text().catch(() => '');
+      if (getRes.status === 400 && /invalid model/i.test(errBody)) {
+        markCooldown(cooldownKey, null, 120_000);
+        return { ok: false, reason: 'pollinations_model_error' };
+      }
+      lastReason = `http_${getRes.status}`;
+    }
   } catch (err) {
-    return { ok: false, reason: classifyErrorReason(err) || lastReason };
+    lastReason = classifyErrorReason(err);
   }
+
+  return { ok: false, reason: lastReason };
 }
 
 export async function runAiAssistant(params: {
@@ -786,13 +806,11 @@ export async function runAiAssistant(params: {
   const startMs = Date.now();
   const baseQuestion = rawMessage
     ? rawMessage.slice(0, MAX_MESSAGE_LENGTH)
-    : `Hãy tóm tắt ngắn gọn nội dung chính của tệp "${attachment?.name}" này (tổng quan, các ý chính, số liệu/lưu ý quan trọng).`;
+    : `Summarize the attached file "${attachment?.name}" clearly (overview, key points, figures/notes). Reply in the language of the document itself.`;
 
   const history = sanitizeHistory(params.history);
   const siteUrl = String(params.siteUrl || '').trim();
-  const systemInstruction = buildSystemInstructionWithHint(
-    typeof params.lang === 'string' ? params.lang : undefined
-  );
+  const systemInstruction = buildSystemInstructionWithHint();
 
   // If PDF is attached, route directly through Gemini multimodal document models
   if (attachment?.kind === 'pdf' && attachment.base64) {
@@ -844,7 +862,8 @@ export async function runAiAssistant(params: {
   const hasServerApiKeys = Boolean(
     (process.env.GROQ_API_KEY || '').trim() ||
     (process.env.GEMINI_API_KEY || '').trim() ||
-    (process.env.OPENROUTER_API_KEY || '').trim()
+    (process.env.OPENROUTER_API_KEY || '').trim() ||
+    (process.env.POLLINATIONS_API_KEY || '').trim()
   );
 
   // When no server AI keys are configured on serverless hosts (e.g. Vercel shared IP),
@@ -917,7 +936,7 @@ export async function runAiAssistant(params: {
     {
       provider: 'pollinations',
       model: 'openai',
-      run: () => tryPollinations(effectiveMessage, history, systemInstruction),
+      run: () => tryPollinations(effectiveMessage, history, systemInstruction, timeoutForText),
     },
   ];
 
@@ -940,7 +959,9 @@ export async function runAiAssistant(params: {
       };
       return { status: 200, body: result as unknown as Record<string, unknown> };
     }
-    if (attempt.provider !== 'pollinations' && outcome.reason !== 'no_key') {
+    const isPollinationsKeyed =
+      attempt.provider === 'pollinations' && Boolean((process.env.POLLINATIONS_API_KEY || '').trim());
+    if ((attempt.provider !== 'pollinations' || isPollinationsKeyed) && outcome.reason !== 'no_key') {
       hasConfiguredKey = true;
     }
     if (outcome.retryAfterSec) {
