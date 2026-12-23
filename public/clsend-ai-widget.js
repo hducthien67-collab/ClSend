@@ -3329,52 +3329,6 @@
           return trimmed;
         }
 
-        async function askPollinationsAI(userMessage) {
-          var localWait = getPollinationsCooldownRemainingSec();
-          if (localWait > 0) {
-            var faqWait = buildLocalClSendFallback(userMessage);
-            if (faqWait) return faqWait;
-            return aiT('rateLimitedWait', { s: localWait });
-          }
-
-          var liveCtx = collectLiveAssistantContext();
-          var ctxHints = [];
-          if (liveCtx.page) ctxHints.push('page=' + liveCtx.page);
-          if (liveCtx.online === false) ctxHints.push('offline');
-          if (liveCtx.realtimeState) ctxHints.push('rt=' + liveCtx.realtimeState);
-          if (liveCtx.errorCount > 0) ctxHints.push('errors=' + liveCtx.errorCount);
-          var shortMsg = String(userMessage || '').slice(0, 1100);
-          var shortSys =
-            'You are the expert ClSend virtual assistant (LAN Agent / WebRTC P2P / Telegram+B2 Cloud transfer, Supabase Auth/Realtime chat & calling with RNNoise, Cloud Drive previews, 33-language UI, PWA). ' +
-            (ctxHints.length > 0 ? ('Live user context: ' + ctxHints.join(', ') + '. ') : '') +
-            'STRICT RULE: Reply ONLY in the exact language of the user message below. Never force Vietnamese or English if another language is used.';
-          var getUrl =
-            'https://text.pollinations.ai/' +
-            encodeURIComponent(shortMsg) +
-            '?system=' +
-            encodeURIComponent(shortSys);
-
-          try {
-            var getRes = await fetchWithTimeoutClient(getUrl, { method: 'GET' }, 12000);
-            if (getRes.status === 402 || getRes.status === 429) {
-              var waitSec = setPollinationsCooldown(getRes.headers.get('Retry-After'), 45);
-              var faqHit = buildLocalClSendFallback(userMessage);
-              if (faqHit) return faqHit;
-              return aiT('rateLimitedWait', { s: waitSec });
-            }
-            if (getRes.ok) {
-              var reply = parsePollinationsResponse(await getRes.text());
-              if (reply) return reply;
-            } else if (getRes.status === 400) {
-              setPollinationsCooldown(null, 60);
-            }
-          } catch (getErr) {}
-
-          var fallbackGuide = buildLocalClSendFallback(userMessage);
-          if (fallbackGuide) return fallbackGuide;
-          return aiT('busyError');
-        }
-
         function formatBytesCompact(bytes) {
           if (bytes < 1024) return bytes + ' B';
           if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
@@ -3661,7 +3615,7 @@
                   contentBase64: attachmentPayload.contentBase64
                 } : undefined
               })
-            }, attachmentPayload ? 30000 : 18000);
+            }, attachmentPayload ? 28000 : 12000);
 
             var contentType = apiRes.headers.get('content-type') || '';
             if (contentType.indexOf('application/json') !== -1) {

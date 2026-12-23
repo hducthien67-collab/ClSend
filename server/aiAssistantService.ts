@@ -85,10 +85,11 @@ const DEFAULT_SYSTEM_PROMPT = `You are the friendly, concise, helpful virtual as
 - If the user asks a specific question about the attached file, answer that question directly using the file contents.
 - Always write the summary in the language of the user's message (or the document's language if the user did not write a text prompt).`;
 
-const FAST_TIMEOUT_MS = 10_000;
-const DOC_TIMEOUT_MS = 25_000;
-const GEMMA_TIMEOUT_MS = 35_000;
-const POLLINATIONS_TIMEOUT_MS = 8_000;
+const FAST_TIMEOUT_MS = 4_000;
+const TOTAL_TEXT_BUDGET_MS = 8_500;
+const DOC_TIMEOUT_MS = 12_000;
+const TOTAL_DOC_BUDGET_MS = 22_000;
+const GEMMA_TIMEOUT_MS = 4_000;
 const RATE_LIMIT_COOLDOWN_MS = 45_000;
 const MAX_MESSAGE_LENGTH = 1500;
 const MAX_HISTORY_ITEMS = 16;
@@ -371,13 +372,16 @@ function parsePollinationsText(rawText: string): string {
 }
 
 async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = FAST_TIMEOUT_MS): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...init, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
+  const safeTimeout = Math.max(500, Math.min(timeoutMs, DOC_TIMEOUT_MS));
+  const signal =
+    typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+      ? AbortSignal.timeout(safeTimeout)
+      : (() => {
+          const controller = new AbortController();
+          setTimeout(() => controller.abort(), safeTimeout);
+          return controller.signal;
+        })();
+  return await fetch(url, { ...init, signal });
 }
 
 function isQuotaError(err: unknown): boolean {
@@ -641,7 +645,10 @@ async function tryGeminiRest(
         body: JSON.stringify({
           system_instruction: { parts: [{ text: systemInstruction }] },
           contents,
-          generationConfig: { maxOutputTokens: 1536 },
+          generationConfig: {
+            maxOutputTokens: 1024,
+            ...(model.startsWith('gemini-2.5-') ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+          },
         }),
       },
       timeoutMs
@@ -1081,70 +1088,46 @@ export async function runAiAssistant(params: {
     };
   }
 
-  // 100% official API keys on Vercel first (NO anonymous text.pollinations.ai Classic API):
-  // Gemini 2.5 Flash REST -> Groq LPU -> OpenRouter -> OpenAI -> Gemini SDK models -> Keyed Pollinations
+  // Ordered by real-world speed (1–3s target) with hard 4s cap per provider & 8.5s total budget (safe under Vercel 10s limit):
+  // Groq instant/70b -> Gemini 2.5 Flash (thinkingBudget: 0) -> OpenRouter -> OpenAI -> Keyed Pollinations
+  const totalBudgetMs = isDocRequest ? TOTAL_DOC_BUDGET_MS : TOTAL_TEXT_BUDGET_MS;
   const attempts: Array<{
     provider: AssistantProviderId;
     model: string;
-    run: () => Promise<ProviderOutcome>;
+    run: (attemptTimeoutMs: number) => Promise<ProviderOutcome>;
   }> = [
     {
-      provider: 'gemini',
-      model: 'gemini-2.5-flash',
-      run: () =>
-        tryGeminiRest(effectiveMessage, history, 'gemini-2.5-flash', systemInstruction, {
-          timeoutMs: timeoutForText,
-        }),
+      provider: 'groq',
+      model: 'llama-3.1-8b-instant',
+      run: (t) => tryGroq(effectiveMessage, history, 'llama-3.1-8b-instant', systemInstruction, 1024, t),
     },
     {
       provider: 'groq',
       model: 'llama-3.3-70b-versatile',
-      run: () => tryGroq(effectiveMessage, history, 'llama-3.3-70b-versatile', systemInstruction, 1024, timeoutForText),
+      run: (t) => tryGroq(effectiveMessage, history, 'llama-3.3-70b-versatile', systemInstruction, 1024, t),
     },
     {
-      provider: 'groq',
-      model: 'llama-3.1-8b-instant',
-      run: () => tryGroq(effectiveMessage, history, 'llama-3.1-8b-instant', systemInstruction, 1024, timeoutForText),
+      provider: 'gemini',
+      model: 'gemini-2.5-flash',
+      run: (t) =>
+        tryGeminiRest(effectiveMessage, history, 'gemini-2.5-flash', systemInstruction, {
+          timeoutMs: t,
+        }),
     },
     {
       provider: 'openrouter',
       model: 'openrouter/free',
-      run: () => tryOpenRouter(effectiveMessage, history, siteUrl, systemInstruction, 'openrouter/free', timeoutForText),
+      run: (t) => tryOpenRouter(effectiveMessage, history, siteUrl, systemInstruction, 'openrouter/free', t),
     },
     {
       provider: 'openai',
       model: 'gpt-4o-mini',
-      run: () => tryOpenAi(effectiveMessage, history, 'gpt-4o-mini', systemInstruction, 1024, timeoutForText),
-    },
-    {
-      provider: 'gemini',
-      model: 'gemini-3.5-flash-lite',
-      run: () =>
-        tryGeminiModel(effectiveMessage, history, 'gemini-3.5-flash-lite', systemInstruction, {
-          timeoutMs: timeoutForText,
-        }),
-    },
-    {
-      provider: 'gemini',
-      model: 'gemini-helium',
-      run: () =>
-        tryGeminiModel(effectiveMessage, history, 'gemini-helium', systemInstruction, {
-          timeoutMs: timeoutForText,
-        }),
-    },
-    {
-      provider: 'gemma',
-      model: 'gemma-4-26b-a4b-it',
-      run: () =>
-        tryGeminiModel(effectiveMessage, history, 'gemma-4-26b-a4b-it', systemInstruction, {
-          thinkingMinimal: true,
-          timeoutMs: GEMMA_TIMEOUT_MS,
-        }),
+      run: (t) => tryOpenAi(effectiveMessage, history, 'gpt-4o-mini', systemInstruction, 1024, t),
     },
     {
       provider: 'pollinations',
       model: 'openai',
-      run: () => tryPollinations(effectiveMessage, history, systemInstruction, timeoutForText),
+      run: (t) => tryPollinations(effectiveMessage, history, systemInstruction, t),
     },
   ];
 
@@ -1153,8 +1136,14 @@ export async function runAiAssistant(params: {
   let maxRetryAfterSec: number | undefined;
 
   for (let i = 0; i < attempts.length; i++) {
+    const remainingMs = totalBudgetMs - (Date.now() - startMs);
+    if (remainingMs < 800) {
+      failedConfiguredStatus.push('budget_exceeded');
+      break;
+    }
+    const attemptTimeoutMs = Math.min(timeoutForText, remainingMs);
     const attempt = attempts[i];
-    const outcome = await attempt.run();
+    const outcome = await attempt.run(attemptTimeoutMs);
     if (outcome.ok) {
       const result: AssistantResult = {
         success: true,
