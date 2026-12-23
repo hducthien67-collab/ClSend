@@ -1,0 +1,78 @@
+{
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "ClSend",
+    "identifier": "did:web:clsend.vercel.app",
+    "documentationUrl": "https://clsend.vercel.app/llms.txt"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:clsend.vercel.app:docs:llms-txt",
+      "displayName": "ClSend LLM Guide",
+      "type": "text/markdown",
+      "url": "https://clsend.vercel.app/llms.txt",
+      "description": "Concise Markdown overview of ClSend pages, file transfer capabilities, chat rooms, privacy policy, and discovery endpoints.",
+      "tags": [
+        "documentation",
+        "file-transfer",
+        "chat",
+        "pwa"
+      ],
+      "representativeQueries": [
+        "what is ClSend and what features does it offer",
+        "where can I find ClSend privacy policy and rules",
+        "how does ClSend cross-device file sharing work"
+      ]
+    },
+    {
+      "identifier": "urn:air:clsend.vercel.app:web:send",
+      "displayName": "ClSend Send Files",
+      "type": "text/html",
+      "url": "https://clsend.vercel.app/?page=send",
+      "description": "Web interface for sending files across devices using transfer codes, QR codes, LAN/P2P connections, or cloud upload.",
+      "tags": [
+        "upload",
+        "file-transfer",
+        "p2p",
+        "lan"
+      ],
+      "representativeQueries": [
+        "send a file from my phone to my laptop with ClSend",
+        "share files using a QR code or PIN on ClSend"
+      ]
+    },
+    {
+      "identifier": "urn:air:clsend.vercel.app:web:receive",
+      "displayName": "ClSend Receive Files",
+      "type": "text/html",
+      "url": "https://clsend.vercel.app/?page=receive",
+      "description": "Web interface for receiving and downloading shared files using a ClSend transfer code or link.",
+      "tags": [
+        "download",
+        "file-transfer",
+        "receive"
+      ],
+      "representativeQueries": [
+        "download a file sent through ClSend with a code",
+        "receive shared files on another device using ClSend"
+      ]
+    },
+    {
+      "identifier": "urn:air:clsend.vercel.app:api:ai-assistant",
+      "displayName": "ClSend AI Assistant Endpoint",
+      "type": "application/json",
+      "url": "https://clsend.vercel.app/api/ai-assistant",
+      "description": "HTTP API endpoint powering ClSend's built-in multilingual support assistant for usage help and troubleshooting.",
+      "tags": [
+        "api",
+        "assistant",
+        "support",
+        "multilingual"
+      ],
+      "representativeQueries": [
+        "ask the ClSend assistant how to transfer files over LAN",
+        "get multilingual troubleshooting help for ClSend rooms and PWA install"
+      ]
+    }
+  ]
+}

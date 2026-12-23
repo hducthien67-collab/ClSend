@@ -1,0 +1,26 @@
+# ClSend
+
+> ClSend is a fast cross-device file transfer and real-time chat web app supporting P2P/LAN sharing, cloud storage, room PIN codes, voice/video calls, and an interface localized in 33 languages. Available as a web app, Progressive Web App (PWA), desktop app, and Android app.
+
+## Core Pages
+
+- [Home](https://clsend.vercel.app/): Main ClSend workspace for instant file sharing, chat rooms, and cloud storage.
+- [Landing Page](https://clsend.vercel.app/?page=landing): Overview of ClSend features, downloads, and cross-platform support.
+- [Send Files](https://clsend.vercel.app/?page=send): Upload and share files quickly across devices via code, QR, or LAN/P2P transfer.
+- [Receive Files](https://clsend.vercel.app/?page=receive): Enter a transfer code or scan a QR code to download shared files.
+- [Bug Reports](https://clsend.vercel.app/?page=bugs): View reported issues and submit feedback or bug reports for ClSend.
+- [Achievements](https://clsend.vercel.app/?page=achievements): Track usage milestones and community achievements inside ClSend.
+- [Rules](https://clsend.vercel.app/?page=rules): Platform usage guidelines and community rules.
+- [Privacy Policy](https://clsend.vercel.app/privacy.html): Information about how ClSend handles user data, storage, and privacy.
+
+## Machine-Readable Discovery
+
+- [llms.txt](https://clsend.vercel.app/llms.txt): Concise Markdown index of ClSend for AI models and web agents.
+- [Sitemap](https://clsend.vercel.app/sitemap.xml): XML sitemap listing public ClSend pages.
+- [ARD Manifest](https://clsend.vercel.app/.well-known/ard.json): Agentic Resource Discovery v1.0 manifest for ClSend.
+- [AI Catalog Manifest](https://clsend.vercel.app/.well-known/ai-catalog.json): Legacy AI Catalog path mirroring the ARD v1.0 manifest.
+
+## Optional
+
+- Key Capabilities: Peer-to-peer and local-network (LAN) transfers, encrypted cloud drive, instant chat rooms with PIN codes, QR sharing, PWA Share Target, and 33-language UI localization.
+- Crawling Guidance: Public informational pages and discovery manifests are open for indexing. Private user workspace routes (`/?page=datastore`, `/?page=dev-cloud`) are disallowed in `robots.txt`.

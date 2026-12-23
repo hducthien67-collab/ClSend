@@ -126,7 +126,7 @@ export default defineConfig(() => {
           maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,wasm}'],
           globIgnores: ['**/assets/aistudio/**', '**/uploads/**', '**/screenshot-*.png', '**/*.zip', '**/*.txt', '**/*.map'],
-          navigateFallbackDenylist: [/^\/api\//, /^\/updates\//, /^\/uploads\//, /^\/download\//, /^\/auth-success/, /^\/robots\.txt$/, /^\/sitemap\.xml$/, /^\/privacy\.html$/, /^\/favicon\.ico$/],
+          navigateFallbackDenylist: [/^\/api\//, /^\/updates\//, /^\/uploads\//, /^\/download\//, /^\/auth-success/, /^\/robots\.txt$/, /^\/sitemap\.xml$/, /^\/llms\.txt$/, /^\/\.well-known\//, /^\/privacy\.html$/, /^\/favicon\.ico$/],
           runtimeCaching: [
             {
               urlPattern: ({ url, sameOrigin }) =>
