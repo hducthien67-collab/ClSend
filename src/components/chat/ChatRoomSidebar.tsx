@@ -119,7 +119,7 @@ export const ChatRoomSidebar: React.FC<ChatRoomSidebarProps> = ({
       <div className="h-[54px] px-3.5 border-b border-slate-800/90 bg-slate-950/80 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <MessagesSquare className="w-4 h-4 text-emerald-400 shrink-0" />
-          <h3 className="text-sm font-bold text-white truncate">{t('chat.rooms')}</h3>
+          <h2 className="text-sm font-bold text-white truncate">{t('chat.rooms')}</h2>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           <button
@@ -135,7 +135,7 @@ export const ChatRoomSidebar: React.FC<ChatRoomSidebarProps> = ({
             id="create-room-btn"
             type="button"
             onClick={onOpenCreateModal}
-            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>{t('chat.new_room')}</span>

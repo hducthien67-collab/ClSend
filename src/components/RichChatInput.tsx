@@ -29,6 +29,7 @@ interface RichChatInputProps {
   onSelectionChange?: (hasSelection: boolean) => void;
   onFormatNotice?: (notice: string) => void;
   placeholder?: string;
+  ariaLabel?: string;
   disabled?: boolean;
   enterKeyMode?: 'send' | 'newline';
   className?: string;
@@ -124,6 +125,7 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
   onSelectionChange,
   onFormatNotice,
   placeholder,
+  ariaLabel,
   disabled = false,
   enterKeyMode = 'send',
   className = ""
@@ -371,7 +373,7 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
     >
       {/* Placeholder khi ô nhập đang trống */}
       {!value && (
-        <div className="absolute left-4 top-2.5 text-sm text-slate-500 pointer-events-none select-none truncate max-w-[calc(100%-2rem)]">
+        <div aria-hidden="true" className="absolute left-4 top-2.5 text-sm text-slate-500 pointer-events-none select-none truncate max-w-[calc(100%-2rem)]">
           {effectivePlaceholder}
         </div>
       )}
@@ -384,6 +386,7 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
         suppressContentEditableWarning
         role="textbox"
         aria-multiline="true"
+        aria-label={ariaLabel || effectivePlaceholder}
         onInput={() => {
           syncValue();
           checkSelection();

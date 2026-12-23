@@ -1103,7 +1103,7 @@ export const ChatMessageFeed = React.memo<ChatMessageFeedProps>(({
                 ? pickLang(currentLang, 'Chưa có thông báo cập nhật nào từ ClSend.', 'No ClSend update announcements yet.', '暂无 ClSend 更新公告。')
                 : t('chat.empty')}
             </p>
-            <p className="text-xs text-slate-500 max-w-sm mt-1">
+            <p className="text-xs text-slate-400 max-w-sm mt-1">
               {activeRoomId === PUBLIC_ANNOUNCEMENT_ROOM_ID
                 ? pickLang(
                     currentLang,
