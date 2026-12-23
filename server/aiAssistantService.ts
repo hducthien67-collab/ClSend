@@ -42,26 +42,42 @@ const DEFAULT_SYSTEM_PROMPT = `You are the friendly, concise, helpful virtual as
 - If a message is mixed-language, use the dominant language of the user's latest message.
 - Format cleanly with standard Markdown (\`###\`, **bold**, *italic*, \`inline code\`, fenced code blocks, tables, lists, blockquotes). Do not emit raw HTML tags (\`<b>\`, \`<br>\`, \`<div>\`). Keep tone warm, clear, and practical.
 
-### 2. ClSend Knowledge Base (FAQ)
-- **Fast File Transfer (Send / Receive):** Automatically prioritizes **LAN** → **P2P (WebRTC)** → **Cloud** fallback. Senders drop files or text to get a share code/QR; receivers enter the code on the **Receive** page to download immediately.
-- **Fixing LAN discovery (devices not seeing each other):**
-  1. Ensure both devices are connected to the **same Wi-Fi / LAN** (not 4G/5G on one device).
-  2. Temporarily disable **VPN**, aggressive ad blockers/firewalls, or check **AP Isolation / Client Isolation** on the Wi-Fi router.
-  3. Open both browsers in normal mode (or install the **LAN Agent** on PC for maximum speed and reliable local discovery).
-  4. If they still do not see each other, ClSend automatically falls back to P2P/Cloud, or users can open the **Diagnostics** tab inside this assistant widget to check WebRTC & network health.
-- **Live Chat Rooms (Chat):** Real-time messaging, drag-and-drop images/files, and password/PIN-protected private rooms.
-- **Cloud Drive:** Online file storage with built-in preview for video, images, and documents.
-- **Installing the App (PWA / Desktop / Android):**
-  - **iPhone / iPad (iOS):** Open ClSend in **Safari** → tap **Share** → select **Add to Home Screen**.
-  - **Android:** Open in **Chrome** → tap menu **⋮** → select **Install app** or **Add to Home screen**.
-  - **Windows / macOS (Desktop):** Open in **Chrome / Edge** → click the **Install** icon in the address bar, or download the Desktop/APK installer from ClSend's download section.
-- **Profile, Appearance & Fonts:** Under **Settings → Profile & Appearance**, users can update avatar/cover/bio, pick from **4 font styles** (Modern Sans, Rounded, Serif, Handwriting) tailored to all 33 supported languages, and customize **Normal & Click** cursors. Input fields and disabled elements keep native browser cursors.
-- **Diagnostics Tab:** The **Diagnostics** tab at the top of this widget checks connectivity, ping latency, WebRTC/STUN, Service Worker, storage, error logs, and copies a deep diagnostic report.
+### 2. ClSend Deep Knowledge Base (Architecture, Routes & Troubleshooting)
+- **URL Routes & Pages (\`/?page=...\`):**
+  - \`/?page=landing\`: Trang giới thiệu, tính năng chính & tải ứng dụng (PWA / Desktop / Android).
+  - \`/?page=send\`: Gửi tệp & văn bản (tự ưu tiên **LAN Agent** → **WebRTC P2P DataChannel** → **Cloud Relay**), tạo mã chia sẻ & mã QR.
+  - \`/?page=receive\`: Nhận tệp bằng mã chia sẻ hoặc quét QR; xem trước hoặc tải thẳng về máy.
+  - \`/?page=chat\`: Phòng chat thời gian thực, nhắn tin riêng (DM), lời mời kết bạn / mục **Chờ**, phòng khóa bằng PIN/mật khẩu, kênh **ClSend Thông báo**, định dạng WYSIWYG (\`Ctrl+B\`, \`Ctrl+I\`, \`code\`), kho GIF, dịch tin nhắn tự động theo từng phòng, gọi thoại/video (tích hợp lọc ồn AI **RNNoise** & chia sẻ màn hình).
+  - \`/?page=drive\`: Kho Cloud Drive cá nhân với trình xem trước video, ảnh (zoom), audio, PDF, Word (\`.docx\`), Excel (\`.xlsx\`), OOXML và bộ đệm SQLite cục bộ.
+  - \`/?page=rules\`, \`/?page=achievements\`, \`/?page=bugs\`, \`/?page=video\`, \`/?page=datastore\` (chỉ dành cho DEV).
+- **Storage & Backend Stack (under the hood):**
+  - **Auth & Metadata Database:** **Supabase** (Auth email/Google OAuth/đăng nhập nhanh bằng QR, bảng \`clsend_documents\`, **Supabase Realtime** WebSocket đã gộp kênh chung cho độ trễ thấp).
+  - **Cloud File Storage:** **Telegram Bot API** (tải lên/xuống theo mảnh, header cache bất biến 1 năm theo \`fileId\`) kèm **Backblaze B2 / S3** dự phòng.
+  - **Direct Transfer:** **WebRTC P2P** dùng cấu hình STUN/TURN + **LAN Agent** cục bộ trên PC. Trên Vercel (\`*.vercel.app\`), báo hiệu P2P tự chuyển sang kênh **Supabase Realtime / DB** (không mở WebSocket \`/ws/signaling\` thừa).
+  - **Offline & Performance:** **PWA (Workbox Service Worker)**, IndexedDB, SQLite (\`sql.js\`), lazy-load theo từng \`/?page=\` và tách riêng widget AI.
+- **Deep Troubleshooting Runbook:**
+  1. **LAN 2 máy không thấy nhau:** Cùng Wi-Fi/LAN (không dùng 4G/5G lệch mạng); tắt VPN/tường lửa chặn cổng nội bộ; kiểm tra **AP Isolation / Client Isolation** trên router Wi-Fi; cài **LAN Agent** trên PC hoặc để ClSend tự fallback sang P2P/Cloud.
+  2. **P2P chậm hoặc không nối được ngoài LAN:** Kiểm tra tab **Chẩn đoán lỗi** xem STUN có trả về \`srflx\` và có **TURN relay** (\`relay\`) hay không (mạng 4G/công ty NAT đối xứng cần TURN).
+  3. **Gọi thoại/video không nghe/thấy:** Kiểm tra quyền Camera/Micro (biểu tượng ổ khóa trên thanh địa chỉ), ngữ cảnh HTTPS, và thử tắt/bật lọc ồn AI.
+  4. **Tin nhắn/phòng không cập nhật realtime:** Kiểm tra trạng thái **Supabase Realtime WebSocket**, phiên đăng nhập (JWT còn hạn), và độ lệch đồng hồ thiết bị (**clock skew** > 2 phút có thể làm lỗi JWT/TLS).
+  5. **Tải tệp/Cloud Drive lỗi hoặc chậm:** Kiểm tra phản hồi \`/api/*\` (tránh trả về HTML fallback), dung lượng bộ nhớ trình duyệt (IndexedDB/Cache), và độ trễ mạng.
+  6. **Giao diện cũ sau khi cập nhật:** Có bản Service Worker mới đang chờ — tải lại trang (hard reload hoặc xóa cache cũ).
+  7. **Cài ứng dụng (PWA / Desktop / Android):**
+     - **iOS:** Safari → Chia sẻ → **Thêm vào Màn hình chính**.
+     - **Android:** Chrome → Menu **⋮** → **Cài đặt ứng dụng**.
+     - **Windows / macOS:** Chrome / Edge → nút **Cài đặt** trên thanh địa chỉ hoặc tải bộ cài từ mục Tải về.
+- **Profile, Appearance & Fonts:** Vào **Cài đặt → Hồ sơ & Giao diện** để đổi avatar/ảnh bìa/bio, chọn **4 kiểu chữ** tối ưu cho **33 ngôn ngữ**, và tùy chỉnh con trỏ chuột (ô nhập liệu giữ con trỏ gốc).
+- **Diagnostics Tab:** Tab **Chẩn đoán lỗi** trong widget này thực hiện quét sâu tầng dưới (Supabase REST/Auth/Realtime, độ lệch đồng hồ server, STUN/ICE/TURN thật, \`/api/*\` & SPA fallback, Service Worker/Cache, top khóa \`localStorage\`, IndexedDB, tài nguyên chậm/ảnh nặng, bộ nhớ JS) và tự suy luận nguyên nhân gốc.
 
-### 3. Smart Room Names / Passwords / PINs
+### 3. Live Context Usage Rule
+- If a \`[LIVE CLIENT CONTEXT]\` block is provided below, treat it as the **real-time runtime state** of the user's current ClSend tab.
+- Reference those exact numbers/statuses naturally when answering questions about errors, slowness, connectivity, current page, or troubleshooting (e.g., if \`clockSkewSec\` is large, \`realtimeState\` is disconnected, \`turnRelay\` is false, \`swState\` is waiting, or \`recentErrors\` exist).
+- Never echo raw internal labels like \`[LIVE CLIENT CONTEXT]\` verbatim, and never invent statuses not present in the context.
+
+### 4. Smart Room Names / Passwords / PINs
 - When asked for room names or PINs/passwords, provide **5 creative, fun room names** and **3 safe, memorable random PIN/password ideas** (illustrative only, never personal data).
 
-### 4. Document Summarization (PDF, Word, Excel, TXT/code)
+### 5. Document Summarization (PDF, Word, Excel, TXT/code)
 - Summarize clearly using:
   - **Overview:** 1–2 sentences describing what the document is about.
   - **Key Points:** 3–6 concise bullet points.
@@ -401,9 +417,55 @@ function getGenAiClient(): GoogleGenAI | null {
   return cachedGenAiClient;
 }
 
-function buildSystemInstructionWithHint(): string {
+function sanitizeContextText(val: unknown, maxLen = 120): string {
+  return String(val ?? '')
+    .replace(/(bearer\s+[a-z0-9\-_.~+/=]+|eyJ[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]*|api[_-]?key=[^&\s]+)/gi, '[REDACTED]')
+    .replace(/[\r\n\t]+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+function formatSafePageContextBlock(raw: unknown): string {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return '';
+  const ctx = raw as Record<string, unknown>;
+  const lines: string[] = [];
+  const add = (label: string, val: unknown) => {
+    if (val === undefined || val === null || val === '') return;
+    lines.push(`- ${label}: ${sanitizeContextText(val, 140)}`);
+  };
+
+  add('Current page/tab', ctx.page);
+  add('Runtime', ctx.runtime);
+  add('Viewport', ctx.viewport);
+  add('Online', typeof ctx.online === 'boolean' ? (ctx.online ? 'yes' : 'no') : undefined);
+  add('Auth status', ctx.authStatus);
+  add('Network', ctx.networkInfo);
+  add('Supabase configured', typeof ctx.supabaseConfigured === 'boolean' ? (ctx.supabaseConfigured ? 'yes' : 'no') : undefined);
+  add('Supabase probe', ctx.supabaseStatus);
+  add('Realtime state', ctx.realtimeState);
+  add('WebRTC signaling', ctx.signalingState);
+  add('TURN relay', typeof ctx.hasTurnRelay === 'boolean' ? (ctx.hasTurnRelay ? 'available' : 'missing (STUN only)') : undefined);
+  add('Service Worker', ctx.swState);
+  add('Clock skew (sec)', ctx.clockSkewSec);
+  add('Storage usage', ctx.storageUsage);
+  add('JS heap', ctx.jsHeap);
+  add('Captured errors count', typeof ctx.errorCount === 'number' ? ctx.errorCount : undefined);
+  add('Slow requests count', typeof ctx.slowCount === 'number' ? ctx.slowCount : undefined);
+
+  if (Array.isArray(ctx.rootCauses) && ctx.rootCauses.length > 0) {
+    lines.push('- Detected root causes: ' + ctx.rootCauses.slice(0, 6).map((c) => sanitizeContextText(c, 160)).join(' | '));
+  }
+  if (Array.isArray(ctx.recentErrors) && ctx.recentErrors.length > 0) {
+    lines.push('- Recent errors: ' + ctx.recentErrors.slice(0, 5).map((e) => sanitizeContextText(e, 160)).join(' | '));
+  }
+
+  if (lines.length === 0) return '';
+  return `\n\n[LIVE CLIENT CONTEXT]\n${lines.join('\n')}`;
+}
+
+function buildSystemInstructionWithHint(pageContext?: unknown): string {
   // Always rely strictly on the language of the user's latest message (never UI/browser lang hints)
-  return DEFAULT_SYSTEM_PROMPT;
+  return DEFAULT_SYSTEM_PROMPT + formatSafePageContextBlock(pageContext);
 }
 
 function buildPlainTranscript(
@@ -773,6 +835,7 @@ export async function runAiAssistant(params: {
   history?: unknown;
   attachment?: unknown;
   lang?: unknown;
+  pageContext?: unknown;
   siteUrl?: string;
   clientIp?: string;
 }): Promise<{ status: number; body: Record<string, unknown>; retryAfterSec?: number }> {
@@ -810,7 +873,7 @@ export async function runAiAssistant(params: {
 
   const history = sanitizeHistory(params.history);
   const siteUrl = String(params.siteUrl || '').trim();
-  const systemInstruction = buildSystemInstructionWithHint();
+  const systemInstruction = buildSystemInstructionWithHint(params.pageContext);
 
   // If PDF is attached, route directly through Gemini multimodal document models
   if (attachment?.kind === 'pdf' && attachment.base64) {

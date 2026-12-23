@@ -38,6 +38,7 @@ export default async function handler(req: any, res: any) {
       history: body?.history,
       attachment: body?.attachment,
       lang: body?.lang,
+      pageContext: body?.pageContext,
       siteUrl,
       clientIp,
     });

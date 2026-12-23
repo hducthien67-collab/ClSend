@@ -12,7 +12,7 @@ import { AchievementToastContainer } from './components/AchievementToastContaine
 import { clsendWebRtcClient } from './utils/webrtcP2P';
 import { installDiagnosticsBridge, registerDiagnosticsAuthState } from './utils/diagnosticsBridge';
 import { LanguageProvider, useLanguage, pickLang, normalizeLanguageCode } from './context/LanguageContext';
-import { AuthModal } from './components/auth/AuthModal';
+const AuthModal = React.lazy(() => import('./components/auth/AuthModal').then(m => ({ default: m.AuthModal })));
 import { Navbar } from './components/Navbar';
 const SendView = React.lazy(() => import('./components/SendView').then(m => ({ default: m.SendView })));
 
@@ -1847,7 +1847,11 @@ function MainApp() {
   if (isDatastorePage) {
     // 1. Chưa đăng nhập -> Buộc phải đăng nhập trước
     if (!currentUser) {
-      return <AuthModal />;
+      return (
+        <React.Suspense fallback={<div className="min-h-screen bg-slate-950" />}>
+          <AuthModal />
+        </React.Suspense>
+      );
     }
 
     // 2. Đã đăng nhập nhưng KHÔNG PHẢI tài khoản DEV -> Chặn truy cập 403
@@ -2011,10 +2015,12 @@ function MainApp() {
   if (!currentUser) {
     if (isInstalledApp) {
       return (
-        <AuthModal
-          onOpenRules={handleOpenRulesManually}
-          onOpenBugsPage={() => handleOpenBugsPage()}
-        />
+        <React.Suspense fallback={<div className="min-h-screen bg-slate-950" />}>
+          <AuthModal
+            onOpenRules={handleOpenRulesManually}
+            onOpenBugsPage={() => handleOpenBugsPage()}
+          />
+        </React.Suspense>
       );
     }
 
@@ -2070,15 +2076,17 @@ function MainApp() {
 
     // Visitor clicked to log in or register -> Show AuthModal
     return (
-      <AuthModal
-        onBackToLanding={() => {
-          setShowAuthModal(false);
-          setIsLandingTab(true);
-          pushPageRoute(['landing']);
-        }}
-        onOpenRules={handleOpenRulesManually}
-        onOpenBugsPage={() => handleOpenBugsPage()}
-      />
+      <React.Suspense fallback={<div className="min-h-screen bg-slate-950" />}>
+        <AuthModal
+          onBackToLanding={() => {
+            setShowAuthModal(false);
+            setIsLandingTab(true);
+            pushPageRoute(['landing']);
+          }}
+          onOpenRules={handleOpenRulesManually}
+          onOpenBugsPage={() => handleOpenBugsPage()}
+        />
+      </React.Suspense>
     );
   }
 

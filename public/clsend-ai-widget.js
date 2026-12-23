@@ -584,7 +584,8 @@
         var MODE_STORAGE_KEY = 'clsend_widget_tab_v2';
         var POLL_COOLDOWN_STORAGE_KEY = 'clsend_ai_poll_cooldown_v1';
         var SYSTEM_PROMPT =
-          'You are the friendly, concise virtual assistant for ClSend (fast LAN/P2P/Cloud file transfer, live chat rooms, Cloud Drive, PWA/Desktop/Android app, 33-language font & cursor customization, and built-in Diagnostics tab). ' +
+          'You are the knowledgeable, concise virtual assistant for ClSend (fast LAN Agent / WebRTC P2P DataChannel / Telegram+B2 Cloud file transfer, Supabase Auth/Realtime chat rooms with DMs/PIN/auto-translation/GIFs, voice/video calls with RNNoise AI noise suppression, Cloud Drive with PDF/Word/Excel/OOXML/video previews, 33-language 4-font & cursor customization, PWA/Desktop/Android apps, and deep Diagnostics tab). ' +
+          'Routes: /?page=landing, send, receive, chat, drive, rules, achievements, bugs, video, datastore (DEV only). ' +
           'STRICT LANGUAGE RULE: Detect ONLY the language of the user\'s latest message and reply 100% in that exact same language. ' +
           'NEVER force Vietnamese or English when the user writes in another language. Format cleanly with standard Markdown (no raw HTML tags).';
 
@@ -1711,7 +1712,8 @@
                 { label: 'Ping máy chủ web', value: isOnline ? 'Đang đo...' : 'Ngoại tuyến (Offline)', sub: '', tone: isOnline ? '' : 'is-err' },
                 netInfoItem,
                 { label: 'API nội bộ (/api/*)', value: isOnline ? 'Đang kiểm tra...' : 'Bỏ qua (Offline)', sub: '', tone: isOnline ? '' : 'is-err' },
-                { label: 'Cơ sở dữ liệu Supabase', value: isOnline ? 'Đang kiểm tra...' : 'Bỏ qua (Offline)', sub: appSnap && appSnap.supabaseHost ? appSnap.supabaseHost : '', tone: isOnline ? '' : 'is-err' }
+                { label: 'Supabase (REST / Auth / Realtime)', value: isOnline ? 'Đang kiểm tra...' : 'Bỏ qua (Offline)', sub: appSnap && appSnap.supabaseHost ? appSnap.supabaseHost : '', tone: isOnline ? '' : 'is-err' },
+                { label: 'Đồng hồ hệ thống vs Server', value: isOnline ? 'Đang đo lệch...' : 'Bỏ qua (Offline)', sub: 'Lệch >120s dễ gây lỗi JWT/TLS', tone: '' }
               ]
             },
             {
@@ -1835,29 +1837,102 @@
 
           var supaPromise = !isOnline ? Promise.resolve() : (async function () {
             if (!appBridge || !appBridge.probeSupabase) {
-              groups[0].items[3] = { label: 'Cơ sở dữ liệu Supabase', value: 'Chưa sẵn sàng', sub: 'Ứng dụng React chưa khởi tạo bridge', tone: 'is-warn' };
+              groups[0].items[3] = { label: 'Supabase (REST / Auth / Realtime)', value: 'Chưa sẵn sàng', sub: 'Ứng dụng React chưa khởi tạo bridge', tone: 'is-warn' };
               return;
             }
             var res = await appBridge.probeSupabase();
+            var rt = res.realtime || null;
+            var rtTxt = rt ? (' · RT: ' + (rt.socketConnected ? 'OK' : 'off') + ' (' + rt.joined + '/' + rt.totalChannels + ' kênh' + (rt.errored > 0 ? ', ' + rt.errored + ' lỗi' : '') + ')') : '';
+            var sessLabel = res.sessionStatus === 'valid'
+              ? ('JWT OK' + (typeof res.sessionExpiresInSec === 'number' ? ' (' + Math.round(res.sessionExpiresInSec / 60) + 'p)' : ''))
+              : (res.sessionStatus === 'expiring_soon' ? 'JWT sắp hết hạn' : (res.sessionStatus === 'expired' ? 'JWT hết hạn' : (res.sessionStatus === 'guest' ? 'Khách' : 'Lỗi Auth')));
+
             if (!res.configured) {
-              groups[0].items[3] = { label: 'Cơ sở dữ liệu Supabase', value: 'Chưa cấu hình', sub: res.error || '', tone: 'is-err' };
-              recommendations.push('Thiếu cấu hình biến môi trường Supabase.');
+              groups[0].items[3] = { label: 'Supabase (REST / Auth / Realtime)', value: 'Chưa cấu hình', sub: res.diagnosis || res.error || '', tone: 'is-err' };
+              recommendations.push(res.diagnosis || 'Thiếu cấu hình biến môi trường Supabase.');
             } else if (res.ok) {
+              var supaTone = (res.sessionStatus === 'expired' || (rt && rt.errored > 0)) ? 'is-err' : (res.latencyMs > 1200 || res.sessionStatus === 'expiring_soon' ? 'is-warn' : 'is-ok');
               groups[0].items[3] = {
-                label: 'Cơ sở dữ liệu Supabase',
+                label: 'Supabase (REST / Auth / Realtime)',
                 value: 'OK · ' + res.latencyMs + ' ms',
-                sub: appSnap && appSnap.supabaseHost ? appSnap.supabaseHost : '',
-                tone: res.latencyMs > 1200 ? 'is-warn' : 'is-ok'
+                sub: sessLabel + rtTxt + (typeof res.rowCount === 'number' ? ' · ' + res.rowCount + ' doc' : ''),
+                tone: supaTone
               };
+              if (supaTone !== 'is-ok' && res.diagnosis) {
+                recommendations.push(res.diagnosis);
+              }
             } else {
               groups[0].items[3] = {
-                label: 'Cơ sở dữ liệu Supabase',
+                label: 'Supabase (REST / Auth / Realtime)',
                 value: 'Lỗi kết nối',
-                sub: res.error || 'Không truy vấn được',
+                sub: (res.error || 'Không truy vấn được') + ' · ' + sessLabel + rtTxt,
                 tone: 'is-err'
               };
-              recommendations.push('Truy vấn Supabase gặp lỗi: ' + (res.error || 'không rõ') + '.');
+              recommendations.push(res.diagnosis || ('Truy vấn Supabase gặp lỗi: ' + (res.error || 'không rõ') + '.'));
             }
+          })();
+
+          var deepReport = null;
+          var deepPromise = (async function () {
+            if (!appBridge || !appBridge.probeDeepSystem) {
+              groups[0].items[4] = { label: 'Đồng hồ hệ thống vs Server', value: 'Chưa sẵn sàng', sub: '', tone: '' };
+              return;
+            }
+            try {
+              deepReport = await appBridge.probeDeepSystem();
+              if (deepReport.clockSkewSec !== null) {
+                var skewSign = deepReport.clockSkewSec > 0 ? '+' : '';
+                groups[0].items[4] = {
+                  label: 'Đồng hồ hệ thống vs Server',
+                  value: (Math.abs(deepReport.clockSkewSec) <= 30 ? 'Chuẩn' : 'Lệch giờ') + ' (' + skewSign + deepReport.clockSkewSec + 's)',
+                  sub: Math.abs(deepReport.clockSkewSec) > 120 ? 'Lệch >2 phút dễ làm lỗi JWT/HTTPS' : 'Đồng bộ tốt với máy chủ',
+                  tone: deepReport.clockTone || 'is-ok'
+                };
+              } else {
+                groups[0].items[4] = { label: 'Đồng hồ hệ thống vs Server', value: 'Không rõ', sub: 'Máy chủ không trả header Date', tone: '' };
+              }
+              if (deepReport.aiApi) {
+                var apiSub = groups[0].items[2].sub || '';
+                var aiTxt = 'ai: ' + deepReport.aiApi.note;
+                groups[0].items[2].sub = apiSub ? (apiSub + ' · ' + aiTxt) : aiTxt;
+                if (deepReport.aiApi.spaFallback) {
+                  groups[0].items[2].tone = 'is-err';
+                }
+              }
+              if (deepReport.storage) {
+                var topTxt = (deepReport.storage.topKeys || []).slice(0, 2).map(function (k) { return k.key + ' (' + k.kb + 'KB)'; }).join(', ');
+                var corruptTxt = deepReport.storage.corruptJsonKeys && deepReport.storage.corruptJsonKeys.length > 0
+                  ? (' · JSON lỗi: ' + deepReport.storage.corruptJsonKeys.length)
+                  : '';
+                var idbTxt = typeof deepReport.storage.idbDbCount === 'number' ? (' · ' + deepReport.storage.idbDbCount + ' IDB') : '';
+                groups[2].items.push({
+                  label: 'Phân tích Storage sâu',
+                  value: (deepReport.storage.corruptJsonKeys && deepReport.storage.corruptJsonKeys.length > 0) ? 'Có khóa JSON lỗi' : 'Sạch',
+                  sub: (topTxt ? ('Lớn nhất: ' + topTxt) : 'Ít dữ liệu cục bộ') + idbTxt + corruptTxt,
+                  tone: (deepReport.storage.corruptJsonKeys && deepReport.storage.corruptJsonKeys.length > 0) ? 'is-err' : 'is-ok'
+                });
+              }
+              if (deepReport.perf) {
+                var netStages = [];
+                if (deepReport.perf.dnsMs > 0) netStages.push('DNS ' + deepReport.perf.dnsMs + 'ms');
+                if (deepReport.perf.tcpMs > 0) netStages.push('TCP ' + deepReport.perf.tcpMs + 'ms');
+                if (deepReport.perf.tlsMs > 0) netStages.push('TLS ' + deepReport.perf.tlsMs + 'ms');
+                var slowCnt = (deepReport.perf.slowResources || []).length;
+                var heavyCnt = (deepReport.perf.heavyMedia || []).length;
+                var failCnt = deepReport.perf.failedSameOriginCount || 0;
+                groups[2].items.push({
+                  label: 'Tài nguyên & Kết nối sâu',
+                  value: failCnt > 0 ? (failCnt + ' lỗi tải') : (slowCnt > 0 || heavyCnt > 0 ? (slowCnt + ' chậm · ' + heavyCnt + ' media nặng') : 'Tốt'),
+                  sub: (netStages.length > 0 ? netStages.join(' · ') : 'Kết nối ổn định') + (heavyCnt > 0 ? (' · Nặng nhất: ' + deepReport.perf.heavyMedia[0].name + ' (' + deepReport.perf.heavyMedia[0].kb + 'KB)') : ''),
+                  tone: failCnt > 0 ? 'is-err' : ((slowCnt >= 3 || heavyCnt > 0) ? 'is-warn' : 'is-ok')
+                });
+              }
+              if (deepReport.rootCauses && deepReport.rootCauses.length > 0) {
+                for (var rc = 0; rc < deepReport.rootCauses.length; rc++) {
+                  recommendations.push(deepReport.rootCauses[rc]);
+                }
+              }
+            } catch (e) {}
           })();
 
           var stunPromise = !isOnline ? Promise.resolve() : probeStunConnectivity().then(function (st) {
@@ -1961,7 +2036,7 @@
             } catch (e) {}
           })();
 
-          await Promise.all([pingPromise, apiPromise, supaPromise, stunPromise, permPromise, swPromise, idbPromise, quotaPromise]);
+          await Promise.all([pingPromise, apiPromise, supaPromise, deepPromise, stunPromise, permPromise, swPromise, idbPromise, quotaPromise]);
 
           if (mySeq !== diagScanSeq) return;
 
@@ -3261,9 +3336,16 @@
             return aiT('rateLimitedWait', { s: localWait });
           }
 
-          var shortMsg = String(userMessage || '').slice(0, 1200);
+          var liveCtx = collectLiveAssistantContext();
+          var ctxHints = [];
+          if (liveCtx.page) ctxHints.push('page=' + liveCtx.page);
+          if (liveCtx.online === false) ctxHints.push('offline');
+          if (liveCtx.realtimeState) ctxHints.push('rt=' + liveCtx.realtimeState);
+          if (liveCtx.errorCount > 0) ctxHints.push('errors=' + liveCtx.errorCount);
+          var shortMsg = String(userMessage || '').slice(0, 1100);
           var shortSys =
-            'You are the ClSend virtual assistant (LAN/P2P/Cloud file transfer, chat rooms, Cloud Drive, PWA). ' +
+            'You are the expert ClSend virtual assistant (LAN Agent / WebRTC P2P / Telegram+B2 Cloud transfer, Supabase Auth/Realtime chat & calling with RNNoise, Cloud Drive previews, 33-language UI, PWA). ' +
+            (ctxHints.length > 0 ? ('Live user context: ' + ctxHints.join(', ') + '. ') : '') +
             'STRICT RULE: Reply ONLY in the exact language of the user message below. Never force Vietnamese or English if another language is used.';
           var getUrl =
             'https://text.pollinations.ai/' +
@@ -3498,8 +3580,71 @@
           reader.readAsDataURL(file);
         }
 
+        function collectLiveAssistantContext() {
+          var pageParam = '';
+          try {
+            var sp = new URLSearchParams(window.location.search || '');
+            pageParam = sp.get('page') || 'home/landing';
+          } catch (e) {}
+
+          var appBridge = window.__CLSEND_DIAG__ || null;
+          var snap = null;
+          try {
+            snap = appBridge && appBridge.getAppSnapshot ? appBridge.getAppSnapshot() : null;
+          } catch (e) {}
+
+          var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection || null;
+          var netTxt = conn ? (String(conn.effectiveType || '').toUpperCase() + (conn.rtt ? ' RTT ' + conn.rtt + 'ms' : '') + (conn.downlink ? ' ' + conn.downlink + 'Mbps' : '')) : '';
+          var heapTxt = '';
+          try {
+            if (performance.memory && performance.memory.usedJSHeapSize && performance.memory.jsHeapSizeLimit) {
+              heapTxt = Math.round(performance.memory.usedJSHeapSize / (1024 * 1024)) + '/' + Math.round(performance.memory.jsHeapSizeLimit / (1024 * 1024)) + ' MB';
+            }
+          } catch (e) {}
+
+          var supaStatus = '';
+          var clockSkewSec = null;
+          var storageUsage = '';
+          var swState = '';
+          try {
+            for (var g = 0; g < lastDiagGroups.length; g++) {
+              var items = lastDiagGroups[g].items || [];
+              for (var i = 0; i < items.length; i++) {
+                var lbl = items[i].label || '';
+                if (lbl.indexOf('Supabase') !== -1) supaStatus = items[i].value + (items[i].sub ? ' (' + items[i].sub + ')' : '');
+                else if (lbl.indexOf('Đồng hồ') !== -1) clockSkewSec = items[i].value;
+                else if (lbl.indexOf('Service Worker') !== -1) swState = items[i].value;
+                else if (lbl.indexOf('Local / Session') !== -1) storageUsage = items[i].value + (items[i].sub ? ' · ' + items[i].sub : '');
+              }
+            }
+          } catch (e) {}
+
+          return {
+            page: pageParam,
+            runtime: '__TAURI_INTERNALS__' in window ? 'Tauri' : ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ? 'PWA' : 'Web'),
+            viewport: window.innerWidth + 'x' + window.innerHeight,
+            online: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
+            authStatus: snap ? snap.authStatus : 'unknown',
+            networkInfo: netTxt || undefined,
+            supabaseConfigured: snap ? Boolean(snap.supabaseConfigured) : undefined,
+            supabaseStatus: supaStatus || undefined,
+            realtimeState: snap && snap.realtime ? ('socket:' + (snap.realtime.socketConnected ? 'open' : 'closed') + ' joined:' + snap.realtime.joined + '/' + snap.realtime.totalChannels + (snap.realtime.errored > 0 ? ' err:' + snap.realtime.errored : '')) : undefined,
+            signalingState: snap && snap.signaling ? ('ws:' + snap.signaling.wsState + ' rt:' + snap.signaling.realtimeInboxState + ' p2p:' + snap.signaling.connectedPeerCount + '/' + snap.signaling.warmPeerCount + ' lan:' + snap.signaling.lanPeerCount) : undefined,
+            hasTurnRelay: snap ? Boolean(snap.hasTurnRelay) : undefined,
+            swState: swState || undefined,
+            clockSkewSec: clockSkewSec || undefined,
+            storageUsage: storageUsage || undefined,
+            jsHeap: heapTxt || undefined,
+            errorCount: capturedErrors.length,
+            slowCount: slowRequests.length,
+            rootCauses: lastDiagRecommendations.slice(0, 6),
+            recentErrors: capturedErrors.slice(0, 5).map(function (e) { return '[' + e.source + '] ' + sanitizeDiagText(e.message); })
+          };
+        }
+
         async function askAssistant(userMessage, attachmentPayload) {
           var recentHistory = history.slice(-16);
+          var pageContext = collectLiveAssistantContext();
 
           try {
             var apiRes = await fetchWithTimeoutClient('/api/ai-assistant', {
@@ -3508,6 +3653,7 @@
               body: JSON.stringify({
                 message: userMessage,
                 history: recentHistory,
+                pageContext: pageContext,
                 attachment: attachmentPayload ? {
                   name: attachmentPayload.name,
                   mimeType: attachmentPayload.mimeType,
@@ -3760,6 +3906,30 @@
               diagCopyBtn.textContent = aiT('diagCopy');
             }, 2200);
           });
+
+          // Add a one-click button to send the deep diagnostics snapshot straight to AI Chat for root-cause analysis
+          var diagActionsWrap = diagCopyBtn.parentElement;
+          if (diagActionsWrap && !document.getElementById('clsend-diag-ask-ai')) {
+            var askAiBtn = document.createElement('button');
+            askAiBtn.type = 'button';
+            askAiBtn.id = 'clsend-diag-ask-ai';
+            askAiBtn.className = 'clsend-diag-btn-secondary';
+            askAiBtn.textContent = 'Phân tích bằng AI';
+            askAiBtn.addEventListener('click', async function () {
+              if (lastDiagGroups.length === 0 && !diagIsScanning) {
+                await runDiagnosticsScan();
+              }
+              var compactReport = buildDiagnosticReportText().slice(0, 1200);
+              setTabMode('chat');
+              if (inputEl) {
+                inputEl.value = 'Hãy phân tích nguyên nhân gốc và cách sửa từ báo cáo chẩn đoán sâu sau của mình:\n' + compactReport;
+              }
+              if (!isSending && typeof handleSendMessage === 'function') {
+                handleSendMessage();
+              }
+            });
+            diagActionsWrap.appendChild(askAiBtn);
+          }
         }
 
         // Drag-and-drop controller for the floating AI button (mouse + touch)

@@ -258,14 +258,15 @@ if (isOAuthPopup) {
       const checkForUpdate = () => {
         registration.update().catch(() => {});
       };
-      checkForUpdate();
+      // Defer initial SW update check so it never competes with first paint / LCP on mobile
+      window.setTimeout(checkForUpdate, 4000);
       window.addEventListener('focus', checkForUpdate);
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
           checkForUpdate();
         }
       });
-      window.setInterval(checkForUpdate, 60 * 1000);
+      window.setInterval(checkForUpdate, 15 * 60 * 1000);
     },
     onNeedRefresh() {
       console.info('PWA content refreshed');
