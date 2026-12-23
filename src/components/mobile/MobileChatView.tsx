@@ -3132,6 +3132,7 @@ export const MobileChatView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setModerationWarning(null)}
+                  aria-label={pick("Đóng cảnh báo", "Dismiss warning", "关闭警告")}
                   className={`p-1 rounded shrink-0 ${isSevereBlock ? 'text-rose-300 hover:text-white' : 'text-slate-400 hover:text-white'}`}
                 >
                   <X className="w-3 h-3" />
@@ -3151,6 +3152,7 @@ export const MobileChatView: React.FC = () => {
               onClick={() => cameraInputRef.current?.click()}
               className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white active:scale-95 transition-[color,transform] duration-150 shrink-0"
               title={pick("Chụp ảnh gửi ngay", "Take photo & send now", "拍照并立即发送")}
+              aria-label={pick("Chụp ảnh gửi ngay", "Take photo & send now", "拍照并立即发送")}
             >
               <Camera className="w-3.5 h-3.5 text-emerald-400" />
             </button>
@@ -3161,6 +3163,7 @@ export const MobileChatView: React.FC = () => {
               onClick={() => fileInputRef.current?.click()}
               className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white active:scale-95 transition-[color,transform] duration-150 shrink-0"
               title={pick("Chọn tệp đính kèm từ thiết bị", "Attach file from device", "从设备添加附件")}
+              aria-label={pick("Chọn tệp đính kèm từ thiết bị", "Attach file from device", "从设备添加附件")}
             >
               <Paperclip className="w-3.5 h-3.5 text-sky-400" />
             </button>
@@ -3171,6 +3174,7 @@ export const MobileChatView: React.FC = () => {
               onClick={() => setIsCloudPickerOpen(true)}
               className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white active:scale-95 transition-[color,transform] duration-150 shrink-0 cursor-pointer"
               title={pick("Chọn tệp từ Kho Cloud", "Select files from Cloud Drive", "从云盘选择文件")}
+              aria-label={pick("Chọn tệp từ Kho Cloud", "Select files from Cloud Drive", "从云盘选择文件")}
             >
               <Cloud className="w-3.5 h-3.5 text-indigo-400" />
             </button>
@@ -3185,6 +3189,7 @@ export const MobileChatView: React.FC = () => {
                   : 'bg-slate-800 border-slate-700 text-emerald-400 hover:text-emerald-300'
               }`}
               title={pick("Mở kho GIF của bạn để tải lên và gửi ngay", "Open your GIF shelf to upload & send", "打开你的 GIF 库以上传并发送")}
+              aria-label={pick("Mở kho GIF", "Open GIF shelf", "打开 GIF 库")}
             >
               GIF
             </button>
@@ -3195,6 +3200,7 @@ export const MobileChatView: React.FC = () => {
               onClick={handlePasteFromClipboard}
               className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white active:scale-95 transition-[color,transform] duration-150 shrink-0"
               title={pick("Dán ảnh hoặc văn bản từ bộ nhớ tạm (Clipboard)", "Paste image or text from clipboard", "从剪贴板粘贴图片或文本")}
+              aria-label={pick("Dán từ bộ nhớ tạm", "Paste from clipboard", "从剪贴板粘贴")}
             >
               <Clipboard className="w-3.5 h-3.5 text-amber-400" />
             </button>
@@ -3217,6 +3223,11 @@ export const MobileChatView: React.FC = () => {
                   ? pick('Đăng thông báo cập nhật mới...', 'Post update announcement...', '发布版本更新公告...')
                   : t('chat.placeholder')
               }
+              aria-label={
+                activeRoomId === PUBLIC_ANNOUNCEMENT_ROOM_ID
+                  ? pick('Đăng thông báo cập nhật mới', 'Post update announcement', '发布版本更新公告')
+                  : pick('Nhập tin nhắn', 'Type a message', '输入消息')
+              }
               className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
             />
 
@@ -3225,6 +3236,8 @@ export const MobileChatView: React.FC = () => {
               type="button"
               onClick={() => handleSendMessage()}
               disabled={!inputText.trim() && attachments.length === 0}
+              title={pick("Gửi tin nhắn", "Send message", "发送消息")}
+              aria-label={pick("Gửi tin nhắn", "Send message", "发送消息")}
               className="p-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-bold will-change-transform transform-gpu select-none transition-transform duration-75 ease-out active:scale-95 active:opacity-90 shrink-0 shadow-sm cursor-pointer"
               style={{ transform: 'translateZ(0)', contain: 'layout paint' }}
             >

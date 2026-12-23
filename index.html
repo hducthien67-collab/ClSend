@@ -4550,7 +4550,7 @@
               : (lastProviderLabel ? lastProviderLabel + ' · ' + aiT('multiLang') : aiT('subtitleMulti'));
           }
 
-          if (isDiag) {
+          if (isDiag && isOpen) {
             runDiagnosticsScan();
           } else if (isOpen) {
             setTimeout(function () {

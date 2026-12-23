@@ -343,7 +343,7 @@ export default async function handler(req: any, res: any) {
 
       res.setHeader('Content-Type', mimeType);
       res.setHeader('Accept-Ranges', 'bytes');
-      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.setHeader('Cache-Control', fileId ? 'public, max-age=31536000, immutable' : 'public, max-age=3600');
       res.setHeader(
         'Content-Disposition',
         `${dispositionType}; filename="${safeAscii || 'file'}"; filename*=UTF-8''${encodeURIComponent(originalName)}`
@@ -396,6 +396,7 @@ export default async function handler(req: any, res: any) {
       const mime = resolveMimeType(originalName, headRes.headers.get('content-type') || 'application/octet-stream');
       res.setHeader('Content-Type', mime);
       res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('Cache-Control', fileId ? 'public, max-age=31536000, immutable' : 'public, max-age=3600');
       if (len) res.setHeader('Content-Length', len);
       res.setHeader(
         'Content-Disposition',
@@ -472,7 +473,7 @@ export default async function handler(req: any, res: any) {
 
     res.setHeader('Content-Type', mimeType);
     res.setHeader('Accept-Ranges', 'bytes');
-    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Cache-Control', fileId ? 'public, max-age=31536000, immutable' : 'public, max-age=3600');
     res.setHeader(
       'Content-Disposition',
       `${dispositionType}; filename="${safeAscii || 'file'}"; filename*=UTF-8''${encodeURIComponent(originalName)}`

@@ -956,7 +956,7 @@ export const MobileChatMessageFeed = React.memo<MobileChatMessageFeedProps>(({
           </button>
         </div>
       ) : visibleMessages.length > 0 ? (
-        <div className="py-2 text-center text-[10px] text-slate-500 font-medium select-none border-b border-slate-800/60 mb-2 flex items-center justify-center gap-1">
+        <div className="py-2 text-center text-[10px] text-slate-400 font-medium select-none border-b border-slate-800/60 mb-2 flex items-center justify-center gap-1">
           <Sparkles className="w-3 h-3 text-amber-400" />
           <span>{t('chat.reached_beginning')}</span>
         </div>
@@ -976,7 +976,7 @@ export const MobileChatMessageFeed = React.memo<MobileChatMessageFeedProps>(({
           ))}
         </div>
       ) : visibleMessages.length === 0 ? (
-        <div className="h-44 flex flex-col items-center justify-center text-center p-4 space-y-2 text-slate-500">
+        <div className="h-44 flex flex-col items-center justify-center text-center p-4 space-y-2 text-slate-400">
           <div className="w-10 h-10 rounded-xl bg-slate-800 text-emerald-400 flex items-center justify-center shadow-inner">
             {activeRoomId === PUBLIC_ANNOUNCEMENT_ROOM_ID ? (
               <Megaphone className="w-5 h-5" />
@@ -990,7 +990,7 @@ export const MobileChatMessageFeed = React.memo<MobileChatMessageFeedProps>(({
                 ? pick('Chưa có thông báo cập nhật nào', 'No update announcements yet', '暂无版本更新公告')
                 : t('chat.empty')}
             </p>
-            <p className="text-[10px] text-slate-500 max-w-xs mt-0.5">
+            <p className="text-[10px] text-slate-400 max-w-xs mt-0.5">
               {activeRoomId === PUBLIC_ANNOUNCEMENT_ROOM_ID
                 ? pick('Các bản cập nhật lớn/nhỏ chính thức từ ClSend sẽ hiển thị tại đây.', 'Official major/minor ClSend updates will appear here.', 'ClSend 官方大小版本更新将在此显示。')
                 : pick('Gửi tin nhắn hoặc đính kèm ảnh bên dưới để bắt đầu!', 'Send a message or attach a file below!', '在下方发送消息或附加文件即可开始！')}
