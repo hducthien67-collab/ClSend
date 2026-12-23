@@ -404,10 +404,18 @@ function isAuthOrNotFoundError(err: unknown): boolean {
 }
 
 function cleanEnvKey(raw: string | undefined): string {
-  return String(raw || '')
-    .trim()
-    .replace(/^["']+|["']+$/g, '')
-    .trim();
+  let s = String(raw || '').trim();
+  // Strip accidental wrapping quotes
+  s = s.replace(/^["']+|["']+$/g, '').trim();
+  // Strip accidental "ENV_NAME=" prefix if user pasted a full .env line
+  if (/^[A-Za-z_][A-Za-z0-9_]*\s*=\s*/.test(s)) {
+    s = s.replace(/^[A-Za-z_][A-Za-z0-9_]*\s*=\s*/, '').trim().replace(/^["']+|["']+$/g, '').trim();
+  }
+  // Strip accidental "Bearer " prefix
+  if (/^bearer\s+/i.test(s)) {
+    s = s.replace(/^bearer\s+/i, '').trim();
+  }
+  return s;
 }
 
 function getUniqueKeys(values: Array<string | undefined>): string[] {
@@ -423,8 +431,57 @@ function getUniqueKeys(values: Array<string | undefined>): string[] {
   return out;
 }
 
+function detectKeyFormatIssue(key: string, expected: 'gemini' | 'groq' | 'openrouter' | 'openai'): string | null {
+  if (!key) return 'missing';
+  if (/\s/.test(key)) return 'contains_whitespace';
+  if (key.length < 16) return 'too_short';
+  const looksGemini = key.startsWith('AIza');
+  const looksGroq = key.startsWith('gsk_');
+  const looksOpenRouter = key.startsWith('sk-or-');
+  const looksOpenAi = key.startsWith('sk-') && !looksOpenRouter;
+
+  if (expected === 'groq') {
+    if (looksGroq) return null;
+    if (looksGemini) return 'wrong_provider(gemini_key_in_groq)';
+    if (looksOpenRouter) return 'wrong_provider(openrouter_key_in_groq)';
+    if (looksOpenAi) return 'wrong_provider(openai_key_in_groq)';
+    return 'unexpected_prefix(need_gsk_)';
+  }
+  if (expected === 'openrouter') {
+    if (looksOpenRouter) return null;
+    if (looksGemini) return 'wrong_provider(gemini_key_in_openrouter)';
+    if (looksGroq) return 'wrong_provider(groq_key_in_openrouter)';
+    if (looksOpenAi) return 'wrong_provider(openai_key_in_openrouter)';
+    return 'unexpected_prefix(need_sk-or-)';
+  }
+  if (expected === 'gemini') {
+    if (looksGemini) return null;
+    if (looksGroq) return 'wrong_provider(groq_key_in_gemini)';
+    if (looksOpenRouter) return 'wrong_provider(openrouter_key_in_gemini)';
+    if (looksOpenAi) return 'wrong_provider(openai_key_in_gemini)';
+    return 'unexpected_prefix(need_AIza)';
+  }
+  if (expected === 'openai') {
+    if (looksOpenAi) return null;
+    if (looksOpenRouter) return 'wrong_provider(openrouter_key_in_openai)';
+    if (looksGroq) return 'wrong_provider(groq_key_in_openai)';
+    if (looksGemini) return 'wrong_provider(gemini_key_in_openai)';
+    return 'unexpected_prefix(need_sk-)';
+  }
+  return null;
+}
+
+function getGeminiApiKeys(): string[] {
+  return getUniqueKeys([
+    process.env.GEMINI_API_KEY,
+    process.env.GOOGLE_API_KEY,
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+    process.env.Gemini,
+  ]);
+}
+
 function getGeminiApiKey(): string {
-  return cleanEnvKey(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY);
+  return getGeminiApiKeys()[0] || '';
 }
 
 function getGroqApiKeys(): string[] {
@@ -443,12 +500,16 @@ function getOpenRouterApiKey(): string {
   return getOpenRouterApiKeys()[0] || '';
 }
 
+function getOpenAiApiKeys(): string[] {
+  return getUniqueKeys([process.env.OPENAI_API_KEY, process.env.OpenAI]);
+}
+
 function getOpenAiApiKey(): string {
-  return cleanEnvKey(process.env.OPENAI_API_KEY);
+  return getOpenAiApiKeys()[0] || '';
 }
 
 function getPollinationsApiKey(): string {
-  return cleanEnvKey(process.env.POLLINATIONS_API_KEY);
+  return cleanEnvKey(process.env.POLLINATIONS_API_KEY || process.env.Pollinations);
 }
 
 function getConfiguredKeyFlags() {
@@ -459,6 +520,59 @@ function getConfiguredKeyFlags() {
     OPENAI_API_KEY: Boolean(getOpenAiApiKey()),
     POLLINATIONS_API_KEY: Boolean(getPollinationsApiKey()),
   };
+}
+
+function getSafeKeyDiagnostics(): string[] {
+  const notes: string[] = [];
+  const groqKey = getGroqApiKey();
+  if (groqKey) {
+    const issue = detectKeyFormatIssue(groqKey, 'groq');
+    if (issue) notes.push(`groq_key:${issue}`);
+  }
+  const orKey = getOpenRouterApiKey();
+  if (orKey) {
+    const issue = detectKeyFormatIssue(orKey, 'openrouter');
+    if (issue) notes.push(`openrouter_key:${issue}`);
+  }
+  const gemKey = getGeminiApiKey();
+  if (gemKey) {
+    const issue = detectKeyFormatIssue(gemKey, 'gemini');
+    if (issue) notes.push(`gemini_key:${issue}`);
+  }
+  const oaiKey = getOpenAiApiKey();
+  if (oaiKey) {
+    const issue = detectKeyFormatIssue(oaiKey, 'openai');
+    if (issue) notes.push(`openai_key:${issue}`);
+  }
+  return notes;
+}
+
+async function extractProviderErrorReason(res: Response): Promise<string> {
+  const base = `http_${res.status}`;
+  try {
+    const raw = (await res.text()).slice(0, 500);
+    if (!raw) return base;
+    let msg = '';
+    if (raw.trim().startsWith('{')) {
+      const parsed = JSON.parse(raw) as { error?: { message?: unknown } | string; message?: unknown };
+      if (typeof parsed.error === 'string') msg = parsed.error;
+      else if (parsed.error && typeof parsed.error === 'object' && typeof parsed.error.message === 'string') {
+        msg = parsed.error.message;
+      } else if (typeof parsed.message === 'string') {
+        msg = parsed.message;
+      }
+    } else {
+      msg = raw;
+    }
+    const clean = msg
+      .replace(/(gsk_[a-zA-Z0-9_-]+|sk-[a-zA-Z0-9_-]+|AIza[a-zA-Z0-9_-]+|Bearer\s+\S+)/gi, '[REDACTED]')
+      .replace(/[\r\n\t]+/g, ' ')
+      .trim()
+      .slice(0, 90);
+    return clean ? `${base}(${clean})` : base;
+  } catch {
+    return base;
+  }
 }
 
 let cachedGenAiClient: GoogleGenAI | null = null;
@@ -625,8 +739,6 @@ async function tryGeminiModel(
   } catch (err) {
     if (isQuotaError(err)) {
       markCooldown(cooldownKey);
-    } else if (isAuthOrNotFoundError(err)) {
-      markCooldown(cooldownKey, null, 300_000);
     }
     return { ok: false, reason: classifyErrorReason(err) };
   } finally {
@@ -691,11 +803,10 @@ async function tryGeminiRest(
         retryAfterSec: parseRetryAfterSec(retryHeader),
       };
     }
-    if (res.status === 401 || res.status === 403 || res.status === 404) {
-      markCooldown(cooldownKey, null, 300_000);
-      return { ok: false, reason: `http_${res.status}` };
+    if (res.status === 404) {
+      markCooldown(cooldownKey, null, 60_000);
     }
-    if (!res.ok) return { ok: false, reason: `http_${res.status}` };
+    if (!res.ok) return { ok: false, reason: await extractProviderErrorReason(res) };
 
     const data = (await res.json()) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
@@ -764,13 +875,11 @@ async function tryGroq(
         };
         continue;
       }
-      if (res.status === 401 || res.status === 403 || res.status === 404) {
-        markCooldown(cooldownKey, null, 300_000);
-        lastOutcome = { ok: false, reason: `http_${res.status}` };
-        continue;
+      if (res.status === 404) {
+        markCooldown(cooldownKey, null, 60_000);
       }
       if (!res.ok) {
-        lastOutcome = { ok: false, reason: `http_${res.status}` };
+        lastOutcome = { ok: false, reason: await extractProviderErrorReason(res) };
         continue;
       }
 
@@ -832,11 +941,10 @@ async function tryOpenAi(
         retryAfterSec: parseRetryAfterSec(retryHeader),
       };
     }
-    if (res.status === 401 || res.status === 403 || res.status === 404) {
-      markCooldown(cooldownKey, null, 300_000);
-      return { ok: false, reason: `http_${res.status}` };
+    if (res.status === 404) {
+      markCooldown(cooldownKey, null, 60_000);
     }
-    if (!res.ok) return { ok: false, reason: `http_${res.status}` };
+    if (!res.ok) return { ok: false, reason: await extractProviderErrorReason(res) };
 
     const data = await res.json();
     const reply = extractOpenAiContent(data);
@@ -852,7 +960,8 @@ async function tryOpenRouter(
   siteUrl: string,
   systemInstruction: string,
   model = 'openrouter/free',
-  timeoutMs = FAST_TIMEOUT_MS
+  timeoutMs = FAST_TIMEOUT_MS,
+  fallbackModels?: string[]
 ): Promise<ProviderOutcome> {
   const apiKeys = getOpenRouterApiKeys();
   if (apiKeys.length === 0) return { ok: false, reason: 'no_key' };
@@ -890,8 +999,13 @@ async function tryOpenRouter(
           },
           body: JSON.stringify({
             model,
+            ...(fallbackModels && fallbackModels.length > 0 ? { models: fallbackModels } : {}),
             messages,
-            max_tokens: 1024,
+            max_tokens: 768,
+            provider: {
+              sort: 'latency',
+              allow_fallbacks: true,
+            },
           }),
         },
         timeoutMs
@@ -907,13 +1021,11 @@ async function tryOpenRouter(
         };
         continue;
       }
-      if (res.status === 401 || res.status === 403 || res.status === 404) {
-        markCooldown(cooldownKey, null, 300_000);
-        lastOutcome = { ok: false, reason: `http_${res.status}` };
-        continue;
+      if (res.status === 404) {
+        markCooldown(cooldownKey, null, 60_000);
       }
       if (!res.ok) {
-        lastOutcome = { ok: false, reason: `http_${res.status}` };
+        lastOutcome = { ok: false, reason: await extractProviderErrorReason(res) };
         continue;
       }
 
@@ -993,8 +1105,7 @@ async function tryPollinations(
         };
       }
       if (apiRes.status === 401 || apiRes.status === 403) {
-        markCooldown(cooldownKey, null, 300_000);
-        return { ok: false, reason: `http_${apiRes.status}` };
+        return { ok: false, reason: await extractProviderErrorReason(apiRes) };
       }
       if (apiRes.ok) {
         const data = await apiRes.json();
@@ -1003,9 +1114,9 @@ async function tryPollinations(
         lastApiReason = 'empty';
       } else {
         if (apiRes.status === 404 || apiRes.status === 400) {
-          markCooldown(modelCooldownKey, null, 120_000);
+          markCooldown(modelCooldownKey, null, 60_000);
         }
-        lastApiReason = `http_${apiRes.status}`;
+        lastApiReason = await extractProviderErrorReason(apiRes);
       }
     } catch (err) {
       lastApiReason = classifyErrorReason(err);
@@ -1155,12 +1266,12 @@ export async function runAiAssistant(params: {
     {
       provider: 'groq',
       model: 'llama-3.1-8b-instant',
-      run: (t) => tryGroq(effectiveMessage, history, 'llama-3.1-8b-instant', systemInstruction, 1024, t),
+      run: (t) => tryGroq(effectiveMessage, history, 'llama-3.1-8b-instant', systemInstruction, 800, t),
     },
     {
       provider: 'groq',
       model: 'llama-3.3-70b-versatile',
-      run: (t) => tryGroq(effectiveMessage, history, 'llama-3.3-70b-versatile', systemInstruction, 1024, t),
+      run: (t) => tryGroq(effectiveMessage, history, 'llama-3.3-70b-versatile', systemInstruction, 800, t),
     },
     {
       provider: 'gemini',
@@ -1172,13 +1283,27 @@ export async function runAiAssistant(params: {
     },
     {
       provider: 'openrouter',
+      model: 'meta-llama/llama-3.2-3b-instruct:free',
+      run: (t) =>
+        tryOpenRouter(
+          effectiveMessage,
+          history,
+          siteUrl,
+          systemInstruction,
+          'meta-llama/llama-3.2-3b-instruct:free',
+          t,
+          ['meta-llama/llama-3.2-3b-instruct:free', 'nvidia/nemotron-3.5-lightning:free', 'openrouter/free']
+        ),
+    },
+    {
+      provider: 'openrouter',
       model: 'openrouter/free',
       run: (t) => tryOpenRouter(effectiveMessage, history, siteUrl, systemInstruction, 'openrouter/free', t),
     },
     {
       provider: 'openai',
       model: 'gpt-4o-mini',
-      run: (t) => tryOpenAi(effectiveMessage, history, 'gpt-4o-mini', systemInstruction, 1024, t),
+      run: (t) => tryOpenAi(effectiveMessage, history, 'gpt-4o-mini', systemInstruction, 800, t),
     },
     {
       provider: 'pollinations',
@@ -1191,10 +1316,14 @@ export async function runAiAssistant(params: {
   const failedConfiguredStatus: string[] = [];
   let maxRetryAfterSec: number | undefined;
   let groqAuthFailed = false;
+  let openRouterAuthFailed = false;
 
   for (let i = 0; i < attempts.length; i++) {
     const attempt = attempts[i];
     if (attempt.provider === 'groq' && groqAuthFailed) {
+      continue;
+    }
+    if (attempt.provider === 'openrouter' && openRouterAuthFailed) {
       continue;
     }
     const remainingMs = totalBudgetMs - (Date.now() - startMs);
@@ -1202,8 +1331,10 @@ export async function runAiAssistant(params: {
       failedConfiguredStatus.push('budget_exceeded');
       break;
     }
-    // OpenRouter free router often takes 4-7s; let it use remaining budget (up to 7.2s) if prior providers failed fast
-    const maxPerAttempt = attempt.provider === 'openrouter' ? Math.max(timeoutForText, 7_200) : timeoutForText;
+    // Split OpenRouter attempts cleanly so a single slow free endpoint can't burn the entire 8.5s budget
+    const maxPerAttempt = attempt.provider === 'openrouter'
+      ? (attempt.model === 'openrouter/free' ? Math.max(timeoutForText, 4_200) : timeoutForText)
+      : timeoutForText;
     const attemptTimeoutMs = Math.min(maxPerAttempt, remainingMs);
     const outcome = await attempt.run(attemptTimeoutMs);
     if (outcome.ok) {
@@ -1218,8 +1349,12 @@ export async function runAiAssistant(params: {
       };
       return { status: 200, body: result as unknown as Record<string, unknown> };
     }
-    if (attempt.provider === 'groq' && (outcome.reason === 'http_401' || outcome.reason === 'http_403')) {
+    const isAuthFailure = outcome.reason.startsWith('http_401') || outcome.reason.startsWith('http_403');
+    if (attempt.provider === 'groq' && isAuthFailure) {
       groqAuthFailed = true;
+    }
+    if (attempt.provider === 'openrouter' && isAuthFailure) {
+      openRouterAuthFailed = true;
     }
     const label = `${attempt.provider}/${attempt.model}:${outcome.reason}`;
     providerStatus.push(label);
@@ -1233,14 +1368,16 @@ export async function runAiAssistant(params: {
     }
   }
 
-  console.warn('[ai-assistant] all configured keys failed:', failedConfiguredStatus.join(', '));
+  const keyDiagnostics = getSafeKeyDiagnostics();
+  console.warn('[ai-assistant] all configured keys failed:', failedConfiguredStatus.join(', '), keyDiagnostics.join(', '));
 
   const detailText = failedConfiguredStatus.length > 0
     ? failedConfiguredStatus.join(', ')
     : providerStatus.join(', ');
+  const diagSuffix = keyDiagnostics.length > 0 ? ` | Kiểm tra key: ${keyDiagnostics.join(', ')}` : '';
   const errorMessage = maxRetryAfterSec
-    ? `Tất cả API Key AI trên server đang lỗi hoặc bị giới hạn (thử lại sau ~${maxRetryAfterSec}s). Chi tiết: ${detailText}`
-    : `Tất cả API Key AI trên server đều thất bại. Chi tiết: ${detailText}`;
+    ? `Tất cả API Key AI trên server đang lỗi hoặc bị giới hạn (thử lại sau ~${maxRetryAfterSec}s). Chi tiết: ${detailText}${diagSuffix}`
+    : `Tất cả API Key AI trên server đều thất bại. Chi tiết: ${detailText}${diagSuffix}`;
 
   return {
     status: 503,
@@ -1252,6 +1389,7 @@ export async function runAiAssistant(params: {
       ...(maxRetryAfterSec ? { retryAfterSeconds: maxRetryAfterSec } : {}),
       providerStatus: failedConfiguredStatus.length > 0 ? failedConfiguredStatus : providerStatus,
       configuredKeys,
+      ...(keyDiagnostics.length > 0 ? { keyDiagnostics } : {}),
     },
   };
 }
