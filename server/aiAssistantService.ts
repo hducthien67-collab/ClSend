@@ -20,7 +20,7 @@ interface PreparedAttachment {
   truncated?: boolean;
 }
 
-export type AssistantProviderId = 'groq' | 'gemini' | 'openrouter' | 'gemma' | 'pollinations';
+export type AssistantProviderId = 'groq' | 'gemini' | 'openrouter' | 'openai' | 'gemma' | 'pollinations';
 
 export interface AssistantResult {
   success: boolean;
@@ -399,11 +399,41 @@ function isAuthOrNotFoundError(err: unknown): boolean {
   return msg.includes('404') || msg.includes('not found') || msg.includes('api_key_invalid');
 }
 
+function getGeminiApiKey(): string {
+  return (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+}
+
+function getGroqApiKey(): string {
+  return (process.env.GROQ_API_KEY || process.env.Groq || '').trim();
+}
+
+function getOpenRouterApiKey(): string {
+  return (process.env.OPENROUTER_API_KEY || process.env.OpenRouter || '').trim();
+}
+
+function getOpenAiApiKey(): string {
+  return (process.env.OPENAI_API_KEY || '').trim();
+}
+
+function getPollinationsApiKey(): string {
+  return (process.env.POLLINATIONS_API_KEY || '').trim();
+}
+
+function getConfiguredKeyFlags() {
+  return {
+    GEMINI_API_KEY: Boolean(getGeminiApiKey()),
+    GROQ_API_KEY: Boolean(getGroqApiKey()),
+    OPENROUTER_API_KEY: Boolean(getOpenRouterApiKey()),
+    OPENAI_API_KEY: Boolean(getOpenAiApiKey()),
+    POLLINATIONS_API_KEY: Boolean(getPollinationsApiKey()),
+  };
+}
+
 let cachedGenAiClient: GoogleGenAI | null = null;
 let cachedGenAiKey = '';
 
 function getGenAiClient(): GoogleGenAI | null {
-  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  const apiKey = getGeminiApiKey();
   if (!apiKey) return null;
   if (!cachedGenAiClient || cachedGenAiKey !== apiKey) {
     cachedGenAiClient = new GoogleGenAI({
@@ -572,6 +602,79 @@ async function tryGeminiModel(
   }
 }
 
+async function tryGeminiRest(
+  userMessage: string,
+  history: AssistantChatMessage[],
+  model: string,
+  systemInstruction: string,
+  options?: { timeoutMs?: number; pdfBase64?: string; pdfName?: string }
+): Promise<ProviderOutcome> {
+  const apiKey = getGeminiApiKey();
+  if (!apiKey) return { ok: false, reason: 'no_key' };
+
+  const cooldownKey = `google-rest:${model}`;
+  if (isCoolingDown(cooldownKey)) return { ok: false, reason: 'cooldown' };
+
+  const timeoutMs = options?.timeoutMs ?? (options?.pdfBase64 ? DOC_TIMEOUT_MS : FAST_TIMEOUT_MS);
+  const contents = [
+    ...history.slice(-10).map((m) => ({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: m.content }],
+    })),
+    {
+      role: 'user',
+      parts: options?.pdfBase64
+        ? [
+            { inline_data: { mime_type: 'application/pdf', data: options.pdfBase64 } },
+            { text: `Tên tệp PDF: ${options.pdfName || 'document.pdf'}\n\n${userMessage}` },
+          ]
+        : [{ text: userMessage }],
+    },
+  ];
+
+  try {
+    const res = await fetchWithTimeout(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: systemInstruction }] },
+          contents,
+          generationConfig: { maxOutputTokens: 1536 },
+        }),
+      },
+      timeoutMs
+    );
+
+    if (res.status === 429 || res.status === 402) {
+      const retryHeader = res.headers.get('Retry-After');
+      markCooldown(cooldownKey, retryHeader);
+      return {
+        ok: false,
+        reason: res.status === 429 ? 'rate_limited_429' : 'http_402',
+        retryAfterSec: parseRetryAfterSec(retryHeader),
+      };
+    }
+    if (res.status === 401 || res.status === 403 || res.status === 404) {
+      markCooldown(cooldownKey, null, 300_000);
+      return { ok: false, reason: `http_${res.status}` };
+    }
+    if (!res.ok) return { ok: false, reason: `http_${res.status}` };
+
+    const data = (await res.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    const text = (data.candidates?.[0]?.content?.parts || [])
+      .map((p) => (typeof p?.text === 'string' ? p.text : ''))
+      .join('')
+      .trim();
+    return text ? { ok: true, text } : { ok: false, reason: 'empty' };
+  } catch (err) {
+    return { ok: false, reason: classifyErrorReason(err) };
+  }
+}
+
 async function tryGroq(
   userMessage: string,
   history: AssistantChatMessage[],
@@ -580,7 +683,7 @@ async function tryGroq(
   maxTokens = 1024,
   timeoutMs = FAST_TIMEOUT_MS
 ): Promise<ProviderOutcome> {
-  const apiKey = (process.env.GROQ_API_KEY || '').trim();
+  const apiKey = getGroqApiKey();
   if (!apiKey) return { ok: false, reason: 'no_key' };
 
   const cooldownKey = `groq:${model}`;
@@ -615,7 +718,68 @@ async function tryGroq(
       markCooldown(cooldownKey, retryHeader);
       return {
         ok: false,
-        reason: res.status === 429 ? 'rate_limited' : 'http_402',
+        reason: res.status === 429 ? 'rate_limited_429' : 'http_402',
+        retryAfterSec: parseRetryAfterSec(retryHeader),
+      };
+    }
+    if (res.status === 401 || res.status === 403 || res.status === 404) {
+      markCooldown(cooldownKey, null, 300_000);
+      return { ok: false, reason: `http_${res.status}` };
+    }
+    if (!res.ok) return { ok: false, reason: `http_${res.status}` };
+
+    const data = await res.json();
+    const reply = extractOpenAiContent(data);
+    return reply ? { ok: true, text: reply } : { ok: false, reason: 'empty' };
+  } catch (err) {
+    return { ok: false, reason: classifyErrorReason(err) };
+  }
+}
+
+async function tryOpenAi(
+  userMessage: string,
+  history: AssistantChatMessage[],
+  model: string,
+  systemInstruction: string,
+  maxTokens = 1024,
+  timeoutMs = FAST_TIMEOUT_MS
+): Promise<ProviderOutcome> {
+  const apiKey = getOpenAiApiKey();
+  if (!apiKey) return { ok: false, reason: 'no_key' };
+
+  const cooldownKey = `openai:${model}`;
+  if (isCoolingDown(cooldownKey)) return { ok: false, reason: 'cooldown' };
+
+  const messages = [
+    { role: 'system', content: systemInstruction },
+    ...history.slice(-10),
+    { role: 'user', content: userMessage },
+  ];
+
+  try {
+    const res = await fetchWithTimeout(
+      'https://api.openai.com/v1/chat/completions',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages,
+          max_tokens: maxTokens,
+        }),
+      },
+      timeoutMs
+    );
+
+    if (res.status === 429 || res.status === 402) {
+      const retryHeader = res.headers.get('Retry-After');
+      markCooldown(cooldownKey, retryHeader);
+      return {
+        ok: false,
+        reason: res.status === 429 ? 'rate_limited_429' : 'http_402',
         retryAfterSec: parseRetryAfterSec(retryHeader),
       };
     }
@@ -641,7 +805,7 @@ async function tryOpenRouter(
   model = 'openrouter/free',
   timeoutMs = FAST_TIMEOUT_MS
 ): Promise<ProviderOutcome> {
-  const apiKey = (process.env.OPENROUTER_API_KEY || '').trim();
+  const apiKey = getOpenRouterApiKey();
   if (!apiKey) return { ok: false, reason: 'no_key' };
 
   const cooldownKey = `openrouter:${model}`;
@@ -707,8 +871,11 @@ async function tryPollinations(
   systemInstruction: string,
   timeoutMs = FAST_TIMEOUT_MS
 ): Promise<ProviderOutcome> {
-  const pollApiKey = (process.env.POLLINATIONS_API_KEY || '').trim();
-  const cooldownKey = pollApiKey ? 'pollinations:gen' : 'pollinations:free';
+  const pollApiKey = getPollinationsApiKey();
+  // Never call anonymous text.pollinations.ai Classic API (returns HTTP 503 constantly)
+  if (!pollApiKey) return { ok: false, reason: 'no_key' };
+
+  const cooldownKey = 'pollinations:gen';
   const cooldownUntil = providerCooldownUntil.get(cooldownKey);
   if (cooldownUntil && Date.now() < cooldownUntil) {
     return {
@@ -721,113 +888,68 @@ async function tryPollinations(
     return { ok: false, reason: 'cooldown' };
   }
 
-  // Preferred path when POLLINATIONS_API_KEY is configured: OpenAI-compatible gen.pollinations.ai endpoint
-  // Do NOT fall through to legacy anonymous GET when a secret key is present.
-  if (pollApiKey) {
-    const modelsToTry = ['openai', 'deepseek-flash'];
-    let lastApiReason = 'network_error';
-    let lastRetryAfterSec: number | undefined;
+  const modelsToTry = ['openai', 'deepseek-flash'];
+  let lastApiReason = 'network_error';
+  let lastRetryAfterSec: number | undefined;
 
-    for (const modelId of modelsToTry) {
-      const modelCooldownKey = `pollinations:gen:${modelId}`;
-      if (isCoolingDown(modelCooldownKey)) {
-        lastApiReason = 'cooldown';
-        continue;
-      }
-      try {
-        const apiRes = await fetchWithTimeout(
-          'https://gen.pollinations.ai/v1/chat/completions',
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${pollApiKey}`,
-            },
-            body: JSON.stringify({
-              model: modelId,
-              messages: [
-                { role: 'system', content: systemInstruction },
-                ...history.slice(-10),
-                { role: 'user', content: userMessage.slice(0, 30_000) },
-              ],
-              max_tokens: 1024,
-            }),
+  for (const modelId of modelsToTry) {
+    const modelCooldownKey = `pollinations:gen:${modelId}`;
+    if (isCoolingDown(modelCooldownKey)) {
+      lastApiReason = 'cooldown';
+      continue;
+    }
+    try {
+      const apiRes = await fetchWithTimeout(
+        'https://gen.pollinations.ai/v1/chat/completions',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${pollApiKey}`,
           },
-          timeoutMs
-        );
-        if (apiRes.status === 429 || apiRes.status === 402) {
-          const retryHeader = apiRes.headers.get('Retry-After');
-          markCooldown(cooldownKey, retryHeader);
-          lastRetryAfterSec = parseRetryAfterSec(retryHeader);
-          return {
-            ok: false,
-            reason: apiRes.status === 429 ? 'rate_limited' : 'http_402',
-            retryAfterSec: lastRetryAfterSec,
-          };
-        }
-        if (apiRes.status === 401 || apiRes.status === 403) {
-          markCooldown(cooldownKey, null, 300_000);
-          return { ok: false, reason: `http_${apiRes.status}` };
-        }
-        if (apiRes.ok) {
-          const data = await apiRes.json();
-          const reply = extractOpenAiContent(data);
-          if (reply) return { ok: true, text: reply };
-          lastApiReason = 'empty';
-        } else {
-          if (apiRes.status === 404 || apiRes.status === 400) {
-            markCooldown(modelCooldownKey, null, 120_000);
-          }
-          lastApiReason = `http_${apiRes.status}`;
-        }
-      } catch (err) {
-        lastApiReason = classifyErrorReason(err);
+          body: JSON.stringify({
+            model: modelId,
+            messages: [
+              { role: 'system', content: systemInstruction },
+              ...history.slice(-10),
+              { role: 'user', content: userMessage.slice(0, 30_000) },
+            ],
+            max_tokens: 1024,
+          }),
+        },
+        timeoutMs
+      );
+      if (apiRes.status === 429 || apiRes.status === 402) {
+        const retryHeader = apiRes.headers.get('Retry-After');
+        markCooldown(cooldownKey, retryHeader);
+        lastRetryAfterSec = parseRetryAfterSec(retryHeader);
+        return {
+          ok: false,
+          reason: apiRes.status === 429 ? 'rate_limited_429' : 'http_402',
+          retryAfterSec: lastRetryAfterSec,
+        };
       }
+      if (apiRes.status === 401 || apiRes.status === 403) {
+        markCooldown(cooldownKey, null, 300_000);
+        return { ok: false, reason: `http_${apiRes.status}` };
+      }
+      if (apiRes.ok) {
+        const data = await apiRes.json();
+        const reply = extractOpenAiContent(data);
+        if (reply) return { ok: true, text: reply };
+        lastApiReason = 'empty';
+      } else {
+        if (apiRes.status === 404 || apiRes.status === 400) {
+          markCooldown(modelCooldownKey, null, 120_000);
+        }
+        lastApiReason = `http_${apiRes.status}`;
+      }
+    } catch (err) {
+      lastApiReason = classifyErrorReason(err);
     }
-
-    return { ok: false, reason: lastApiReason, ...(lastRetryAfterSec ? { retryAfterSec: lastRetryAfterSec } : {}) };
   }
 
-  // Anonymous fallback: use GET endpoint directly (Pollinations legacy POST endpoints reject model aliases with HTTP 400)
-  let lastReason = 'network_error';
-  try {
-    const shortMsg = userMessage.slice(0, 1400);
-    const shortSys =
-      'You are the helpful virtual assistant for ClSend (LAN/P2P/Cloud file transfer, chat rooms, Cloud Drive, PWA). ' +
-      'STRICT RULE: Reply ONLY in the exact language of the user message below. Never force Vietnamese or English if the message uses another language. ' +
-      'Keep the answer clear and concise in Markdown.';
-    const getUrl =
-      'https://text.pollinations.ai/' +
-      encodeURIComponent(shortMsg) +
-      '?system=' +
-      encodeURIComponent(shortSys);
-    const getRes = await fetchWithTimeout(getUrl, { method: 'GET' }, POLLINATIONS_TIMEOUT_MS);
-    if (getRes.status === 429 || getRes.status === 402) {
-      const retryHeader = getRes.headers.get('Retry-After');
-      markCooldown(cooldownKey, retryHeader);
-      return {
-        ok: false,
-        reason: getRes.status === 429 ? 'rate_limited' : 'http_402',
-        retryAfterSec: parseRetryAfterSec(retryHeader),
-      };
-    }
-    if (getRes.ok) {
-      const text = parsePollinationsText(await getRes.text());
-      if (text) return { ok: true, text };
-      lastReason = 'empty';
-    } else {
-      const errBody = await getRes.text().catch(() => '');
-      if (getRes.status === 400 && /invalid model/i.test(errBody)) {
-        markCooldown(cooldownKey, null, 120_000);
-        return { ok: false, reason: 'pollinations_model_error' };
-      }
-      lastReason = `http_${getRes.status}`;
-    }
-  } catch (err) {
-    lastReason = classifyErrorReason(err);
-  }
-
-  return { ok: false, reason: lastReason };
+  return { ok: false, reason: lastApiReason, ...(lastRetryAfterSec ? { retryAfterSec: lastRetryAfterSec } : {}) };
 }
 
 export async function runAiAssistant(params: {
@@ -875,15 +997,33 @@ export async function runAiAssistant(params: {
   const siteUrl = String(params.siteUrl || '').trim();
   const systemInstruction = buildSystemInstructionWithHint(params.pageContext);
 
-  // If PDF is attached, route directly through Gemini multimodal document models
+  // If PDF is attached, route directly through official Gemini multimodal models
   if (attachment?.kind === 'pdf' && attachment.base64) {
+    const pdfStatus: string[] = [];
+    const restPdf = await tryGeminiRest(baseQuestion, history, 'gemini-2.5-flash', systemInstruction, {
+      pdfBase64: attachment.base64,
+      pdfName: attachment.name,
+      timeoutMs: DOC_TIMEOUT_MS,
+    });
+    if (restPdf.ok) {
+      const result: AssistantResult = {
+        success: true,
+        reply: restPdf.text,
+        provider: 'gemini',
+        model: 'gemini-2.5-flash',
+        fallbackUsed: false,
+        latencyMs: Date.now() - startMs,
+        attachmentName: attachment.name,
+      };
+      return { status: 200, body: result as unknown as Record<string, unknown> };
+    }
+    pdfStatus.push(`gemini/gemini-2.5-flash:${restPdf.reason}`);
+
     const pdfAttempts: Array<{ provider: AssistantProviderId; model: string }> = [
       { provider: 'gemini', model: 'gemini-3.5-flash-lite' },
       { provider: 'gemini', model: 'gemini-helium' },
     ];
-    const pdfStatus: string[] = [];
-    for (let i = 0; i < pdfAttempts.length; i++) {
-      const a = pdfAttempts[i];
+    for (const a of pdfAttempts) {
       const outcome = await tryGeminiModel(baseQuestion, history, a.model, systemInstruction, {
         pdfBase64: attachment.base64,
         pdfName: attachment.name,
@@ -895,21 +1035,23 @@ export async function runAiAssistant(params: {
           reply: outcome.text,
           provider: a.provider,
           model: a.model,
-          fallbackUsed: i > 0,
+          fallbackUsed: true,
           latencyMs: Date.now() - startMs,
           attachmentName: attachment.name,
         };
         return { status: 200, body: result as unknown as Record<string, unknown> };
       }
-      pdfStatus.push(`${a.model}:${outcome.reason}`);
+      pdfStatus.push(`${a.provider}/${a.model}:${outcome.reason}`);
     }
     console.warn('[ai-assistant] PDF unavailable:', pdfStatus.join(', '));
     return {
       status: 503,
       body: {
         success: false,
-        error: 'Chưa thể đọc tệp PDF lúc này (hệ thống đang bận). Bạn thử lại sau ít giây nhé!',
+        clientFallbackRecommended: false,
+        error: `Không đọc được tệp PDF từ máy chủ AI. Chi tiết lỗi: ${pdfStatus.join(', ')}.`,
         providerStatus: pdfStatus,
+        configuredKeys: getConfiguredKeyFlags(),
       },
     };
   }
@@ -922,35 +1064,38 @@ export async function runAiAssistant(params: {
 
   const isDocRequest = Boolean(attachment);
   const timeoutForText = isDocRequest ? DOC_TIMEOUT_MS : FAST_TIMEOUT_MS;
-  const hasServerApiKeys = Boolean(
-    (process.env.GROQ_API_KEY || '').trim() ||
-    (process.env.GEMINI_API_KEY || '').trim() ||
-    (process.env.OPENROUTER_API_KEY || '').trim() ||
-    (process.env.POLLINATIONS_API_KEY || '').trim()
-  );
+  const configuredKeys = getConfiguredKeyFlags();
+  const hasServerApiKeys = Object.values(configuredKeys).some(Boolean);
 
-  // When no server AI keys are configured on serverless hosts (e.g. Vercel shared IP),
-  // hand text-only chats straight back to the browser so it uses the visitor's own IP
-  // immediately instead of hitting shared-IP 402/429 limits and returning HTTP 503.
-  if (!hasServerApiKeys && !isDocRequest) {
+  if (!hasServerApiKeys) {
     return {
-      status: 200,
+      status: 503,
       body: {
         success: false,
-        clientFallbackRecommended: true,
-        error: 'Đang chuyển sang kết nối AI trực tiếp trên trình duyệt...',
+        clientFallbackRecommended: false,
+        error:
+          'Máy chủ chưa phát hiện API Key nào trong biến môi trường Vercel (cần một trong: `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `POLLINATIONS_API_KEY`). Hãy kiểm tra tên biến và Redeploy trên Vercel.',
         providerStatus: ['no_server_keys'],
+        configuredKeys,
       },
     };
   }
 
-  // Ordered by real-world latency & free-tier headroom:
-  // Groq fast LPUs -> Gemini 3.5 Flash Lite (~0.8s) -> OpenRouter free -> Gemini Helium (~2.7s) -> Gemma 4 -> Pollinations
+  // 100% official API keys on Vercel first (NO anonymous text.pollinations.ai Classic API):
+  // Gemini 2.5 Flash REST -> Groq LPU -> OpenRouter -> OpenAI -> Gemini SDK models -> Keyed Pollinations
   const attempts: Array<{
     provider: AssistantProviderId;
     model: string;
     run: () => Promise<ProviderOutcome>;
   }> = [
+    {
+      provider: 'gemini',
+      model: 'gemini-2.5-flash',
+      run: () =>
+        tryGeminiRest(effectiveMessage, history, 'gemini-2.5-flash', systemInstruction, {
+          timeoutMs: timeoutForText,
+        }),
+    },
     {
       provider: 'groq',
       model: 'llama-3.3-70b-versatile',
@@ -962,9 +1107,14 @@ export async function runAiAssistant(params: {
       run: () => tryGroq(effectiveMessage, history, 'llama-3.1-8b-instant', systemInstruction, 1024, timeoutForText),
     },
     {
-      provider: 'groq',
-      model: 'openai/gpt-oss-120b',
-      run: () => tryGroq(effectiveMessage, history, 'openai/gpt-oss-120b', systemInstruction, 1536, timeoutForText),
+      provider: 'openrouter',
+      model: 'openrouter/free',
+      run: () => tryOpenRouter(effectiveMessage, history, siteUrl, systemInstruction, 'openrouter/free', timeoutForText),
+    },
+    {
+      provider: 'openai',
+      model: 'gpt-4o-mini',
+      run: () => tryOpenAi(effectiveMessage, history, 'gpt-4o-mini', systemInstruction, 1024, timeoutForText),
     },
     {
       provider: 'gemini',
@@ -973,11 +1123,6 @@ export async function runAiAssistant(params: {
         tryGeminiModel(effectiveMessage, history, 'gemini-3.5-flash-lite', systemInstruction, {
           timeoutMs: timeoutForText,
         }),
-    },
-    {
-      provider: 'openrouter',
-      model: 'openrouter/free',
-      run: () => tryOpenRouter(effectiveMessage, history, siteUrl, systemInstruction, 'openrouter/free', timeoutForText),
     },
     {
       provider: 'gemini',
@@ -1004,8 +1149,8 @@ export async function runAiAssistant(params: {
   ];
 
   const providerStatus: string[] = [];
+  const failedConfiguredStatus: string[] = [];
   let maxRetryAfterSec: number | undefined;
-  let hasConfiguredKey = false;
 
   for (let i = 0; i < attempts.length; i++) {
     const attempt = attempts[i];
@@ -1022,51 +1167,37 @@ export async function runAiAssistant(params: {
       };
       return { status: 200, body: result as unknown as Record<string, unknown> };
     }
-    const isPollinationsKeyed =
-      attempt.provider === 'pollinations' && Boolean((process.env.POLLINATIONS_API_KEY || '').trim());
-    if ((attempt.provider !== 'pollinations' || isPollinationsKeyed) && outcome.reason !== 'no_key') {
-      hasConfiguredKey = true;
+    const label = `${attempt.provider}/${attempt.model}:${outcome.reason}`;
+    providerStatus.push(label);
+    if (outcome.reason !== 'no_key') {
+      failedConfiguredStatus.push(label);
     }
     if (outcome.retryAfterSec) {
       maxRetryAfterSec = maxRetryAfterSec
         ? Math.min(maxRetryAfterSec, outcome.retryAfterSec)
         : outcome.retryAfterSec;
     }
-    providerStatus.push(`${attempt.provider}/${attempt.model}:${outcome.reason}`);
   }
 
-  console.warn(
-    `[ai-assistant] unavailable (${hasConfiguredKey ? 'keys-present' : 'no-api-keys'})`,
-    providerStatus.join(', ')
-  );
+  console.warn('[ai-assistant] all configured keys failed:', failedConfiguredStatus.join(', '));
 
+  const detailText = failedConfiguredStatus.length > 0
+    ? failedConfiguredStatus.join(', ')
+    : providerStatus.join(', ');
   const errorMessage = maxRetryAfterSec
-    ? `Các nguồn AI hiện đang tạm giới hạn lượt (vui lòng đợi khoảng ${maxRetryAfterSec} giây rồi thử lại nhé!).`
-    : 'Các nguồn AI hiện đang tạm bận hoặc hết lượt. Bạn thử lại sau ít giây nhé!';
-
-  if (!isDocRequest) {
-    return {
-      status: 200,
-      retryAfterSec: maxRetryAfterSec,
-      body: {
-        success: false,
-        error: errorMessage,
-        ...(maxRetryAfterSec ? { retryAfterSeconds: maxRetryAfterSec } : {}),
-        clientFallbackRecommended: true,
-        providerStatus,
-      },
-    };
-  }
+    ? `Tất cả API Key AI trên server đang lỗi hoặc bị giới hạn (thử lại sau ~${maxRetryAfterSec}s). Chi tiết: ${detailText}`
+    : `Tất cả API Key AI trên server đều thất bại. Chi tiết: ${detailText}`;
 
   return {
     status: 503,
     retryAfterSec: maxRetryAfterSec,
     body: {
       success: false,
+      clientFallbackRecommended: false,
       error: errorMessage,
       ...(maxRetryAfterSec ? { retryAfterSeconds: maxRetryAfterSec } : {}),
-      clientFallbackRecommended: false,
-      providerStatus,
+      providerStatus: failedConfiguredStatus.length > 0 ? failedConfiguredStatus : providerStatus,
+      configuredKeys,
     },
   };
 }

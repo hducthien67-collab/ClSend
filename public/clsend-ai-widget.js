@@ -1071,6 +1071,7 @@
           groq: 'Groq',
           gemini: 'Gemini',
           openrouter: 'OpenRouter',
+          openai: 'OpenAI',
           gemma: 'Gemma 4',
           pollinations: 'Pollinations'
         };
@@ -3673,33 +3674,20 @@
                 }
                 return String(payload.reply).trim();
               }
-              var canClientFallback =
-                !attachmentPayload &&
-                (apiRes.status === 503 || (payload && payload.clientFallbackRecommended === true));
-              if (payload && payload.error && !canClientFallback) {
+              if (payload && payload.error) {
                 return String(payload.error);
               }
-              if (canClientFallback) {
-                lastProviderLabel = 'Pollinations';
-                if (subtitleEl && activeTabMode !== 'diag') {
-                  subtitleEl.textContent = 'Pollinations · ' + aiT('multiLang');
-                }
-                return await askPollinationsAI(userMessage);
-              }
+              return apiRes.status >= 400
+                ? ('Máy chủ AI trả về lỗi HTTP ' + apiRes.status + '. Vui lòng kiểm tra API Key trên Vercel.')
+                : aiT('emptyReplyError');
             }
+            return 'Máy chủ /api/ai-assistant trả về dữ liệu không hợp lệ (HTTP ' + apiRes.status + '). Kiểm tra cấu hình route API trên Vercel.';
           } catch (apiErr) {
-            // Fall back to direct client AI or instant ClSend FAQ if backend route is unreachable
+            if (attachmentPayload) {
+              return aiT('serverFileError');
+            }
+            return 'Không thể kết nối tới máy chủ /api/ai-assistant (' + (apiErr && apiErr.name === 'AbortError' ? 'quá thời gian chờ' : 'lỗi mạng') + '). Vui lòng thử lại sau giây lát.';
           }
-
-          if (attachmentPayload) {
-            return aiT('serverFileError');
-          }
-
-          lastProviderLabel = 'Pollinations';
-          if (subtitleEl && activeTabMode !== 'diag') {
-            subtitleEl.textContent = 'Pollinations · ' + aiT('multiLang');
-          }
-          return await askPollinationsAI(userMessage);
         }
 
         async function sendQuickPrompt(promptText) {
