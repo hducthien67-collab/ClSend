@@ -403,24 +403,52 @@ function isAuthOrNotFoundError(err: unknown): boolean {
   return msg.includes('404') || msg.includes('not found') || msg.includes('api_key_invalid');
 }
 
+function cleanEnvKey(raw: string | undefined): string {
+  return String(raw || '')
+    .trim()
+    .replace(/^["']+|["']+$/g, '')
+    .trim();
+}
+
+function getUniqueKeys(values: Array<string | undefined>): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of values) {
+    const cleaned = cleanEnvKey(raw);
+    if (cleaned && !seen.has(cleaned)) {
+      seen.add(cleaned);
+      out.push(cleaned);
+    }
+  }
+  return out;
+}
+
 function getGeminiApiKey(): string {
-  return (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+  return cleanEnvKey(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY);
+}
+
+function getGroqApiKeys(): string[] {
+  return getUniqueKeys([process.env.GROQ_API_KEY, process.env.Groq]);
 }
 
 function getGroqApiKey(): string {
-  return (process.env.GROQ_API_KEY || process.env.Groq || '').trim();
+  return getGroqApiKeys()[0] || '';
+}
+
+function getOpenRouterApiKeys(): string[] {
+  return getUniqueKeys([process.env.OPENROUTER_API_KEY, process.env.OpenRouter]);
 }
 
 function getOpenRouterApiKey(): string {
-  return (process.env.OPENROUTER_API_KEY || process.env.OpenRouter || '').trim();
+  return getOpenRouterApiKeys()[0] || '';
 }
 
 function getOpenAiApiKey(): string {
-  return (process.env.OPENAI_API_KEY || '').trim();
+  return cleanEnvKey(process.env.OPENAI_API_KEY);
 }
 
 function getPollinationsApiKey(): string {
-  return (process.env.POLLINATIONS_API_KEY || '').trim();
+  return cleanEnvKey(process.env.POLLINATIONS_API_KEY);
 }
 
 function getConfiguredKeyFlags() {
@@ -690,11 +718,8 @@ async function tryGroq(
   maxTokens = 1024,
   timeoutMs = FAST_TIMEOUT_MS
 ): Promise<ProviderOutcome> {
-  const apiKey = getGroqApiKey();
-  if (!apiKey) return { ok: false, reason: 'no_key' };
-
-  const cooldownKey = `groq:${model}`;
-  if (isCoolingDown(cooldownKey)) return { ok: false, reason: 'cooldown' };
+  const apiKeys = getGroqApiKeys();
+  if (apiKeys.length === 0) return { ok: false, reason: 'no_key' };
 
   const messages = [
     { role: 'system', content: systemInstruction },
@@ -702,45 +727,62 @@ async function tryGroq(
     { role: 'user', content: userMessage },
   ];
 
-  try {
-    const res = await fetchWithTimeout(
-      'https://api.groq.com/openai/v1/chat/completions',
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
+  let lastOutcome: ProviderOutcome = { ok: false, reason: 'no_key' };
+  for (let idx = 0; idx < apiKeys.length; idx++) {
+    const apiKey = apiKeys[idx];
+    const cooldownKey = `groq:${model}:${idx}`;
+    if (isCoolingDown(cooldownKey)) {
+      lastOutcome = { ok: false, reason: 'cooldown' };
+      continue;
+    }
+
+    try {
+      const res = await fetchWithTimeout(
+        'https://api.groq.com/openai/v1/chat/completions',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiKey}`,
+          },
+          body: JSON.stringify({
+            model,
+            messages,
+            max_tokens: maxTokens,
+          }),
         },
-        body: JSON.stringify({
-          model,
-          messages,
-          max_tokens: maxTokens,
-        }),
-      },
-      timeoutMs
-    );
+        timeoutMs
+      );
 
-    if (res.status === 429 || res.status === 402) {
-      const retryHeader = res.headers.get('Retry-After');
-      markCooldown(cooldownKey, retryHeader);
-      return {
-        ok: false,
-        reason: res.status === 429 ? 'rate_limited_429' : 'http_402',
-        retryAfterSec: parseRetryAfterSec(retryHeader),
-      };
-    }
-    if (res.status === 401 || res.status === 403 || res.status === 404) {
-      markCooldown(cooldownKey, null, 300_000);
-      return { ok: false, reason: `http_${res.status}` };
-    }
-    if (!res.ok) return { ok: false, reason: `http_${res.status}` };
+      if (res.status === 429 || res.status === 402) {
+        const retryHeader = res.headers.get('Retry-After');
+        markCooldown(cooldownKey, retryHeader);
+        lastOutcome = {
+          ok: false,
+          reason: res.status === 429 ? 'rate_limited_429' : 'http_402',
+          retryAfterSec: parseRetryAfterSec(retryHeader),
+        };
+        continue;
+      }
+      if (res.status === 401 || res.status === 403 || res.status === 404) {
+        markCooldown(cooldownKey, null, 300_000);
+        lastOutcome = { ok: false, reason: `http_${res.status}` };
+        continue;
+      }
+      if (!res.ok) {
+        lastOutcome = { ok: false, reason: `http_${res.status}` };
+        continue;
+      }
 
-    const data = await res.json();
-    const reply = extractOpenAiContent(data);
-    return reply ? { ok: true, text: reply } : { ok: false, reason: 'empty' };
-  } catch (err) {
-    return { ok: false, reason: classifyErrorReason(err) };
+      const data = await res.json();
+      const reply = extractOpenAiContent(data);
+      if (reply) return { ok: true, text: reply };
+      lastOutcome = { ok: false, reason: 'empty' };
+    } catch (err) {
+      lastOutcome = { ok: false, reason: classifyErrorReason(err) };
+    }
   }
+  return lastOutcome;
 }
 
 async function tryOpenAi(
@@ -812,11 +854,8 @@ async function tryOpenRouter(
   model = 'openrouter/free',
   timeoutMs = FAST_TIMEOUT_MS
 ): Promise<ProviderOutcome> {
-  const apiKey = getOpenRouterApiKey();
-  if (!apiKey) return { ok: false, reason: 'no_key' };
-
-  const cooldownKey = `openrouter:${model}`;
-  if (isCoolingDown(cooldownKey)) return { ok: false, reason: 'cooldown' };
+  const apiKeys = getOpenRouterApiKeys();
+  if (apiKeys.length === 0) return { ok: false, reason: 'no_key' };
 
   const messages = [
     { role: 'system', content: systemInstruction },
@@ -824,52 +863,69 @@ async function tryOpenRouter(
     { role: 'user', content: userMessage },
   ];
 
-  try {
-    const safeReferer =
-      siteUrl && /^https?:\/\//i.test(siteUrl)
-        ? siteUrl
-        : process.env.APP_URL || 'https://clsend.vercel.app';
+  const safeReferer =
+    siteUrl && /^https?:\/\//i.test(siteUrl)
+      ? siteUrl
+      : process.env.APP_URL || 'https://clsend.vercel.app';
 
-    const res = await fetchWithTimeout(
-      'https://openrouter.ai/api/v1/chat/completions',
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-          'HTTP-Referer': safeReferer,
-          'X-Title': 'ClSend',
+  let lastOutcome: ProviderOutcome = { ok: false, reason: 'no_key' };
+  for (let idx = 0; idx < apiKeys.length; idx++) {
+    const apiKey = apiKeys[idx];
+    const cooldownKey = `openrouter:${model}:${idx}`;
+    if (isCoolingDown(cooldownKey)) {
+      lastOutcome = { ok: false, reason: 'cooldown' };
+      continue;
+    }
+
+    try {
+      const res = await fetchWithTimeout(
+        'https://openrouter.ai/api/v1/chat/completions',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiKey}`,
+            'HTTP-Referer': safeReferer,
+            'X-Title': 'ClSend',
+          },
+          body: JSON.stringify({
+            model,
+            messages,
+            max_tokens: 1024,
+          }),
         },
-        body: JSON.stringify({
-          model,
-          messages,
-          max_tokens: 1024,
-        }),
-      },
-      timeoutMs
-    );
+        timeoutMs
+      );
 
-    if (res.status === 429 || res.status === 402) {
-      const retryHeader = res.headers.get('Retry-After');
-      markCooldown(cooldownKey, retryHeader);
-      return {
-        ok: false,
-        reason: res.status === 429 ? 'rate_limited' : 'http_402',
-        retryAfterSec: parseRetryAfterSec(retryHeader),
-      };
-    }
-    if (res.status === 401 || res.status === 403 || res.status === 404) {
-      markCooldown(cooldownKey, null, 300_000);
-      return { ok: false, reason: `http_${res.status}` };
-    }
-    if (!res.ok) return { ok: false, reason: `http_${res.status}` };
+      if (res.status === 429 || res.status === 402) {
+        const retryHeader = res.headers.get('Retry-After');
+        markCooldown(cooldownKey, retryHeader);
+        lastOutcome = {
+          ok: false,
+          reason: res.status === 429 ? 'rate_limited' : 'http_402',
+          retryAfterSec: parseRetryAfterSec(retryHeader),
+        };
+        continue;
+      }
+      if (res.status === 401 || res.status === 403 || res.status === 404) {
+        markCooldown(cooldownKey, null, 300_000);
+        lastOutcome = { ok: false, reason: `http_${res.status}` };
+        continue;
+      }
+      if (!res.ok) {
+        lastOutcome = { ok: false, reason: `http_${res.status}` };
+        continue;
+      }
 
-    const data = await res.json();
-    const reply = extractOpenAiContent(data);
-    return reply ? { ok: true, text: reply } : { ok: false, reason: 'empty' };
-  } catch (err) {
-    return { ok: false, reason: classifyErrorReason(err) };
+      const data = await res.json();
+      const reply = extractOpenAiContent(data);
+      if (reply) return { ok: true, text: reply };
+      lastOutcome = { ok: false, reason: 'empty' };
+    } catch (err) {
+      lastOutcome = { ok: false, reason: classifyErrorReason(err) };
+    }
   }
+  return lastOutcome;
 }
 
 async function tryPollinations(
@@ -1134,15 +1190,21 @@ export async function runAiAssistant(params: {
   const providerStatus: string[] = [];
   const failedConfiguredStatus: string[] = [];
   let maxRetryAfterSec: number | undefined;
+  let groqAuthFailed = false;
 
   for (let i = 0; i < attempts.length; i++) {
+    const attempt = attempts[i];
+    if (attempt.provider === 'groq' && groqAuthFailed) {
+      continue;
+    }
     const remainingMs = totalBudgetMs - (Date.now() - startMs);
     if (remainingMs < 800) {
       failedConfiguredStatus.push('budget_exceeded');
       break;
     }
-    const attemptTimeoutMs = Math.min(timeoutForText, remainingMs);
-    const attempt = attempts[i];
+    // OpenRouter free router often takes 4-7s; let it use remaining budget (up to 7.2s) if prior providers failed fast
+    const maxPerAttempt = attempt.provider === 'openrouter' ? Math.max(timeoutForText, 7_200) : timeoutForText;
+    const attemptTimeoutMs = Math.min(maxPerAttempt, remainingMs);
     const outcome = await attempt.run(attemptTimeoutMs);
     if (outcome.ok) {
       const result: AssistantResult = {
@@ -1155,6 +1217,9 @@ export async function runAiAssistant(params: {
         ...(attachment ? { attachmentName: attachment.name } : {}),
       };
       return { status: 200, body: result as unknown as Record<string, unknown> };
+    }
+    if (attempt.provider === 'groq' && (outcome.reason === 'http_401' || outcome.reason === 'http_403')) {
+      groqAuthFailed = true;
     }
     const label = `${attempt.provider}/${attempt.model}:${outcome.reason}`;
     providerStatus.push(label);
