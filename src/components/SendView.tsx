@@ -1806,6 +1806,9 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
               <img 
                 src={activeAvatarUrl} 
                 alt={userProfile?.displayName || currentUser?.displayName || 'Avatar'} 
+                width={40}
+                height={40}
+                decoding="async"
                 className="absolute inset-0 w-full h-full object-cover z-10" 
                 referrerPolicy="no-referrer"
                 onError={(e) => {
@@ -2578,6 +2581,10 @@ const SendViewComponent: React.FC<SendViewProps> = ({ isActive = true }) => {
                           <img 
                             src={sanitizeSocialAvatarUrl(device.customAvatarUrl)} 
                             alt={device.displayName || 'Device'} 
+                            width={44}
+                            height={44}
+                            loading="lazy"
+                            decoding="async"
                             className="absolute inset-0 w-full h-full object-cover z-10" 
                             referrerPolicy="no-referrer"
                             onError={(e) => {

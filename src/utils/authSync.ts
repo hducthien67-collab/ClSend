@@ -1,4 +1,3 @@
-import QRCode from 'qrcode';
 import {
   doc,
   getDoc,
@@ -146,6 +145,7 @@ export const parseQuickLoginInput = (rawText: string): string =>
 const buildQuickQrDataUrl = async (sessionId: string, code: string) => {
   const baseUrl = typeof window !== 'undefined' ? window.location.origin : 'https://clsend.app';
   const directSyncUrl = `${baseUrl}/?page=quick-approve&sessionId=${encodeURIComponent(sessionId)}&syncCode=${encodeURIComponent(code)}`;
+  const QRCode = (await import('qrcode')).default;
   const qrDataUrl = await QRCode.toDataURL(directSyncUrl, {
     width: 300,
     margin: 2,

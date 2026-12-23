@@ -1580,3 +1580,34 @@ html.clsend-dev-xray #clsend-stage-root * {
   overflow: hidden !important;
 }
 
+/* ==========================================================
+   MOBILE GPU & TBT RELIEF (<=768px): disable heavy blurs & soften shadows
+   while preserving dark translucent surface hierarchy
+   ========================================================== */
+@media (max-width: 768px) {
+  :root {
+    --clsend-glass-blur: 0px;
+  }
+
+  .backdrop-blur,
+  .backdrop-blur-xs,
+  .backdrop-blur-sm,
+  .backdrop-blur-md,
+  .backdrop-blur-lg,
+  .backdrop-blur-xl,
+  .backdrop-blur-2xl,
+  .backdrop-blur-3xl,
+  [class*="backdrop-blur-["] {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .shadow-2xl {
+    box-shadow: 0 8px 20px -6px rgba(2, 6, 23, 0.55) !important;
+  }
+
+  .shadow-xl {
+    box-shadow: 0 6px 14px -4px rgba(2, 6, 23, 0.45) !important;
+  }
+}
+

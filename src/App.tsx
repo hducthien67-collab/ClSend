@@ -14,9 +14,9 @@ import { installDiagnosticsBridge, registerDiagnosticsAuthState } from './utils/
 import { LanguageProvider, useLanguage, pickLang, normalizeLanguageCode } from './context/LanguageContext';
 import { AuthModal } from './components/auth/AuthModal';
 import { Navbar } from './components/Navbar';
-import { SendView } from './components/SendView';
+const SendView = React.lazy(() => import('./components/SendView').then(m => ({ default: m.SendView })));
 
-import { SettingsModal } from './components/SettingsModal';
+const SettingsModal = React.lazy(() => import('./components/SettingsModal').then(m => ({ default: m.SettingsModal })));
 
 // High-Performance Lazy-Loaded Secondary Views, Modals & Secondary Pages
 const ReceiveView = React.lazy(() => import('./components/ReceiveView').then(m => ({ default: m.ReceiveView })));
@@ -42,7 +42,7 @@ import { SilkFabricBackground } from './components/SilkFabricBackground';
 import { sendDesktopMessageNotification, sendDesktopFileNotification, isDesktopOrStandaloneApp } from './utils/desktopNotification';
 import { cleanAllPwaCachesAndBloat } from './utils/pwaStorageCleaner';
 import { pullStagedFilesFromLanAgent } from './utils/lanAgentClient';
-import { MobileLayout } from './components/mobile/MobileLayout';
+const MobileLayout = React.lazy(() => import('./components/mobile/MobileLayout').then(m => ({ default: m.MobileLayout })));
 import { PerfDebugWidget } from './components/PerfDebugWidget';
 import { db, auth } from './supabase/config';
 import { collection, query, where, onSnapshot, orderBy, limit, doc, updateDoc, setDoc } from './supabase/firestoreCompat';
@@ -751,6 +751,7 @@ function MainApp() {
   // Global Real-time Unread Message Tracking for ClSend <Announcements>
   useEffect(() => {
     if (!currentUser) return;
+    if (isLandingTab || isRulesPage || isAchievementsPage || isBugsPage) return;
     const sessionStartTime = Date.now();
     const messagesRef = collection(db, 'rooms', PUBLIC_ANNOUNCEMENT_ROOM_ID, 'messages');
     const q = query(messagesRef, orderBy('createdAt', 'desc'), limit(1));
@@ -841,11 +842,12 @@ function MainApp() {
       activeCancelled = true;
       unsubscribe();
     };
-  }, [currentUser, settings?.soundEnabled, settings?.notifyChatMessages, currentLang]);
+  }, [currentUser, settings?.soundEnabled, settings?.notifyChatMessages, currentLang, isLandingTab, isRulesPage, isAchievementsPage, isBugsPage]);
 
   // Global Background Listener for Direct Messages & Joined Rooms (triggers OS corner notifications even when on another tab or non-Chat tab)
   useEffect(() => {
     if (!currentUser?.uid) return;
+    if (isLandingTab || isRulesPage || isAchievementsPage || isBugsPage) return;
     const sessionStartTime = Date.now();
     const roomUnsubMap = new Map<string, () => void>();
     const initialRoomMsgIds = new Map<string, string | null>();
@@ -1064,7 +1066,7 @@ function MainApp() {
       unsubscribeRooms();
       clearAllRoomWatchers();
     };
-  }, [currentUser?.uid, settings?.soundEnabled, settings?.deviceName, currentLang]);
+  }, [currentUser?.uid, settings?.soundEnabled, settings?.deviceName, currentLang, isLandingTab, isRulesPage, isAchievementsPage, isBugsPage]);
 
   // When user switches to chat, clear unread count and notification banner
   useEffect(() => {
@@ -1725,6 +1727,9 @@ function MainApp() {
       clsendWebRtcClient.disconnect();
       return;
     }
+    if (isLandingTab || isRulesPage || isAchievementsPage || isBugsPage) {
+      return;
+    }
     const devId = getClientDeviceId();
     const displayName = userProfile?.displayName || currentUser.displayName || settings?.deviceName || 'CLSend User';
     const deviceName = settings?.deviceName || 'Device';
@@ -1781,7 +1786,7 @@ function MainApp() {
       unsubscribeP2P();
       unsubscribeP2PText();
     };
-  }, [currentUser?.uid, userProfile?.displayName, settings?.deviceName, settings?.soundEnabled, settings?.notifyFileTransfer]);
+  }, [currentUser?.uid, userProfile?.displayName, settings?.deviceName, settings?.soundEnabled, settings?.notifyFileTransfer, isLandingTab, isRulesPage, isAchievementsPage, isBugsPage]);
 
   const returnBackLabels = React.useMemo(() => {
     if (!currentReturnOrigin) return null;
@@ -2081,43 +2086,45 @@ function MainApp() {
   if (isMobileMode) {
     return (
       <>
-        <MobileLayout
-          activeTab={activeTab}
-          onTabChange={handleTabChange}
-          isSettingsOpen={isSettingsOpen}
-          onOpenSettings={handleOpenSettings}
-          onCloseSettings={handleCloseSettings}
-          settingsInitialTab={settingsInitialTab}
-          onOpenAchievementsPage={handleOpenAchievementsPage}
-          onOpenBugsPage={() => handleOpenBugsPage()}
-          onToggleViewMode={handleToggleViewMode}
-          onOpenRules={handleOpenRulesManually}
-          onOpenDevConsole={handleOpenDevConsole}
-          onOpenDevPage={handleOpenDevPage}
-          onOpenQuickLogin={handleOpenQuickLogin}
-          onSettingsTabChange={(tabSeg) => {
-            activeSettingsTabRef.current = tabSeg;
-            setSettingsInitialTab(tabSeg);
-          }}
-          unreadMessagesCount={unreadMessagesCount}
-          onResetUnreadChat={() => setUnreadMessagesCount(0)}
-          onOpenInstall={() => {
-            setInstallModalTab('mobile');
-            if (deferredInstallPrompt) {
-              deferredInstallPrompt.prompt().then((res: any) => {
-                if (res?.outcome === 'accepted') {
-                  setDeferredInstallPrompt(null);
-                }
-              }).catch(() => {
+        <React.Suspense fallback={<div className="min-h-screen bg-slate-950" />}>
+          <MobileLayout
+            activeTab={activeTab}
+            onTabChange={handleTabChange}
+            isSettingsOpen={isSettingsOpen}
+            onOpenSettings={handleOpenSettings}
+            onCloseSettings={handleCloseSettings}
+            settingsInitialTab={settingsInitialTab}
+            onOpenAchievementsPage={handleOpenAchievementsPage}
+            onOpenBugsPage={() => handleOpenBugsPage()}
+            onToggleViewMode={handleToggleViewMode}
+            onOpenRules={handleOpenRulesManually}
+            onOpenDevConsole={handleOpenDevConsole}
+            onOpenDevPage={handleOpenDevPage}
+            onOpenQuickLogin={handleOpenQuickLogin}
+            onSettingsTabChange={(tabSeg) => {
+              activeSettingsTabRef.current = tabSeg;
+              setSettingsInitialTab(tabSeg);
+            }}
+            unreadMessagesCount={unreadMessagesCount}
+            onResetUnreadChat={() => setUnreadMessagesCount(0)}
+            onOpenInstall={() => {
+              setInstallModalTab('mobile');
+              if (deferredInstallPrompt) {
+                deferredInstallPrompt.prompt().then((res: any) => {
+                  if (res?.outcome === 'accepted') {
+                    setDeferredInstallPrompt(null);
+                  }
+                }).catch(() => {
+                  setIsDesktopModalOpen(true);
+                  pushPageRoute([activeTab, 'install', 'mobile']);
+                });
+              } else {
                 setIsDesktopModalOpen(true);
                 pushPageRoute([activeTab, 'install', 'mobile']);
-              });
-            } else {
-              setIsDesktopModalOpen(true);
-              pushPageRoute([activeTab, 'install', 'mobile']);
-            }
-          }}
-        />
+              }
+            }}
+          />
+        </React.Suspense>
 
         {/* DEV Cloud Audit & Progressive Moderation Modal on Mobile */}
         {isDevConsoleOpen && (
@@ -2332,26 +2339,28 @@ function MainApp() {
         </React.Suspense>
       </main>
 
-      {/* Settings Modal (opened via gear icon, eager-loaded for 0ms open) */}
+      {/* Settings Modal (lazy-loaded on demand) */}
       {settingsModalAnim.shouldRender && (
-        <SettingsModal
-          isOpen={settingsModalAnim.shouldRender}
-          isClosing={settingsModalAnim.isClosing}
-          onClose={handleCloseSettings}
-          onOpenRules={handleOpenRulesManually}
-          onOpenDevConsole={handleOpenDevConsole}
-          onOpenDevPage={handleOpenDevPage}
-          onOpenAchievementsPage={handleOpenAchievementsPage}
-          onOpenBugsPage={() => handleOpenBugsPage()}
-          onOpenQuickLogin={handleOpenQuickLogin}
-          onActiveTabChange={(tabSeg) => {
-            activeSettingsTabRef.current = tabSeg;
-            setSettingsInitialTab(tabSeg);
-          }}
-          basePage={activeTab}
-          initialTab={settingsInitialTab}
-          showDataChannelAvatars={showDataChannelAvatars}
-        />
+        <React.Suspense fallback={null}>
+          <SettingsModal
+            isOpen={settingsModalAnim.shouldRender}
+            isClosing={settingsModalAnim.isClosing}
+            onClose={handleCloseSettings}
+            onOpenRules={handleOpenRulesManually}
+            onOpenDevConsole={handleOpenDevConsole}
+            onOpenDevPage={handleOpenDevPage}
+            onOpenAchievementsPage={handleOpenAchievementsPage}
+            onOpenBugsPage={() => handleOpenBugsPage()}
+            onOpenQuickLogin={handleOpenQuickLogin}
+            onActiveTabChange={(tabSeg) => {
+              activeSettingsTabRef.current = tabSeg;
+              setSettingsInitialTab(tabSeg);
+            }}
+            basePage={activeTab}
+            initialTab={settingsInitialTab}
+            showDataChannelAvatars={showDataChannelAvatars}
+          />
+        </React.Suspense>
       )}
 
       {/* Modal Kho 4 Avatar Kênh Lưu Trữ DataStorage */}

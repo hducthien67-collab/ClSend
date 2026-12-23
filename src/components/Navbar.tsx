@@ -444,6 +444,8 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                 <img 
                   src={activeAvatarUrl} 
                   alt={userProfile?.displayName || currentUser?.displayName || 'Avatar'} 
+                  width={36}
+                  height={36}
                   className="absolute inset-0 w-full h-full object-cover z-10" 
                   referrerPolicy="no-referrer"
                   onError={(e) => {

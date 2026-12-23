@@ -4,7 +4,7 @@ import { MobileHeader } from './MobileHeader';
 import { MobileBottomNav } from './MobileBottomNav';
 import { MobileSendView } from './MobileSendView';
 
-import { SettingsModal } from '../SettingsModal';
+const SettingsModal = React.lazy(() => import('../SettingsModal').then(m => ({ default: m.SettingsModal })));
 
 // Lazy loaded secondary mobile views to optimize mobile initial bundle and startup listeners
 const MobileReceiveView = React.lazy(() => import('./MobileReceiveView').then(m => ({ default: m.MobileReceiveView })));
@@ -248,25 +248,27 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
 
       {/* Settings Modal */}
       {mobileSettingsAnim.shouldRender && (
-        <SettingsModal
-          isOpen={mobileSettingsAnim.shouldRender}
-          isClosing={mobileSettingsAnim.isClosing}
-          onClose={handleCloseSettings}
-          onOpenRules={onOpenRules}
-          onOpenDevConsole={onOpenDevConsole || (() => {})}
-          onOpenDevPage={onOpenDevPage || (() => {
-            handleCloseSettings();
-            window.history.pushState(null, '', '/?page=datastore');
-            window.location.reload();
-          })}
-          onOpenAchievementsPage={onOpenAchievementsPage}
-          onOpenBugsPage={onOpenBugsPage}
-          onOpenQuickLogin={onOpenQuickLogin}
-          onActiveTabChange={onSettingsTabChange}
-          basePage={activeTab}
-          initialTab={settingsInitialTab}
-          forceMobileLayout={true}
-        />
+        <React.Suspense fallback={null}>
+          <SettingsModal
+            isOpen={mobileSettingsAnim.shouldRender}
+            isClosing={mobileSettingsAnim.isClosing}
+            onClose={handleCloseSettings}
+            onOpenRules={onOpenRules}
+            onOpenDevConsole={onOpenDevConsole || (() => {})}
+            onOpenDevPage={onOpenDevPage || (() => {
+              handleCloseSettings();
+              window.history.pushState(null, '', '/?page=datastore');
+              window.location.reload();
+            })}
+            onOpenAchievementsPage={onOpenAchievementsPage}
+            onOpenBugsPage={onOpenBugsPage}
+            onOpenQuickLogin={onOpenQuickLogin}
+            onActiveTabChange={onSettingsTabChange}
+            basePage={activeTab}
+            initialTab={settingsInitialTab}
+            forceMobileLayout={true}
+          />
+        </React.Suspense>
       )}
     </div>
   );

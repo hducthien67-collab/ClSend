@@ -18,7 +18,6 @@ import {
   Zap,
   Terminal
 } from 'lucide-react';
-import QRCode from 'qrcode';
 import { isPwaStandalone } from '../utils/desktopNotification';
 import { useLanguage, pickLang } from '../context/LanguageContext';
 import { openSafeExternalTab } from '../utils/fileDownload';
@@ -79,18 +78,26 @@ export const DesktopInstallModal: React.FC<DesktopInstallModalProps> = ({
 
   // Generate QR Code for Mobile Scanning
   useEffect(() => {
-    if (isOpen) {
-      QRCode.toDataURL(directUrl, {
-        width: 260,
-        margin: 1.5,
-        color: {
-          dark: '#020617',
-          light: '#ffffff'
-        }
+    if (!isOpen) return;
+    let cancelled = false;
+    import('qrcode')
+      .then(({ default: QRCode }) =>
+        QRCode.toDataURL(directUrl, {
+          width: 260,
+          margin: 1.5,
+          color: {
+            dark: '#020617',
+            light: '#ffffff',
+          },
+        })
+      )
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url);
       })
-        .then((url) => setQrDataUrl(url))
-        .catch((err) => console.warn('QR generation error:', err));
-    }
+      .catch((err) => console.warn('QR generation error:', err));
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen, directUrl]);
 
   if (!isOpen) return null;

@@ -537,7 +537,7 @@ function applyQueryConstraints<T = DocumentData>(
   return docs.map(({ row }) => makeQueryDocSnapshot<T>(firestore, row));
 }
 
-const READ_CACHE_TTL_MS = 1500;
+const READ_CACHE_TTL_MS = 4000;
 const inFlightDocReads = new Map<string, Promise<RawDocumentRow | null>>();
 const docReadCache = new Map<string, { row: RawDocumentRow | null; expiresAt: number }>();
 const inFlightColReads = new Map<string, Promise<RawDocumentRow[]>>();
@@ -556,7 +556,7 @@ function buildCollectionCacheKey(
   targetPath: string,
   isCollectionGroup: boolean,
   constraints: QueryConstraint[]
-): string {
+): { key: string; basePrefix: string; safeLimit: number } {
   const pushedEq: Array<[string, any]> = [];
   let hasUnsafeForLimit = false;
   let explicitLimit: number | null = null;
@@ -575,7 +575,30 @@ function buildCollectionCacheKey(
   }
   pushedEq.sort((a, b) => a[0].localeCompare(b[0]));
   const safeLimit = !hasUnsafeForLimit && explicitLimit !== null ? Math.min(explicitLimit, 2000) : 2000;
-  return `${isCollectionGroup ? 'grp' : 'eq'}:${targetPath}|${JSON.stringify(pushedEq)}|lim:${safeLimit}`;
+  const basePrefix = `${isCollectionGroup ? 'grp' : 'eq'}:${targetPath}|${JSON.stringify(pushedEq)}|lim:`;
+  return { key: `${basePrefix}${safeLimit}`, basePrefix, safeLimit };
+}
+
+function findReusableCachedRows(basePrefix: string, safeLimit: number, now: number): RawDocumentRow[] | null {
+  for (const [k, entry] of colReadCache.entries()) {
+    if (!k.startsWith(basePrefix) || entry.expiresAt <= now) continue;
+    const cachedLim = Number(k.slice(basePrefix.length));
+    if (Number.isFinite(cachedLim) && cachedLim >= safeLimit) {
+      return entry.rows;
+    }
+  }
+  return null;
+}
+
+function findReusableInFlightRead(basePrefix: string, safeLimit: number): Promise<RawDocumentRow[]> | null {
+  for (const [k, p] of inFlightColReads.entries()) {
+    if (!k.startsWith(basePrefix)) continue;
+    const inflightLim = Number(k.slice(basePrefix.length));
+    if (Number.isFinite(inflightLim) && inflightLim >= safeLimit) {
+      return p;
+    }
+  }
+  return null;
 }
 
 async function fetchCollectionRows(
@@ -585,15 +608,23 @@ async function fetchCollectionRows(
   constraints: QueryConstraint[],
   bypassCache = false
 ): Promise<RawDocumentRow[]> {
-  const cacheKey = buildCollectionCacheKey(targetPath, isCollectionGroup, constraints);
+  const { key: cacheKey, basePrefix, safeLimit: requestedLimit } = buildCollectionCacheKey(
+    targetPath,
+    isCollectionGroup,
+    constraints
+  );
   const now = Date.now();
   if (!bypassCache) {
-    const cached = colReadCache.get(cacheKey);
-    if (cached && cached.expiresAt > now) {
-      return cached.rows;
+    const exactCached = colReadCache.get(cacheKey);
+    if (exactCached && exactCached.expiresAt > now) {
+      return exactCached.rows;
+    }
+    const broaderCached = findReusableCachedRows(basePrefix, requestedLimit, now);
+    if (broaderCached) {
+      return broaderCached;
     }
   }
-  const existing = inFlightColReads.get(cacheKey);
+  const existing = inFlightColReads.get(cacheKey) || findReusableInFlightRead(basePrefix, requestedLimit);
   if (existing) return existing;
 
   const promise = (async () => {
@@ -966,7 +997,6 @@ export function onSnapshot<T = DocumentData>(
     };
   }
 
-  const channelName = `clsend_sub_${++channelCounter}_${Date.now()}`;
   const filter =
     target.type === 'document'
       ? `path=eq.${target.path}`
@@ -974,23 +1004,13 @@ export function onSnapshot<T = DocumentData>(
       ? undefined
       : `collection_path=eq.${target.path}`;
 
-  const channel = client
-    .channel(channelName)
-    .on(
-      'postgres_changes',
-      {
-        event: '*',
-        schema: 'public',
-        table: TABLE_NAME,
-        ...(filter ? { filter } : {}),
-      },
-      () => {
-        scheduleEmit();
-      }
-    )
-    .subscribe((status) => {
-      realtimeSubscribed = status === 'SUBSCRIBED';
-    });
+  const sharedEntry = acquireSharedRealtimeListener(client, filter, () => {
+    scheduleEmit();
+  });
+  realtimeSubscribed = sharedEntry.isSubscribed();
+  const unsubStatus = sharedEntry.onStatus((sub) => {
+    realtimeSubscribed = sub;
+  });
 
   // Safety fallback poll: pause when tab is hidden, slower when Realtime is joined
   fallbackPollTimer = setInterval(() => {
@@ -1018,10 +1038,90 @@ export function onSnapshot<T = DocumentData>(
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', onVisChange);
     }
-    try {
-      void client.removeChannel(channel);
-    } catch {
-      // Ignore cleanup error
-    }
+    unsubStatus();
+    sharedEntry.release();
+  };
+}
+
+interface SharedChannelRecord {
+  channel: any;
+  listeners: Set<() => void>;
+  statusListeners: Set<(subscribed: boolean) => void>;
+  subscribed: boolean;
+}
+
+const sharedRealtimeChannels = new WeakMap<SupabaseClient, Map<string, SharedChannelRecord>>();
+
+function acquireSharedRealtimeListener(
+  client: SupabaseClient,
+  filter: string | undefined,
+  onChange: () => void
+) {
+  let map = sharedRealtimeChannels.get(client);
+  if (!map) {
+    map = new Map<string, SharedChannelRecord>();
+    sharedRealtimeChannels.set(client, map);
+  }
+  const key = filter || '__all__';
+  let rec = map.get(key);
+  if (!rec) {
+    const channelName = `clsend_mux_${++channelCounter}_${key.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48)}`;
+    const newRec: SharedChannelRecord = {
+      channel: null,
+      listeners: new Set(),
+      statusListeners: new Set(),
+      subscribed: false,
+    };
+    newRec.channel = client
+      .channel(channelName)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: TABLE_NAME,
+          ...(filter ? { filter } : {}),
+        },
+        () => {
+          newRec.listeners.forEach((cb) => {
+            try {
+              cb();
+            } catch {}
+          });
+        }
+      )
+      .subscribe((status) => {
+        newRec.subscribed = status === 'SUBSCRIBED';
+        newRec.statusListeners.forEach((cb) => {
+          try {
+            cb(newRec.subscribed);
+          } catch {}
+        });
+      });
+    rec = newRec;
+    map.set(key, rec);
+  }
+  const activeRec = rec;
+  activeRec.listeners.add(onChange);
+
+  return {
+    isSubscribed: () => activeRec.subscribed,
+    onStatus: (cb: (subscribed: boolean) => void) => {
+      activeRec.statusListeners.add(cb);
+      return () => {
+        activeRec.statusListeners.delete(cb);
+      };
+    },
+    release: () => {
+      activeRec.listeners.delete(onChange);
+      if (activeRec.listeners.size === 0) {
+        map?.delete(key);
+        try {
+          void client.removeChannel(activeRec.channel);
+        } catch {
+          // Ignore cleanup error
+        }
+      }
+    },
   };
 }
