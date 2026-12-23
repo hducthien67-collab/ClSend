@@ -19,4 +19,3 @@ Disallow: /datastore
 Disallow: /dev-cloud
 
 Sitemap: https://clsend.vercel.app/sitemap.xml
-Agentmap: https://clsend.vercel.app/.well-known/ard.json

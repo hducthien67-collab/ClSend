@@ -581,8 +581,8 @@ class WebRtcP2PClient {
 
   private openSocket() {
     if (typeof window === 'undefined' || this.intentionalClose || !this.uid) return;
-    let wsUrl = '';
-    if (isPackagedDesktopOrigin()) {
+    let wsUrl = String((import.meta as any).env?.VITE_SIGNALING_WS_URL || '').trim();
+    if (!wsUrl && isPackagedDesktopOrigin()) {
       try {
         const apiOrigin = getRuntimeApiOrigin();
         const parsed = new URL(apiOrigin);
@@ -594,6 +594,15 @@ class WebRtcP2PClient {
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       wsUrl = `${protocol}//${window.location.host}/ws/signaling`;
     }
+
+    // Vercel serverless deployments do not support persistent WebSocket upgrades on /ws/signaling.
+    try {
+      const parsedWs = new URL(wsUrl);
+      if (parsedWs.hostname.endsWith('.vercel.app')) {
+        this.enableFirestoreSignaling();
+        return;
+      }
+    } catch {}
 
     try {
       const sock = new WebSocket(wsUrl);

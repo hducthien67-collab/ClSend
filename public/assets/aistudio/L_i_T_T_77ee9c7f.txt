@@ -1,0 +1,275 @@
+31
+Hiệu suất
+100
+Hỗ trợ tiếp cận
+96
+Phương pháp hay nhất
+92
+SEO
+4/4
+Duyệt web bằng tác nhân
+Đã xảy ra sự cố ảnh hưởng đến lần chạy Lighthouse này:
+
+Dữ liệu đã lưu trữ có thể ảnh hưởng đến hiệu suất tải ở vị trí này: IndexedDB. Hãy kiểm tra trang này trong một cửa sổ ẩn danh để ngăn các tài nguyên đó ảnh hưởng đến điểm hiệu suất của bạn.
+31
+FCP
++3
+LCP
++0
+TBT
++1
+CLS
++25
+SI
++2
+Hiệu suất
+Các giá trị chỉ là ước tính và có thể thay đổi. Điểm hiệu quả được tính trực tiếp từ những chỉ số này.Xem máy tính.
+0–49
+50–89
+90–100
+Final Screenshot
+
+Các chỉ số
+Chế độ xem mở rộng
+First Contentful Paint
+3,7 giây
+Largest Contentful Paint
+11,5 giây
+Total Blocking Time
+2.900 mili giây
+Cumulative Layout Shift
+0
+Speed Index
+7,8 giây
+Xem Biểu đồ dạng cây
+Screenshot
+Screenshot
+Screenshot
+Screenshot
+Screenshot
+Screenshot
+Screenshot
+Screenshot
+Hiển thị các lượt kiểm tra liên quan đến:
+
+All
+
+FCP
+
+LCP
+
+TBT
+
+CLS
+Thông tin chi tiết
+Buộc chỉnh lại luồng
+Chế độ buộc chỉnh lại luồng diễn ra khi JavaScript truy vấn các thuộc tính hình học (chẳng hạn như offsetWidth) sau khi các kiểu đã bị vô hiệu hoá do trạng thái DOM có thay đổi. Điều này có thể dẫn đến hiệu suất kém. Tìm hiểu thêm về chế độ buộc chỉnh lại luồng và các biện pháp giảm thiểu có thể áp dụng.Không được tính
+Lệnh gọi hàm hàng đầu
+Tổng thời gian chỉnh lại luồng
+(chỉ mục):4534
+127 mili giây
+Nguồn
+Tổng thời gian chỉnh lại luồng
+(chỉ mục):590
+197 mili giây
+(chỉ mục):2632
+82 mili giây
+[chưa được phân bổ]
+134 mili giây
+telegramStorage-YVQySsFe.js:2
+12 mili giây
+index-dCv8fpVY.js:135
+1 mili giây
+index-dCv8fpVY.js:3
+0 mili giây
+index-dCv8fpVY.js:135
+1 mili giây
+Yêu cầu chặn hiển thị
+Các yêu cầu đang chặn quá trình kết xuất ban đầu của trang, điều này có thể làm trễ LCP. Việc hoãn hoặc dùng cùng dòng có thể di chuyển các yêu cầu mạng này ra khỏi đường dẫn quan trọng.LCPKhông được tính
+URL
+Kích thước cần chuyển
+Thời lượng
+vercel.app Bên thứ nhất
+39,9 KiB	0 mili giây
+/platform.js(clsend.vercel.app)
+3,4 KiB
+/assets/index-EDn-QaP9.css(clsend.vercel.app)
+34,9 KiB
+/assets/vendor-li….css(clsend.vercel.app)
+1,4 KiB
+/registerSW.js(clsend.vercel.app)
+0,3 KiB
+Google Fonts cdn 
+1,5 KiB	0 mili giây
+/css2?family=…(fonts.googleapis.com)
+1,5 KiB
+Nguyên nhân làm thay đổi bố cục
+Tối ưu hoá kích thước DOM
+bên thứ ba
+Những thông tin chi tiết này cũng có trong Bảng điều khiển hiệu suất của Chrome DevTools – hãy ghi lại dấu vết để xem thông tin chi tiết hơn.
+Chẩn đoán
+Giảm thiểu công việc theo chuỗi chính 11,5 giây
+Hãy cân nhắc giảm thời gian dùng để phân tích cú pháp, biên dịch và thực thi JS. Bạn có thể giải quyết vấn đề này bằng cách phân phối các tải trọng JS nhỏ hơn. Tìm hiểu cách giảm thiểu công việc theo chuỗi chínhTBTKhông được tính
+Danh mục
+Thời gian sử dụng
+Other
+5.200 mili giây
+Script Evaluation
+2.845 mili giây
+Style & Layout
+2.315 mili giây
+Garbage Collection
+582 mili giây
+Rendering
+315 mili giây
+Script Parsing & Compilation
+110 mili giây
+Parse HTML & CSS
+94 mili giây
+Giảm thời gian thực thi JavaScript 2,9 giây
+Hãy cân nhắc giảm thời gian dùng để phân tích cú pháp, biên soạn và thực thi JS. Bạn có thể giải quyết vấn đề này bằng cách phân phối các tải trọng JS nhỏ hơn. Tìm hiểu cách giảm thời gian thực thi JavaScript.TBTKhông được tính
+URL
+Tổng thời gian của CPU
+Đánh giá tập lệnh
+Phân tích cú pháp tập lệnh
+vercel.app Bên thứ nhất
+7.612 mili giây	2.641 mili giây	96 mili giây
+https://clsend.vercel.app
+3.253 mili giây
+219 mili giây
+79 mili giây
+/assets/vendor-libs-CHcSBpXQ.js(clsend.vercel.app)
+1.946 mili giây
+1.754 mili giây
+8 mili giây
+/assets/vendor-re….js(clsend.vercel.app)
+930 mili giây
+154 mili giây
+0 mili giây
+/assets/vendor-su….js(clsend.vercel.app)
+776 mili giây
+326 mili giây
+1 mili giây
+/assets/index-dCv8fpVY.js(clsend.vercel.app)
+705 mili giây
+188 mili giây
+8 mili giây
+Không thể phân bổ
+3.602 mili giây	179 mili giây	0 mili giây
+Unattributable
+3.602 mili giây
+179 mili giây
+0 mili giây
+Giảm JavaScript không dùng đến Mức tiết kiệm ước tính: 550 KiB
+Giảm JavaScript không dùng đến và trì hoãn việc tải các tập lệnh cho tới khi cần có các tập lệnh này để giảm số byte mà hoạt động mạng sử dụng. Tìm hiểu cách giảm JavaScript không dùng đến.FCPLCPKhông được tính
+URL
+Kích thước cần chuyển
+Mức tiết kiệm ước tính
+vercel.app Bên thứ nhất
+636,2 KiB	550,5 KiB
+/assets/vendor-libs-CHcSBpXQ.js(clsend.vercel.app)
+396,0 KiB
+360,1 KiB
+/assets/index-dCv8fpVY.js(clsend.vercel.app)
+240,3 KiB
+190,3 KiB
+Rút gọn JavaScript Mức tiết kiệm ước tính: 10 KiB
+Việc giảm thiểu kích thước tệp JavaScript có thể giảm kích thước tải trọng và thời gian phân tích cú pháp tập lệnh. Tìm hiểu cách giảm thiểu kích thước tệp JavaScript.FCPLCPKhông được tính
+URL
+Kích thước cần chuyển
+Mức tiết kiệm ước tính
+inline: (function () { var root …
+30,1 KiB
+10,0 KiB
+Tránh những việc cần nhiều thời gian thực hiện trong chuỗi chính Phát hiện thấy 20 việc cần nhiều thời gian thực hiện
+Thông tin bổ sung về hiệu suất của ứng dụng. Những số liệu này không trực tiếp ảnh hưởng đến Điểm hiệu suất.
+Số lần kiểm tra đạt yêu cầu (19)
+Hiện
+100
+Hỗ trợ tiếp cận
+Các hoạt động kiểm tra này giúp xác định cơ hội cải thiện khả năng hỗ trợ tiếp cận của ứng dụng web. Các hoạt động này chỉ có thể tự động phát hiện một phần vấn đề và không đảm bảo khả năng hỗ trợ tiếp cận của ứng dụng web. Vì vậy, bạn nên kiểm tra cả theo cách thủ công.
+Các mục bổ sung cần kiểm tra theo cách thủ công (10)
+Ẩn
+Interactive controls are keyboard focusable
+Interactive elements indicate their purpose and state
+The page has a logical tab order
+Visual order on the page follows DOM order
+User focus is not accidentally trapped in a region
+The user's focus is directed to new content added to the page
+HTML5 landmark elements are used to improve navigation
+Offscreen content is hidden from assistive technology
+Custom controls have associated labels
+Custom controls have ARIA roles
+Các mục này nằm trong vùng không thể sử dụng công cụ kiểm tra tự động. Tìm hiểu thêm trong hướng dẫn của chúng tôi về cách đánh giá khả năng hỗ trợ tiếp cận.
+Số lần kiểm tra đạt yêu cầu (16)
+Hiện
+Không áp dụng (47)
+Hiện
+96
+Phương pháp hay nhất
+Chung
+Đã ghi lỗi của trình duyệt vào bảng điều khiển
+Các lỗi được ghi vào bảng điều khiển là những sự cố chưa giải quyết. Những sự cố này có thể do lỗi yêu cầu mạng và các vấn đề khác của trình duyệt gây ra. Tìm hiểu thêm về lỗi này trong thông tin kiểm tra chẩn đoán bảng điều khiển
+Nguồn
+Mô tả
+vercel.app Bên thứ nhất
+index-dCv8fpVY.js:2
+WebSocket connection to 'wss://clsend.vercel.app/ws/signaling' failed:
+index-dCv8fpVY.js:2
+WebSocket connection to 'wss://clsend.vercel.app/ws/signaling' failed:
+index-dCv8fpVY.js:2
+WebSocket connection to 'wss://clsend.vercel.app/ws/signaling' failed:
+Thiếu bản đồ nguồn cho JavaScript lớn của bên thứ nhất
+Bản đồ nguồn sẽ chuyển mã đã giảm thiểu thành mã nguồn gốc. Việc này giúp các nhà phát triển gỡ lỗi trong bản phát hành chính thức. Ngoài ra, Lighthouse cũng có thể cung cấp thêm thông tin chi tiết. Hãy cân nhắc triển khai bản đồ nguồn để tận dụng những lợi ích này. Tìm hiểu thêm về bản đồ nguồn.Không được tính
+URL
+URL của bản đồ
+vercel.app Bên thứ nhất
+/assets/vendor-libs-CHcSBpXQ.js(clsend.vercel.app)
+Tệp JavaScript lớn thiếu bản đồ nguồn
+/assets/index-dCv8fpVY.js(clsend.vercel.app)
+Tệp JavaScript lớn thiếu bản đồ nguồn
+Tin cậy và an toàn
+Đảm bảo CSP có khả năng chống lại hình thức tấn công thông qua XSS
+Đảm bảo tách biệt nguồn gốc theo cách phù hợp bằng COOP
+Giảm thiểu các cuộc tấn công clickjacking bằng XFO hoặc CSP
+Giảm thiểu XSS dựa trên DOM bằng Trusted Types
+Khả năng tương thích của trình duyệt
+Các tính năng Cơ bản
+Số lần kiểm tra đạt yêu cầu (11)
+Hiện
+Không áp dụng (3)
+Hiện
+92
+SEO
+Các hoạt động kiểm tra này đảm bảo rằng trang của bạn tuân theo lời khuyên cơ bản về cách tối ưu hoá cho công cụ tìm kiếm. Có nhiều yếu tố bổ sung mà Lighthouse không xếp hạng ở đây có thể ảnh hưởng đến thứ hạng của bạn trong kết quả tìm kiếm, kể cả hiệu suất của Các chỉ số quan trọng về trang web. Tìm hiểu thêm Kiến thức thiết yếu về Google Tìm kiếm.
+Thu thập thông tin và lập chỉ mục
+robots.txt không hợp lệ Đã tìm thấy 1 lỗi
+Nếu định dạng của tệp robots.txt không đúng, thì trình thu thập thông tin có thể không hiểu được cách bạn muốn thu thập thông tin hoặc lập chỉ mục trang web của mình. Tìm hiểu thêm về tệp robots.txt.
+Line #
+Content
+Error
+22
+Agentmap: https://clsend.vercel.app/.well-known/ard.json
+Unknown directive
+Để xuất hiện trong kết quả tìm kiếm, các trình thu thập thông tin cần quyền truy cập vào ứng dụng của bạn.
+Các mục bổ sung cần kiểm tra theo cách thủ công (1)
+Hiện
+Chạy những trình xác thực bổ sung này trên trang web của bạn để xem thêm các phương pháp hay nhất dành cho quy trình Tối ưu hóa cho công cụ tìm kiếm (SEO).
+Số lần kiểm tra đạt yêu cầu (8)
+Hiện
+Không áp dụng (1)
+Hiện
+4/4
+Duyệt web bằng tác nhân
+Các hoạt động kiểm tra này đảm bảo rằng các trang web có chất lượng cao và có thể xem được đối với các tác nhân AI, đồng thời xác thực tính chính xác của các tích hợp WebMCP. Danh mục này vẫn đang trong giai đoạn phát triển và có thể thay đổi.
+Số lần kiểm tra đạt yêu cầu (4)
+Hiện
+Không áp dụng (3)
+Hiện
+Captured at 18:35 GMT+7 23 thg 12, 2026
+Moto G Power mô phỏng with Lighthouse 13.5.0
+Phiên trang đơn
+Lượt tải trang đầu tiên
+Chế độ điều tiết mạng 4G chậm
+Using Chromium 157.0.0.0 with devtools
+Generated by Lighthouse 13.5.0 | Tạo vấn đề

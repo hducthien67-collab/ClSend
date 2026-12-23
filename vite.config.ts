@@ -13,7 +13,7 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        injectRegister: 'script',
+        injectRegister: 'script-defer',
         includeAssets: ['favicon.ico', 'favicon.svg', 'clsend-icon-48.png', 'clsend-icon-96.png', 'clsend-icon-192.png', 'favicon-16x16.png', 'favicon-32x32.png', 'favicon-48x48.png', 'favicon-96x96.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'maskable-icon-512x512.png', 'manifest.json', 'sw-share-target.js', 'sql-wasm.wasm', 'platform.js'],
         manifest: {
           id: '/',
@@ -209,6 +209,27 @@ export default defineConfig(() => {
               }
               if (id.includes('qrcode')) {
                 return 'vendor-qrcode';
+              }
+              if (id.includes('xlsx')) {
+                return 'vendor-xlsx';
+              }
+              if (id.includes('mammoth')) {
+                return 'vendor-mammoth';
+              }
+              if (id.includes('jszip')) {
+                return 'vendor-jszip';
+              }
+              if (id.includes('ooxml-pages')) {
+                return 'vendor-ooxml';
+              }
+              if (id.includes('docx-preview')) {
+                return 'vendor-docx';
+              }
+              if (id.includes('jsqr')) {
+                return 'vendor-jsqr';
+              }
+              if (id.includes('@sapphi-red/web-noise-suppressor')) {
+                return 'vendor-rnnoise';
               }
               if (id.includes('react') || id.includes('react-dom')) {
                 return 'vendor-react';

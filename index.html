@@ -70,7 +70,15 @@
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+      media="print"
+      onload="this.media='all'"
     />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+      />
+    </noscript>
 
     <title>ClSend - Truyền Tệp Siêu Tốc &amp; Phòng Chat Trực Tuyến</title>
     <meta name="description" content="ClSend giúp truyền tệp siêu tốc, gửi ảnh và video giữ nguyên chất lượng gốc, trò chuyện phòng chat thời gian thực đa thiết bị an toàn." />
@@ -88,6 +96,7 @@
     <link rel="alternate" hreflang="vi" href="https://clsend.vercel.app/" />
     <link rel="alternate" hreflang="x-default" href="https://clsend.vercel.app/" />
     <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml" />
+    <link rel="ard" href="/.well-known/ard.json" />
 
     <!-- Mobile Web App Capable -->
     <meta name="mobile-web-app-capable" content="yes" />
@@ -2521,9 +2530,8 @@
         function getFabDimensions() {
           var vp = getViewportSize();
           var isMobile = vp.vw > 0 && vp.vw <= 767;
-          var w = fabSlot.offsetWidth || (isMobile ? 46 : 52);
-          var h = fabSlot.offsetHeight || (isMobile ? 46 : 52);
-          return { w: w, h: h };
+          var size = isMobile ? 46 : 52;
+          return { w: size, h: size };
         }
 
         function getFabBounds() {
@@ -2964,7 +2972,9 @@
           currentFabPos = clamped;
           fabSlot.style.transform = 'translate3d(' + clamped.x + 'px, ' + clamped.y + 'px, 0)';
           fabSlot.classList.add('is-ready');
-          positionPanelRelativeToFab();
+          if (isOpen) {
+            positionPanelRelativeToFab();
+          }
           if (persist) {
             persistFabRecord(buildFabRecord(clamped));
           }
@@ -4550,6 +4560,7 @@
         }
 
         function scrollToBottom() {
+          if (!isOpen) return;
           messagesEl.scrollTop = messagesEl.scrollHeight;
         }
 
@@ -6476,7 +6487,7 @@
         setTabMode(activeTabMode);
       })();
     </script>
-    <script src="/platform.js"></script>
+    <script src="/platform.js" defer></script>
     <script>
       (function () {
         var retried = false;

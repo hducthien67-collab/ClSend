@@ -6,7 +6,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { AuthProvider, useAuth, getClientDeviceId } from './context/AuthContext';
 import { CallProvider } from './context/CallContext';
-import { CallOverlayModal } from './components/CallOverlayModal';
+const CallOverlayModal = React.lazy(() => import('./components/CallOverlayModal').then(m => ({ default: m.CallOverlayModal })));
 import { AchievementProvider } from './context/AchievementContext';
 import { AchievementToastContainer } from './components/AchievementToastContainer';
 import { clsendWebRtcClient } from './utils/webrtcP2P';
@@ -2482,7 +2482,9 @@ export default function App() {
                   <MainApp />
                 </div>
               </React.Suspense>
-              <CallOverlayModal />
+              <React.Suspense fallback={null}>
+                <CallOverlayModal />
+              </React.Suspense>
               <AchievementToastContainer />
               <DevPlaygroundOverlay />
             </AchievementProvider>

@@ -1,20 +1,35 @@
-import { loadRnnoise, RnnoiseWorkletNode } from '@sapphi-red/web-noise-suppressor';
+import type { RnnoiseWorkletNode } from '@sapphi-red/web-noise-suppressor';
 
 const RNNOISE_WASM_URL = '/rnnoise/rnnoise.wasm';
 const RNNOISE_SIMD_WASM_URL = '/rnnoise/rnnoise_simd.wasm';
 const RNNOISE_WORKLET_URL = '/rnnoise/workletProcessor.js';
 
 let cachedWasmPromise: Promise<ArrayBuffer> | null = null;
+let cachedNoiseModPromise: Promise<typeof import('@sapphi-red/web-noise-suppressor')> | null = null;
+
+function loadNoiseSuppressorModule() {
+  if (!cachedNoiseModPromise) {
+    cachedNoiseModPromise = import('@sapphi-red/web-noise-suppressor').catch((err) => {
+      cachedNoiseModPromise = null;
+      throw err;
+    });
+  }
+  return cachedNoiseModPromise;
+}
 
 function getRnnoiseWasm(): Promise<ArrayBuffer> {
   if (!cachedWasmPromise) {
-    cachedWasmPromise = loadRnnoise({
-      url: RNNOISE_WASM_URL,
-      simdUrl: RNNOISE_SIMD_WASM_URL,
-    }).catch((err) => {
-      cachedWasmPromise = null;
-      throw err;
-    });
+    cachedWasmPromise = loadNoiseSuppressorModule()
+      .then(({ loadRnnoise }) =>
+        loadRnnoise({
+          url: RNNOISE_WASM_URL,
+          simdUrl: RNNOISE_SIMD_WASM_URL,
+        })
+      )
+      .catch((err) => {
+        cachedWasmPromise = null;
+        throw err;
+      });
   }
   return cachedWasmPromise;
 }
@@ -103,9 +118,12 @@ export class CallAudioProcessor {
         await this.ctx.audioWorklet.addModule(RNNOISE_WORKLET_URL);
         this.workletLoaded = true;
       }
-      const wasmBinary = await getRnnoiseWasm();
+      const [{ RnnoiseWorkletNode: WorkletNodeCtor }, wasmBinary] = await Promise.all([
+        loadNoiseSuppressorModule(),
+        getRnnoiseWasm(),
+      ]);
       if (this.destroyed) return null;
-      const node = new RnnoiseWorkletNode(this.ctx, {
+      const node = new WorkletNodeCtor(this.ctx, {
         maxChannels: 1,
         wasmBinary,
       });
