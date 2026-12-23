@@ -20,7 +20,7 @@ interface PreparedAttachment {
   truncated?: boolean;
 }
 
-export type AssistantProviderId = 'groq' | 'gemini' | 'openrouter' | 'openai' | 'gemma' | 'pollinations';
+export type AssistantProviderId = 'groq' | 'gemini' | 'openrouter' | 'openai' | 'gemma';
 
 export interface AssistantResult {
   success: boolean;
@@ -342,46 +342,48 @@ function extractOpenAiContent(data: unknown): string {
   return '';
 }
 
-function parsePollinationsText(rawText: string): string {
-  const trimmed = String(rawText || '').trim();
-  if (!trimmed) return '';
-  const lower = trimmed.toLowerCase();
-  // Reject HTML error pages or plain Pollinations free-limit notices so they never render as replies
-  if (lower.startsWith('<!doctype') || lower.startsWith('<html')) return '';
-  if (lower.includes('free limit reached:') || lower.includes('invalid model or alias')) return '';
-  if (trimmed.startsWith('{')) {
-    try {
-      const parsed = JSON.parse(trimmed) as {
-        success?: boolean;
-        error?: unknown;
-        choices?: Array<{ message?: { content?: string } }>;
-        content?: string;
-        text?: string;
-      };
-      if (parsed.success === false || parsed.error) return '';
-      const openAiText = extractOpenAiContent(parsed);
-      if (openAiText) return openAiText;
-      if (typeof parsed.content === 'string' && parsed.content.trim()) return parsed.content.trim();
-      if (typeof parsed.text === 'string' && parsed.text.trim()) return parsed.text.trim();
-      return '';
-    } catch {
-      // Plain text fallback
+function buildCombinedSignal(timeoutMs: number, externalSignal?: AbortSignal): { signal: AbortSignal; cleanup: () => void } {
+  const safeTimeout = Math.max(500, Math.min(timeoutMs, DOC_TIMEOUT_MS));
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    try { controller.abort(new Error('timeout')); } catch { controller.abort(); }
+  }, safeTimeout);
+
+  const onExternalAbort = () => {
+    try { controller.abort(externalSignal?.reason || new Error('cancelled')); } catch { controller.abort(); }
+  };
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      onExternalAbort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
     }
   }
-  return trimmed;
+
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      clearTimeout(timer);
+      if (externalSignal) {
+        externalSignal.removeEventListener('abort', onExternalAbort);
+      }
+    },
+  };
 }
 
-async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = FAST_TIMEOUT_MS): Promise<Response> {
-  const safeTimeout = Math.max(500, Math.min(timeoutMs, DOC_TIMEOUT_MS));
-  const signal =
-    typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
-      ? AbortSignal.timeout(safeTimeout)
-      : (() => {
-          const controller = new AbortController();
-          setTimeout(() => controller.abort(), safeTimeout);
-          return controller.signal;
-        })();
-  return await fetch(url, { ...init, signal });
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = FAST_TIMEOUT_MS,
+  externalSignal?: AbortSignal
+): Promise<Response> {
+  const { signal, cleanup } = buildCombinedSignal(timeoutMs, externalSignal);
+  try {
+    return await fetch(url, { ...init, signal });
+  } finally {
+    cleanup();
+  }
 }
 
 function isQuotaError(err: unknown): boolean {
@@ -508,17 +510,12 @@ function getOpenAiApiKey(): string {
   return getOpenAiApiKeys()[0] || '';
 }
 
-function getPollinationsApiKey(): string {
-  return cleanEnvKey(process.env.POLLINATIONS_API_KEY || process.env.Pollinations);
-}
-
 function getConfiguredKeyFlags() {
   return {
     GEMINI_API_KEY: Boolean(getGeminiApiKey()),
     GROQ_API_KEY: Boolean(getGroqApiKey()),
     OPENROUTER_API_KEY: Boolean(getOpenRouterApiKey()),
     OPENAI_API_KEY: Boolean(getOpenAiApiKey()),
-    POLLINATIONS_API_KEY: Boolean(getPollinationsApiKey()),
   };
 }
 
@@ -751,7 +748,7 @@ async function tryGeminiRest(
   history: AssistantChatMessage[],
   model: string,
   systemInstruction: string,
-  options?: { timeoutMs?: number; pdfBase64?: string; pdfName?: string }
+  options?: { timeoutMs?: number; pdfBase64?: string; pdfName?: string; signal?: AbortSignal }
 ): Promise<ProviderOutcome> {
   const apiKey = getGeminiApiKey();
   if (!apiKey) return { ok: false, reason: 'no_key' };
@@ -791,7 +788,8 @@ async function tryGeminiRest(
           },
         }),
       },
-      timeoutMs
+      timeoutMs,
+      options?.signal
     );
 
     if (res.status === 429 || res.status === 402) {
@@ -821,13 +819,64 @@ async function tryGeminiRest(
   }
 }
 
+const groqModelCache = new Map<number, { models: string[]; expiresAt: number }>();
+
+const NON_CHAT_GROQ_MODEL_RE = /(whisper|guard|tts|playai|orpheus|embed|safeguard|distil-whisper|allam|compound)/i;
+
+function rankGroqChatModel(id: string): number {
+  const lower = id.toLowerCase();
+  if (lower === 'openai/gpt-oss-20b') return 0;
+  if (lower === 'openai/gpt-oss-120b') return 1;
+  if (lower.includes('gpt-oss')) return 2;
+  if (lower.includes('qwen')) return 3;
+  if (lower.includes('llama') && !lower.includes('guard')) return 4;
+  if (lower.includes('gemma')) return 5;
+  return 10;
+}
+
+async function discoverGroqChatModels(timeoutMs = 2_500, externalSignal?: AbortSignal): Promise<string[]> {
+  const apiKeys = getGroqApiKeys();
+  if (apiKeys.length === 0) return [];
+  const now = Date.now();
+  for (let idx = 0; idx < apiKeys.length; idx++) {
+    if (externalSignal?.aborted) return [];
+    const cached = groqModelCache.get(idx);
+    if (cached && now < cached.expiresAt) {
+      return cached.models;
+    }
+    try {
+      const res = await fetchWithTimeout(
+        'https://api.groq.com/openai/v1/models',
+        {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${apiKeys[idx]}` },
+        },
+        Math.min(timeoutMs, 2_500),
+        externalSignal
+      );
+      if (!res.ok) continue;
+      const data = (await res.json()) as { data?: Array<{ id?: unknown }> };
+      const ids = (data.data || [])
+        .map((m) => (typeof m?.id === 'string' ? m.id.trim() : ''))
+        .filter((id) => id && !NON_CHAT_GROQ_MODEL_RE.test(id))
+        .sort((a, b) => rankGroqChatModel(a) - rankGroqChatModel(b));
+      groqModelCache.set(idx, { models: ids, expiresAt: now + 600_000 });
+      if (ids.length > 0) return ids;
+    } catch {
+      // Ignore discovery timeout and let caller fall through
+    }
+  }
+  return [];
+}
+
 async function tryGroq(
   userMessage: string,
   history: AssistantChatMessage[],
   model: string,
   systemInstruction: string,
   maxTokens = 1024,
-  timeoutMs = FAST_TIMEOUT_MS
+  timeoutMs = FAST_TIMEOUT_MS,
+  externalSignal?: AbortSignal
 ): Promise<ProviderOutcome> {
   const apiKeys = getGroqApiKeys();
   if (apiKeys.length === 0) return { ok: false, reason: 'no_key' };
@@ -838,8 +887,14 @@ async function tryGroq(
     { role: 'user', content: userMessage },
   ];
 
+  const isGptOss = model.startsWith('openai/gpt-oss-');
+  const effectiveMaxTokens = isGptOss ? Math.max(maxTokens, 1536) : maxTokens;
+
   let lastOutcome: ProviderOutcome = { ok: false, reason: 'no_key' };
   for (let idx = 0; idx < apiKeys.length; idx++) {
+    if (externalSignal?.aborted) {
+      return { ok: false, reason: 'cancelled' };
+    }
     const apiKey = apiKeys[idx];
     const cooldownKey = `groq:${model}:${idx}`;
     if (isCoolingDown(cooldownKey)) {
@@ -859,10 +914,12 @@ async function tryGroq(
           body: JSON.stringify({
             model,
             messages,
-            max_tokens: maxTokens,
+            max_tokens: effectiveMaxTokens,
+            ...(isGptOss ? { reasoning_effort: 'low' } : {}),
           }),
         },
-        timeoutMs
+        timeoutMs,
+        externalSignal
       );
 
       if (res.status === 429 || res.status === 402) {
@@ -900,7 +957,8 @@ async function tryOpenAi(
   model: string,
   systemInstruction: string,
   maxTokens = 1024,
-  timeoutMs = FAST_TIMEOUT_MS
+  timeoutMs = FAST_TIMEOUT_MS,
+  externalSignal?: AbortSignal
 ): Promise<ProviderOutcome> {
   const apiKey = getOpenAiApiKey();
   if (!apiKey) return { ok: false, reason: 'no_key' };
@@ -929,7 +987,8 @@ async function tryOpenAi(
           max_tokens: maxTokens,
         }),
       },
-      timeoutMs
+      timeoutMs,
+      externalSignal
     );
 
     if (res.status === 429 || res.status === 402) {
@@ -961,7 +1020,8 @@ async function tryOpenRouter(
   systemInstruction: string,
   model = 'openrouter/free',
   timeoutMs = FAST_TIMEOUT_MS,
-  fallbackModels?: string[]
+  fallbackModels?: string[],
+  externalSignal?: AbortSignal
 ): Promise<ProviderOutcome> {
   const apiKeys = getOpenRouterApiKeys();
   if (apiKeys.length === 0) return { ok: false, reason: 'no_key' };
@@ -979,6 +1039,9 @@ async function tryOpenRouter(
 
   let lastOutcome: ProviderOutcome = { ok: false, reason: 'no_key' };
   for (let idx = 0; idx < apiKeys.length; idx++) {
+    if (externalSignal?.aborted) {
+      return { ok: false, reason: 'cancelled' };
+    }
     const apiKey = apiKeys[idx];
     const cooldownKey = `openrouter:${model}:${idx}`;
     if (isCoolingDown(cooldownKey)) {
@@ -1008,7 +1071,8 @@ async function tryOpenRouter(
             },
           }),
         },
-        timeoutMs
+        timeoutMs,
+        externalSignal
       );
 
       if (res.status === 429 || res.status === 402) {
@@ -1040,91 +1104,7 @@ async function tryOpenRouter(
   return lastOutcome;
 }
 
-async function tryPollinations(
-  userMessage: string,
-  history: AssistantChatMessage[],
-  systemInstruction: string,
-  timeoutMs = FAST_TIMEOUT_MS
-): Promise<ProviderOutcome> {
-  const pollApiKey = getPollinationsApiKey();
-  // Never call anonymous text.pollinations.ai Classic API (returns HTTP 503 constantly)
-  if (!pollApiKey) return { ok: false, reason: 'no_key' };
 
-  const cooldownKey = 'pollinations:gen';
-  const cooldownUntil = providerCooldownUntil.get(cooldownKey);
-  if (cooldownUntil && Date.now() < cooldownUntil) {
-    return {
-      ok: false,
-      reason: 'cooldown',
-      retryAfterSec: Math.max(1, Math.ceil((cooldownUntil - Date.now()) / 1000)),
-    };
-  }
-  if (isCoolingDown(cooldownKey)) {
-    return { ok: false, reason: 'cooldown' };
-  }
-
-  const modelsToTry = ['openai', 'deepseek-flash'];
-  let lastApiReason = 'network_error';
-  let lastRetryAfterSec: number | undefined;
-
-  for (const modelId of modelsToTry) {
-    const modelCooldownKey = `pollinations:gen:${modelId}`;
-    if (isCoolingDown(modelCooldownKey)) {
-      lastApiReason = 'cooldown';
-      continue;
-    }
-    try {
-      const apiRes = await fetchWithTimeout(
-        'https://gen.pollinations.ai/v1/chat/completions',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${pollApiKey}`,
-          },
-          body: JSON.stringify({
-            model: modelId,
-            messages: [
-              { role: 'system', content: systemInstruction },
-              ...history.slice(-10),
-              { role: 'user', content: userMessage.slice(0, 30_000) },
-            ],
-            max_tokens: 1024,
-          }),
-        },
-        timeoutMs
-      );
-      if (apiRes.status === 429 || apiRes.status === 402) {
-        const retryHeader = apiRes.headers.get('Retry-After');
-        markCooldown(cooldownKey, retryHeader);
-        lastRetryAfterSec = parseRetryAfterSec(retryHeader);
-        return {
-          ok: false,
-          reason: apiRes.status === 429 ? 'rate_limited_429' : 'http_402',
-          retryAfterSec: lastRetryAfterSec,
-        };
-      }
-      if (apiRes.status === 401 || apiRes.status === 403) {
-        return { ok: false, reason: await extractProviderErrorReason(apiRes) };
-      }
-      if (apiRes.ok) {
-        const data = await apiRes.json();
-        const reply = extractOpenAiContent(data);
-        if (reply) return { ok: true, text: reply };
-        lastApiReason = 'empty';
-      } else {
-        if (apiRes.status === 404 || apiRes.status === 400) {
-          markCooldown(modelCooldownKey, null, 60_000);
-        }
-        lastApiReason = await extractProviderErrorReason(apiRes);
-      }
-    } catch (err) {
-      lastApiReason = classifyErrorReason(err);
-    }
-  }
-
-  return { ok: false, reason: lastApiReason, ...(lastRetryAfterSec ? { retryAfterSec: lastRetryAfterSec } : {}) };
-}
 
 export async function runAiAssistant(params: {
   message: unknown;
@@ -1241,156 +1221,168 @@ export async function runAiAssistant(params: {
   const configuredKeys = getConfiguredKeyFlags();
   const hasServerApiKeys = Object.values(configuredKeys).some(Boolean);
 
-  if (!hasServerApiKeys) {
-    return {
-      status: 503,
-      body: {
-        success: false,
-        clientFallbackRecommended: false,
-        error:
-          'Máy chủ chưa phát hiện API Key nào trong biến môi trường Vercel (cần một trong: `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `POLLINATIONS_API_KEY`). Hãy kiểm tra tên biến và Redeploy trên Vercel.',
-        providerStatus: ['no_server_keys'],
-        configuredKeys,
-      },
-    };
-  }
+  const PARALLEL_TIMEOUT_MS = isDocRequest ? DOC_TIMEOUT_MS : 6_000;
+  const formatErrors: string[] = [];
+  const keyDiagnostics = getSafeKeyDiagnostics();
 
-  // Ordered by real-world speed (1–3s target) with hard 4s cap per provider & 8.5s total budget (safe under Vercel 10s limit):
-  // Groq instant/70b -> Gemini 2.5 Flash (thinkingBudget: 0) -> OpenRouter -> OpenAI -> Keyed Pollinations
-  const totalBudgetMs = isDocRequest ? TOTAL_DOC_BUDGET_MS : TOTAL_TEXT_BUDGET_MS;
-  const attempts: Array<{
+  const candidateSpecs: Array<{
+    envName: string;
+    configured: boolean;
     provider: AssistantProviderId;
     model: string;
-    run: (attemptTimeoutMs: number) => Promise<ProviderOutcome>;
+    run: (signal: AbortSignal) => Promise<{ ok: true; text: string; model: string } | { ok: false; reason: string; retryAfterSec?: number }>;
   }> = [
     {
+      envName: 'GROQ_API_KEY',
+      configured: configuredKeys.GROQ_API_KEY,
       provider: 'groq',
-      model: 'llama-3.1-8b-instant',
-      run: (t) => tryGroq(effectiveMessage, history, 'llama-3.1-8b-instant', systemInstruction, 800, t),
+      model: 'openai/gpt-oss-20b',
+      run: async (signal) => {
+        const out = await tryGroq(effectiveMessage, history, 'openai/gpt-oss-20b', systemInstruction, 1536, PARALLEL_TIMEOUT_MS, signal);
+        if (out.ok) return { ok: true, text: out.text, model: 'openai/gpt-oss-20b' };
+        if (out.reason.startsWith('http_404') && !signal.aborted) {
+          const out120 = await tryGroq(effectiveMessage, history, 'openai/gpt-oss-120b', systemInstruction, 1536, Math.min(4_000, PARALLEL_TIMEOUT_MS), signal);
+          if (out120.ok) return { ok: true, text: out120.text, model: 'openai/gpt-oss-120b' };
+          if (out120.reason.startsWith('http_404') && !signal.aborted) {
+            const discovered = (await discoverGroqChatModels(2_000, signal)).filter(
+              (id) => id !== 'openai/gpt-oss-20b' && id !== 'openai/gpt-oss-120b'
+            );
+            if (discovered.length > 0 && !signal.aborted) {
+              const alt = discovered[0];
+              const altOut = await tryGroq(effectiveMessage, history, alt, systemInstruction, 1200, 3_500, signal);
+              if (altOut.ok) return { ok: true, text: altOut.text, model: alt };
+              return { ok: false, reason: `${alt}: ${altOut.reason}`, retryAfterSec: altOut.retryAfterSec };
+            }
+          }
+          return { ok: false, reason: out120.reason, retryAfterSec: out120.retryAfterSec };
+        }
+        return out;
+      },
     },
     {
-      provider: 'groq',
-      model: 'llama-3.3-70b-versatile',
-      run: (t) => tryGroq(effectiveMessage, history, 'llama-3.3-70b-versatile', systemInstruction, 800, t),
-    },
-    {
+      envName: 'GEMINI_API_KEY',
+      configured: configuredKeys.GEMINI_API_KEY,
       provider: 'gemini',
       model: 'gemini-2.5-flash',
-      run: (t) =>
-        tryGeminiRest(effectiveMessage, history, 'gemini-2.5-flash', systemInstruction, {
-          timeoutMs: t,
-        }),
+      run: async (signal) => {
+        const out = await tryGeminiRest(effectiveMessage, history, 'gemini-2.5-flash', systemInstruction, {
+          timeoutMs: PARALLEL_TIMEOUT_MS,
+          signal,
+        });
+        return out.ok ? { ok: true, text: out.text, model: 'gemini-2.5-flash' } : out;
+      },
     },
     {
+      envName: 'OPENROUTER_API_KEY',
+      configured: configuredKeys.OPENROUTER_API_KEY,
       provider: 'openrouter',
       model: 'meta-llama/llama-3.2-3b-instruct:free',
-      run: (t) =>
-        tryOpenRouter(
+      run: async (signal) => {
+        const out = await tryOpenRouter(
           effectiveMessage,
           history,
           siteUrl,
           systemInstruction,
           'meta-llama/llama-3.2-3b-instruct:free',
-          t,
-          ['meta-llama/llama-3.2-3b-instruct:free', 'nvidia/nemotron-3.5-lightning:free', 'openrouter/free']
-        ),
+          PARALLEL_TIMEOUT_MS,
+          ['meta-llama/llama-3.2-3b-instruct:free', 'nvidia/nemotron-3.5-lightning:free', 'openrouter/free'],
+          signal
+        );
+        return out.ok ? { ok: true, text: out.text, model: 'meta-llama/llama-3.2-3b-instruct:free' } : out;
+      },
     },
     {
-      provider: 'openrouter',
-      model: 'openrouter/free',
-      run: (t) => tryOpenRouter(effectiveMessage, history, siteUrl, systemInstruction, 'openrouter/free', t),
-    },
-    {
+      envName: 'OPENAI_API_KEY',
+      configured: configuredKeys.OPENAI_API_KEY,
       provider: 'openai',
       model: 'gpt-4o-mini',
-      run: (t) => tryOpenAi(effectiveMessage, history, 'gpt-4o-mini', systemInstruction, 800, t),
-    },
-    {
-      provider: 'pollinations',
-      model: 'openai',
-      run: (t) => tryPollinations(effectiveMessage, history, systemInstruction, t),
+      run: async (signal) => {
+        const out = await tryOpenAi(effectiveMessage, history, 'gpt-4o-mini', systemInstruction, 800, PARALLEL_TIMEOUT_MS, signal);
+        return out.ok ? { ok: true, text: out.text, model: 'gpt-4o-mini' } : out;
+      },
     },
   ];
 
-  const providerStatus: string[] = [];
-  const failedConfiguredStatus: string[] = [];
-  let maxRetryAfterSec: number | undefined;
-  let groqAuthFailed = false;
-  let openRouterAuthFailed = false;
-
-  for (let i = 0; i < attempts.length; i++) {
-    const attempt = attempts[i];
-    if (attempt.provider === 'groq' && groqAuthFailed) {
-      continue;
-    }
-    if (attempt.provider === 'openrouter' && openRouterAuthFailed) {
-      continue;
-    }
-    const remainingMs = totalBudgetMs - (Date.now() - startMs);
-    if (remainingMs < 800) {
-      failedConfiguredStatus.push('budget_exceeded');
-      break;
-    }
-    // Split OpenRouter attempts cleanly so a single slow free endpoint can't burn the entire 8.5s budget
-    const maxPerAttempt = attempt.provider === 'openrouter'
-      ? (attempt.model === 'openrouter/free' ? Math.max(timeoutForText, 4_200) : timeoutForText)
-      : timeoutForText;
-    const attemptTimeoutMs = Math.min(maxPerAttempt, remainingMs);
-    const outcome = await attempt.run(attemptTimeoutMs);
-    if (outcome.ok) {
-      const result: AssistantResult = {
-        success: true,
-        reply: outcome.text,
-        provider: attempt.provider,
-        model: attempt.model,
-        fallbackUsed: i > 0,
-        latencyMs: Date.now() - startMs,
-        ...(attachment ? { attachmentName: attachment.name } : {}),
-      };
-      return { status: 200, body: result as unknown as Record<string, unknown> };
-    }
-    const isAuthFailure = outcome.reason.startsWith('http_401') || outcome.reason.startsWith('http_403');
-    if (attempt.provider === 'groq' && isAuthFailure) {
-      groqAuthFailed = true;
-    }
-    if (attempt.provider === 'openrouter' && isAuthFailure) {
-      openRouterAuthFailed = true;
-    }
-    const label = `${attempt.provider}/${attempt.model}:${outcome.reason}`;
-    providerStatus.push(label);
-    if (outcome.reason !== 'no_key') {
-      failedConfiguredStatus.push(label);
-    }
-    if (outcome.retryAfterSec) {
-      maxRetryAfterSec = maxRetryAfterSec
-        ? Math.min(maxRetryAfterSec, outcome.retryAfterSec)
-        : outcome.retryAfterSec;
+  // Record unconfigured providers clearly for diagnostics
+  for (const spec of candidateSpecs) {
+    if (!spec.configured) {
+      formatErrors.push(`${spec.envName}: chưa cấu hình`);
     }
   }
 
-  const keyDiagnostics = getSafeKeyDiagnostics();
-  console.warn('[ai-assistant] all configured keys failed:', failedConfiguredStatus.join(', '), keyDiagnostics.join(', '));
+  // Race up to 3 fastest configured providers in parallel with Promise.any()
+  const activeSpecs = candidateSpecs.filter((s) => s.configured).slice(0, 3);
 
-  const detailText = failedConfiguredStatus.length > 0
-    ? failedConfiguredStatus.join(', ')
-    : providerStatus.join(', ');
-  const diagSuffix = keyDiagnostics.length > 0 ? ` | Kiểm tra key: ${keyDiagnostics.join(', ')}` : '';
-  const errorMessage = maxRetryAfterSec
-    ? `Tất cả API Key AI trên server đang lỗi hoặc bị giới hạn (thử lại sau ~${maxRetryAfterSec}s). Chi tiết: ${detailText}${diagSuffix}`
-    : `Tất cả API Key AI trên server đều thất bại. Chi tiết: ${detailText}${diagSuffix}`;
+  if (activeSpecs.length === 0) {
+    return {
+      status: 502,
+      body: {
+        success: false,
+        errors: formatErrors,
+        error: `Chưa cấu hình API Key AI nào trên server. ${formatErrors.join(' | ')}`,
+        configuredKeys,
+      },
+    };
+  }
 
-  return {
-    status: 503,
-    retryAfterSec: maxRetryAfterSec,
-    body: {
-      success: false,
-      clientFallbackRecommended: false,
-      error: errorMessage,
-      ...(maxRetryAfterSec ? { retryAfterSeconds: maxRetryAfterSec } : {}),
-      providerStatus: failedConfiguredStatus.length > 0 ? failedConfiguredStatus : providerStatus,
-      configuredKeys,
-      ...(keyDiagnostics.length > 0 ? { keyDiagnostics } : {}),
-    },
-  };
+  const raceController = new AbortController();
+  const failuresByEnv = new Map<string, string>();
+  let minRetryAfterSec: number | undefined;
+
+  const racePromises = activeSpecs.map(async (spec) => {
+    const out = await spec.run(raceController.signal);
+    if (out.ok) {
+      // Cancel all remaining slower requests immediately
+      raceController.abort();
+      return {
+        provider: spec.provider,
+        model: out.model,
+        text: out.text,
+      };
+    }
+    const reasonText = out.reason === 'timeout' ? `quá thời gian (${Math.round(PARALLEL_TIMEOUT_MS / 1000)}s)` : out.reason;
+    const formatNote = keyDiagnostics.find((d) => d.startsWith(`${spec.provider}_key:`));
+    const entry = `${spec.envName}: ${reasonText}${formatNote ? ` [${formatNote}]` : ''}`;
+    failuresByEnv.set(spec.envName, entry);
+    if (out.retryAfterSec) {
+      minRetryAfterSec = minRetryAfterSec ? Math.min(minRetryAfterSec, out.retryAfterSec) : out.retryAfterSec;
+    }
+    throw new Error(entry);
+  });
+
+  try {
+    const winner = await Promise.any(racePromises);
+    const result: AssistantResult = {
+      success: true,
+      reply: winner.text,
+      provider: winner.provider,
+      model: winner.model,
+      fallbackUsed: false,
+      latencyMs: Date.now() - startMs,
+      ...(attachment ? { attachmentName: attachment.name } : {}),
+    };
+    return { status: 200, body: result as unknown as Record<string, unknown> };
+  } catch {
+    const allErrors: string[] = [];
+    for (const spec of activeSpecs) {
+      allErrors.push(failuresByEnv.get(spec.envName) || `${spec.envName}: thất bại`);
+    }
+    for (const missing of formatErrors) {
+      allErrors.push(missing);
+    }
+    console.warn('[ai-assistant] all parallel providers failed:', allErrors.join(' | '));
+    return {
+      status: 502,
+      retryAfterSec: minRetryAfterSec,
+      body: {
+        success: false,
+        errors: allErrors,
+        error: allErrors.join('\n'),
+        ...(minRetryAfterSec ? { retryAfterSeconds: minRetryAfterSec } : {}),
+        configuredKeys,
+        ...(keyDiagnostics.length > 0 ? { keyDiagnostics } : {}),
+      },
+    };
+  }
 }
 

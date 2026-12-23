@@ -582,7 +582,6 @@
         }
 
         var MODE_STORAGE_KEY = 'clsend_widget_tab_v2';
-        var POLL_COOLDOWN_STORAGE_KEY = 'clsend_ai_poll_cooldown_v1';
         var SYSTEM_PROMPT =
           'You are the knowledgeable, concise virtual assistant for ClSend (fast LAN Agent / WebRTC P2P DataChannel / Telegram+B2 Cloud file transfer, Supabase Auth/Realtime chat rooms with DMs/PIN/auto-translation/GIFs, voice/video calls with RNNoise AI noise suppression, Cloud Drive with PDF/Word/Excel/OOXML/video previews, 33-language 4-font & cursor customization, PWA/Desktop/Android apps, and deep Diagnostics tab). ' +
           'Routes: /?page=landing, send, receive, chat, drive, rules, achievements, bugs, video, datastore (DEV only). ' +
@@ -1072,8 +1071,7 @@
           gemini: 'Gemini',
           openrouter: 'OpenRouter',
           openai: 'OpenAI',
-          gemma: 'Gemma 4',
-          pollinations: 'Pollinations'
+          gemma: 'Gemma 4'
         };
         var activeTabMode = 'chat';
         try {
@@ -1130,8 +1128,7 @@
             !text ||
             text.indexOf('@vite/client') !== -1 ||
             text.indexOf('[vite] failed to connect to websocket') !== -1 ||
-            text.indexOf('WebSocket closed without opened') !== -1 ||
-            text.indexOf('pollinations') !== -1
+            text.indexOf('WebSocket closed without opened') !== -1
           ) {
             return;
           }
@@ -1246,7 +1243,7 @@
               var isDiagInternal =
                 urlStr.indexOf('__clsend_diag_ping') !== -1 ||
                 urlStr.indexOf('__clsend_diag_probe') !== -1;
-              var skipLog = isOptionalLanAgentProbe || isDiagInternal || urlStr.indexOf('pollinations.ai') !== -1;
+              var skipLog = isOptionalLanAgentProbe || isDiagInternal;
               var startedAt = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
               return origFetch(resource, init).then(
                 function (res) {
@@ -3215,31 +3212,6 @@
           }
         }
 
-        function getPollinationsCooldownRemainingSec() {
-          try {
-            var until = Number(localStorage.getItem(POLL_COOLDOWN_STORAGE_KEY) || 0);
-            if (!until || !isFinite(until)) return 0;
-            var diff = Math.ceil((until - Date.now()) / 1000);
-            if (diff <= 0) {
-              localStorage.removeItem(POLL_COOLDOWN_STORAGE_KEY);
-              return 0;
-            }
-            return Math.min(diff, 180);
-          } catch (e) {
-            return 0;
-          }
-        }
-
-        function setPollinationsCooldown(retryAfterHeader, fallbackSec) {
-          var sec = Number(retryAfterHeader);
-          if (!isFinite(sec) || sec <= 0) sec = fallbackSec || 45;
-          sec = Math.min(Math.max(Math.ceil(sec), 5), 180);
-          try {
-            localStorage.setItem(POLL_COOLDOWN_STORAGE_KEY, String(Date.now() + sec * 1000));
-          } catch (e) {}
-          return sec;
-        }
-
         function detectMessageLangQuick(text) {
           var s = String(text || '');
           if (/[ăâđêôơưĂÂĐÊÔƠƯáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]/.test(s)) return 'vi';
@@ -3302,31 +3274,6 @@
           return fetch(url, opts).finally(function () {
             window.clearTimeout(timer);
           });
-        }
-
-        function parsePollinationsResponse(rawText) {
-          var trimmed = String(rawText || '').trim();
-          if (!trimmed) return '';
-          var lower = trimmed.toLowerCase();
-          if (lower.indexOf('<!doctype') === 0 || lower.indexOf('<html') === 0) return '';
-          if (lower.indexOf('free limit reached:') !== -1 || lower.indexOf('invalid model or alias') !== -1) return '';
-          if (trimmed.charAt(0) === '{') {
-            try {
-              var parsed = JSON.parse(trimmed);
-              if (!parsed || parsed.success === false || parsed.error) return '';
-              if (parsed.choices && parsed.choices[0] && parsed.choices[0].message && parsed.choices[0].message.content) {
-                return String(parsed.choices[0].message.content).trim();
-              }
-              if (typeof parsed.content === 'string') {
-                return parsed.content.trim();
-              }
-              if (typeof parsed.text === 'string') {
-                return parsed.text.trim();
-              }
-              return '';
-            } catch (e) {}
-          }
-          return trimmed;
         }
 
         function formatBytesCompact(bytes) {
@@ -3615,7 +3562,7 @@
                   contentBase64: attachmentPayload.contentBase64
                 } : undefined
               })
-            }, attachmentPayload ? 28000 : 12000);
+            }, attachmentPayload ? 28000 : 15000);
 
             var contentType = apiRes.headers.get('content-type') || '';
             if (contentType.indexOf('application/json') !== -1) {
@@ -3627,6 +3574,10 @@
                   subtitleEl.textContent = pLabel + ' · ' + aiT('multiLang');
                 }
                 return String(payload.reply).trim();
+              }
+              if (payload && Array.isArray(payload.errors) && payload.errors.length > 0) {
+                return '### Lỗi kết nối API AI (' + apiRes.status + ')\n' +
+                  payload.errors.map(function (e) { return '- `' + String(e) + '`'; }).join('\n');
               }
               if (payload && payload.error) {
                 return String(payload.error);

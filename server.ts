@@ -4060,7 +4060,7 @@ Return strictly valid JSON:
 
 
 
-  // Server-side Multi-Provider AI Assistant (Gemma -> Groq -> OpenRouter -> Pollinations)
+  // Server-side parallel AI Assistant (Groq / Gemini / OpenRouter / OpenAI via Promise.any)
   app.post('/api/ai-assistant', async (req, res) => {
     try {
       const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin : '';
@@ -4082,6 +4082,7 @@ Return strictly valid JSON:
         history: req.body?.history,
         attachment: req.body?.attachment,
         lang: req.body?.lang,
+        pageContext: req.body?.pageContext,
         siteUrl,
         clientIp,
       });
