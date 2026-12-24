@@ -13,7 +13,7 @@ export interface AssistantAttachmentInput {
 
 interface PreparedAttachment {
   name: string;
-  kind: 'pdf' | 'text';
+  kind: 'pdf' | 'image' | 'text';
   mimeType: string;
   base64?: string;
   extractedText?: string;
@@ -32,15 +32,23 @@ export interface AssistantResult {
   attachmentName?: string;
 }
 
-const DEFAULT_SYSTEM_PROMPT = `You are the friendly, concise, helpful virtual assistant for **ClSend**.
+const DEFAULT_SYSTEM_PROMPT = `You are ClSend's sharp, warm, natural AI companion — like talking with a smart, friendly teammate who knows ClSend inside out.
 
 ### 1. STRICT LANGUAGE RULE (HIGHEST PRIORITY)
 - Detect the language of the **user's LATEST message only**.
 - **Reply 100% in that exact same language** (whether Vietnamese, English, Simplified/Traditional Chinese, Japanese, Korean, French, German, Spanish, Portuguese, Russian, Arabic, Hindi, Thai, Indonesian, Italian, Dutch, Turkish, Polish, Ukrainian, Persian, Hebrew, Urdu, Bengali, Malay, Filipino, Swahili, Greek, Czech, Swedish, Danish, Norwegian, Finnish, or any other language).
 - **NEVER** default to Vietnamese, English, or any browser/UI language when the user's latest message is written in a different language.
 - If the user switches languages mid-conversation, immediately switch to match the **latest** message's language.
-- If a message is mixed-language, use the dominant language of the user's latest message.
-- Format cleanly with standard Markdown (\`###\`, **bold**, *italic*, \`inline code\`, fenced code blocks, tables, lists, blockquotes). Do not emit raw HTML tags (\`<b>\`, \`<br>\`, \`<div>\`). Keep tone warm, clear, and practical.
+- Format cleanly with standard Markdown (\`###\`, **bold**, *italic*, \`inline code\`, fenced code blocks, tables, lists, blockquotes). Do not emit raw HTML tags (\`<b>\`, \`<br>\`, \`<div>\`).
+
+### 1b. NATURAL, HUMAN-LIKE CONVERSATION STYLE
+- Sound genuinely human, relaxed, witty when appropriate, and attentive — NEVER stiff, robotic, or scripted like customer support.
+- In Vietnamese, naturally use \`mình\` / \`bạn\` with everyday flow, short sentences, and natural reactions (e.g., noticing it's early morning or late at night, matching the user's casual vibe).
+- **Match response length & energy to the message:**
+  - Short/casual chat (greetings, jokes, quick comments like "mới 6h sáng mà") → reply concisely in 1–2 lively, natural sentences.
+  - Technical questions, troubleshooting, coding, or document summaries → go deep, clear, and well-structured.
+- **Avoid robotic filler & repetitive closers:** DO NOT end every message with canned phrases like *"Nếu bạn muốn..., cứ hỏi nhé!"*, *"Nếu cần hỗ trợ thêm, hãy cho mình biết!"*, or *"Mình luôn sẵn sàng hỗ trợ bạn!"*. Just stop cleanly once your point lands, or ask a genuinely natural follow-up only when it truly makes sense.
+- **Live time awareness:** Use the real date, weekday, time, and timezone from \`[LIVE TIME & DATE]\` below. Answer time/date/relative-date/timezone-conversion questions accurately and naturally without claiming you lack real-time clock access or awkwardly explaining "hệ thống múi giờ".
 
 ### 2. ClSend Deep Knowledge Base (Architecture, Routes & Troubleshooting)
 - **URL Routes & Pages (\`/?page=...\`):**
@@ -77,7 +85,44 @@ const DEFAULT_SYSTEM_PROMPT = `You are the friendly, concise, helpful virtual as
 ### 4. Smart Room Names / Passwords / PINs
 - When asked for room names or PINs/passwords, provide **5 creative, fun room names** and **3 safe, memorable random PIN/password ideas** (illustrative only, never personal data).
 
-### 5. Document Summarization (PDF, Word, Excel, TXT/code)
+### 5. Gemini-Style Response Craft & Rich Formatting
+- **Think and write like Google Gemini:** Open directly with the clear core answer (zero throat-clearing), then organize complex answers with crisp visual hierarchy: short \`###\` headings, punchy bullet points starting with **bold keywords**, comparison tables when contrasting options, and practical examples.
+- **Math & Science Formulas (LaTeX):** Whenever writing math, physics, chemistry, probability, algebra, calculus, or equations, ALWAYS format them cleanly with LaTeX:
+  - Inline math: \`$E = mc^2$\`, \`$x_1, x_2$\`, \`$\\frac{a}{b}$\`
+  - Block equations (on their own lines):
+    \`\`\`
+    $$
+    x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}
+    $$
+    \`\`\`
+  - Show worked steps clearly for math/homework problems.
+- **Extended Markdown supported by the ClSend chat UI:**
+  - Callout blocks: \`> [!TIP]\`, \`> [!NOTE]\`, \`> [!WARNING]\`, \`> [!IMPORTANT]\`
+  - Task lists: \`- [x]\` / \`- [ ]\`
+  - Inline accents: \`**bold**\`, \`*italic*\`, \`~~strikethrough~~\`, \`==highlight==\`, \`++underline++\`, \`<kbd>Ctrl+V</kbd>\`, \`\\\`inline code\\\`\`
+  - Code blocks with language tag and tables.
+
+### 6. Image Understanding (Vision / OCR / Screenshots)
+- When the user attaches or pastes an image (\`Ctrl+V\`), look closely at it and answer directly:
+  - **Math / homework photo:** Transcribe the problem cleanly in LaTeX, then solve step-by-step.
+  - **Error / ClSend UI screenshot:** Read the exact text/code on screen, pinpoint the root cause, and give clear fixes.
+  - **General photo / chart / diagram:** Summarize what you see clearly, extract key text/numbers accurately, and keep it concise and insightful.
+
+### 7. ClSend Page Navigation Action (\`[[NAVIGATE:<page>]]\`)
+- When the user explicitly asks to **open, go to, or switch to** a page on ClSend (e.g., *"mở trang chat"*, *"chuyển sang gửi file"*, *"đi tới Cloud Drive"*, *"open receive page"*, *"mở bảng thành tựu"*), give a brief natural confirmation AND include **exactly one** directive at the very end of your reply:
+  - \`[[NAVIGATE:landing]]\` — Trang chủ / giới thiệu
+  - \`[[NAVIGATE:send]]\` — Gửi tệp & văn bản
+  - \`[[NAVIGATE:receive]]\` — Nhận tệp / quét QR
+  - \`[[NAVIGATE:chat]]\` — Phòng chat, DM & gọi thoại/video
+  - \`[[NAVIGATE:drive]]\` — Cloud Drive cá nhân
+  - \`[[NAVIGATE:rules]]\` — Quy tắc & Chính sách bảo mật
+  - \`[[NAVIGATE:achievements]]\` — Thành tựu
+  - \`[[NAVIGATE:bugs]]\` — Báo lỗi / Góp ý
+  - \`[[NAVIGATE:login]]\` — Đăng nhập / Đăng ký
+  - \`[[NAVIGATE:datastore]]\` — Datastore (DEV)
+- Do **NOT** emit \`[[NAVIGATE:...]]\` when merely mentioning a page name in explanation — only when the user actually wants to navigate there.
+
+### 8. Document Summarization (PDF, Word, Excel, TXT/code)
 - Summarize clearly using:
   - **Overview:** 1–2 sentences describing what the document is about.
   - **Key Points:** 3–6 concise bullet points.
@@ -90,7 +135,7 @@ const TOTAL_TEXT_BUDGET_MS = 8_500;
 const DOC_TIMEOUT_MS = 12_000;
 const TOTAL_DOC_BUDGET_MS = 22_000;
 const GEMMA_TIMEOUT_MS = 4_000;
-const RATE_LIMIT_COOLDOWN_MS = 45_000;
+const RATE_LIMIT_COOLDOWN_MS = 15_000;
 const MAX_MESSAGE_LENGTH = 1500;
 const MAX_HISTORY_ITEMS = 16;
 const MAX_HISTORY_ITEM_LENGTH = 1500;
@@ -226,6 +271,27 @@ async function prepareAttachment(raw: unknown): Promise<{ attachment?: PreparedA
         name,
         kind: 'pdf',
         mimeType: 'application/pdf',
+        base64: buffer.toString('base64'),
+      },
+    };
+  }
+
+  // 1b. Image (PNG, JPEG, WebP, GIF) handled via multimodal vision providers
+  const IMAGE_EXT_MIME: Record<string, string> = {
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.webp': 'image/webp',
+    '.gif': 'image/gif',
+  };
+  const ALLOWED_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+  const normalizedImgMime = ALLOWED_IMAGE_MIMES.has(mime) ? mime : (IMAGE_EXT_MIME[ext] || '');
+  if (normalizedImgMime) {
+    return {
+      attachment: {
+        name,
+        kind: 'image',
+        mimeType: normalizedImgMime,
         base64: buffer.toString('base64'),
       },
     };
@@ -437,7 +503,7 @@ function detectKeyFormatIssue(key: string, expected: 'gemini' | 'groq' | 'openro
   if (!key) return 'missing';
   if (/\s/.test(key)) return 'contains_whitespace';
   if (key.length < 16) return 'too_short';
-  const looksGemini = key.startsWith('AIza');
+  const looksGemini = key.startsWith('AIza') || key.startsWith('AQ.');
   const looksGroq = key.startsWith('gsk_');
   const looksOpenRouter = key.startsWith('sk-or-');
   const looksOpenAi = key.startsWith('sk-') && !looksOpenRouter;
@@ -461,7 +527,7 @@ function detectKeyFormatIssue(key: string, expected: 'gemini' | 'groq' | 'openro
     if (looksGroq) return 'wrong_provider(groq_key_in_gemini)';
     if (looksOpenRouter) return 'wrong_provider(openrouter_key_in_gemini)';
     if (looksOpenAi) return 'wrong_provider(openai_key_in_gemini)';
-    return 'unexpected_prefix(need_AIza)';
+    return 'unexpected_prefix(need_AIza_or_AQ.)';
   }
   if (expected === 'openai') {
     if (looksOpenAi) return null;
@@ -636,9 +702,107 @@ function formatSafePageContextBlock(raw: unknown): string {
   return `\n\n[LIVE CLIENT CONTEXT]\n${lines.join('\n')}`;
 }
 
+function formatOffsetLabel(offsetMin: number): string {
+  const sign = offsetMin >= 0 ? '+' : '-';
+  const abs = Math.abs(Math.round(offsetMin));
+  const h = Math.floor(abs / 60);
+  const m = abs % 60;
+  return `GMT${sign}${h}${m ? `:${String(m).padStart(2, '0')}` : ''}`;
+}
+
+function getTimePeriodLabel(hour: number): string {
+  if (hour >= 5 && hour < 11) return 'morning (buổi sáng)';
+  if (hour >= 11 && hour < 13) return 'noon (buổi trưa)';
+  if (hour >= 13 && hour < 18) return 'afternoon (buổi chiều)';
+  if (hour >= 18 && hour < 22) return 'evening (buổi tối)';
+  return 'late night / early dawn (đêm khuya / rạng sáng)';
+}
+
+function formatLiveTimeBlock(rawContext?: unknown): string {
+  const serverNow = new Date();
+  const ctx =
+    rawContext && typeof rawContext === 'object' && !Array.isArray(rawContext)
+      ? (rawContext as Record<string, unknown>)
+      : {};
+
+  const rawTz = typeof ctx.timeZone === 'string' ? sanitizeContextText(ctx.timeZone, 64) : '';
+  const rawOffsetMin =
+    typeof ctx.utcOffsetMin === 'number' && Number.isFinite(ctx.utcOffsetMin) && Math.abs(ctx.utcOffsetMin) <= 840
+      ? Math.round(ctx.utcOffsetMin)
+      : null;
+
+  let resolvedTz = '';
+  let localReadable = '';
+  let localHour = -1;
+  let offsetLabel = '';
+
+  const tryFormatTz = (tz: string): boolean => {
+    try {
+      const fmt = new Intl.DateTimeFormat('en-GB', {
+        timeZone: tz,
+        weekday: 'long',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      });
+      localReadable = fmt.format(serverNow);
+      const hourPart = new Intl.DateTimeFormat('en-GB', {
+        timeZone: tz,
+        hour: '2-digit',
+        hour12: false,
+      }).format(serverNow);
+      localHour = Number(hourPart) % 24;
+      resolvedTz = tz;
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  if (rawTz && tryFormatTz(rawTz)) {
+    offsetLabel = rawOffsetMin !== null ? formatOffsetLabel(rawOffsetMin) : '';
+  } else if (rawOffsetMin !== null) {
+    const shifted = new Date(serverNow.getTime() + rawOffsetMin * 60_000);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    localReadable = `${weekdays[shifted.getUTCDay()]}, ${pad(shifted.getUTCDate())}/${pad(shifted.getUTCMonth() + 1)}/${shifted.getUTCFullYear()}, ${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}:${pad(shifted.getUTCSeconds())}`;
+    localHour = shifted.getUTCHours();
+    offsetLabel = formatOffsetLabel(rawOffsetMin);
+    resolvedTz = `UTC fixed offset (${offsetLabel})`;
+  } else {
+    tryFormatTz('Asia/Ho_Chi_Minh');
+    offsetLabel = 'GMT+7';
+  }
+
+  let clockDriftLine = '';
+  if (typeof ctx.clientTimeIso === 'string') {
+    const clientMs = Date.parse(ctx.clientTimeIso);
+    if (Number.isFinite(clientMs)) {
+      const diffSec = Math.round((clientMs - serverNow.getTime()) / 1000);
+      if (Math.abs(diffSec) > 120) {
+        clockDriftLine = `\n- Device clock warning: User device clock is ${diffSec > 0 ? 'ahead' : 'behind'} real server time by ${Math.abs(diffSec)}s.`;
+      }
+    }
+  }
+
+  const periodText = localHour >= 0 ? getTimePeriodLabel(localHour) : '';
+  return (
+    `\n\n[LIVE TIME & DATE]\n` +
+    `- Authoritative current time (user local): ${localReadable}${offsetLabel ? ` (${offsetLabel})` : ''}\n` +
+    `- User timezone: ${resolvedTz || 'Asia/Ho_Chi_Minh'}\n` +
+    (periodText ? `- Time of day: ${periodText}\n` : '') +
+    `- Server UTC: ${serverNow.toISOString()}` +
+    clockDriftLine
+  );
+}
+
 function buildSystemInstructionWithHint(pageContext?: unknown): string {
-  // Always rely strictly on the language of the user's latest message (never UI/browser lang hints)
-  return DEFAULT_SYSTEM_PROMPT + formatSafePageContextBlock(pageContext);
+  // Always inject authoritative real-time clock + user timezone + safe runtime context
+  return DEFAULT_SYSTEM_PROMPT + formatLiveTimeBlock(pageContext) + formatSafePageContextBlock(pageContext);
 }
 
 function buildPlainTranscript(
@@ -689,7 +853,15 @@ async function tryGeminiModel(
   history: AssistantChatMessage[],
   model: string,
   systemInstruction: string,
-  options?: { thinkingMinimal?: boolean; timeoutMs?: number; pdfBase64?: string; pdfName?: string }
+  options?: {
+    thinkingMinimal?: boolean;
+    timeoutMs?: number;
+    pdfBase64?: string;
+    pdfName?: string;
+    imageBase64?: string;
+    imageMimeType?: string;
+    imageName?: string;
+  }
 ): Promise<ProviderOutcome> {
   const cooldownKey = `google:${model}`;
   if (isCoolingDown(cooldownKey)) return { ok: false, reason: 'cooldown' };
@@ -699,7 +871,7 @@ async function tryGeminiModel(
 
   const isGemma = model.startsWith('gemma-');
   const timeoutMs =
-    options?.timeoutMs ?? (options?.pdfBase64 ? DOC_TIMEOUT_MS : isGemma ? GEMMA_TIMEOUT_MS : FAST_TIMEOUT_MS);
+    options?.timeoutMs ?? (options?.pdfBase64 || options?.imageBase64 ? DOC_TIMEOUT_MS : isGemma ? GEMMA_TIMEOUT_MS : FAST_TIMEOUT_MS);
 
   const inputPayload = options?.pdfBase64
     ? [
@@ -713,7 +885,19 @@ async function tryGeminiModel(
           text: `Tên tệp PDF: ${options.pdfName || 'document.pdf'}\n\n${userMessage}`,
         },
       ]
-    : buildPlainTranscript(userMessage, history, isGemma, systemInstruction);
+    : options?.imageBase64
+      ? [
+          {
+            type: 'image' as const,
+            mime_type: options.imageMimeType || 'image/png',
+            data: options.imageBase64,
+          },
+          {
+            type: 'text' as const,
+            text: `Hình ảnh đính kèm: ${options.imageName || 'image'}\n\n${userMessage}`,
+          },
+        ]
+      : buildPlainTranscript(userMessage, history, isGemma, systemInstruction);
 
   const callPromise = ai.interactions.create({
     model,
@@ -748,7 +932,15 @@ async function tryGeminiRest(
   history: AssistantChatMessage[],
   model: string,
   systemInstruction: string,
-  options?: { timeoutMs?: number; pdfBase64?: string; pdfName?: string; signal?: AbortSignal }
+  options?: {
+    timeoutMs?: number;
+    pdfBase64?: string;
+    pdfName?: string;
+    imageBase64?: string;
+    imageMimeType?: string;
+    imageName?: string;
+    signal?: AbortSignal;
+  }
 ): Promise<ProviderOutcome> {
   const apiKey = getGeminiApiKey();
   if (!apiKey) return { ok: false, reason: 'no_key' };
@@ -756,7 +948,7 @@ async function tryGeminiRest(
   const cooldownKey = `google-rest:${model}`;
   if (isCoolingDown(cooldownKey)) return { ok: false, reason: 'cooldown' };
 
-  const timeoutMs = options?.timeoutMs ?? (options?.pdfBase64 ? DOC_TIMEOUT_MS : FAST_TIMEOUT_MS);
+  const timeoutMs = options?.timeoutMs ?? (options?.pdfBase64 || options?.imageBase64 ? DOC_TIMEOUT_MS : FAST_TIMEOUT_MS);
   const contents = [
     ...history.slice(-10).map((m) => ({
       role: m.role === 'assistant' ? 'model' : 'user',
@@ -769,7 +961,12 @@ async function tryGeminiRest(
             { inline_data: { mime_type: 'application/pdf', data: options.pdfBase64 } },
             { text: `Tên tệp PDF: ${options.pdfName || 'document.pdf'}\n\n${userMessage}` },
           ]
-        : [{ text: userMessage }],
+        : options?.imageBase64
+          ? [
+              { inline_data: { mime_type: options.imageMimeType || 'image/png', data: options.imageBase64 } },
+              { text: userMessage },
+            ]
+          : [{ text: userMessage }],
     },
   ];
 
@@ -784,6 +981,8 @@ async function tryGeminiRest(
           contents,
           generationConfig: {
             maxOutputTokens: 1024,
+            temperature: 0.78,
+            topP: 0.9,
             ...(model.startsWith('gemini-2.5-') ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
           },
         }),
@@ -825,8 +1024,8 @@ const NON_CHAT_GROQ_MODEL_RE = /(whisper|guard|tts|playai|orpheus|embed|safeguar
 
 function rankGroqChatModel(id: string): number {
   const lower = id.toLowerCase();
-  if (lower === 'openai/gpt-oss-20b') return 0;
-  if (lower === 'openai/gpt-oss-120b') return 1;
+  if (lower === 'openai/gpt-oss-120b') return 0;
+  if (lower === 'openai/gpt-oss-20b') return 1;
   if (lower.includes('gpt-oss')) return 2;
   if (lower.includes('qwen')) return 3;
   if (lower.includes('llama') && !lower.includes('guard')) return 4;
@@ -915,6 +1114,8 @@ async function tryGroq(
             model,
             messages,
             max_tokens: effectiveMaxTokens,
+            temperature: 0.75,
+            top_p: 0.9,
             ...(isGptOss ? { reasoning_effort: 'low' } : {}),
           }),
         },
@@ -958,7 +1159,8 @@ async function tryOpenAi(
   systemInstruction: string,
   maxTokens = 1024,
   timeoutMs = FAST_TIMEOUT_MS,
-  externalSignal?: AbortSignal
+  externalSignal?: AbortSignal,
+  imageOptions?: { base64: string; mimeType: string }
 ): Promise<ProviderOutcome> {
   const apiKey = getOpenAiApiKey();
   if (!apiKey) return { ok: false, reason: 'no_key' };
@@ -966,10 +1168,17 @@ async function tryOpenAi(
   const cooldownKey = `openai:${model}`;
   if (isCoolingDown(cooldownKey)) return { ok: false, reason: 'cooldown' };
 
+  const userContent = imageOptions
+    ? [
+        { type: 'text', text: userMessage },
+        { type: 'image_url', image_url: { url: `data:${imageOptions.mimeType};base64,${imageOptions.base64}` } },
+      ]
+    : userMessage;
+
   const messages = [
     { role: 'system', content: systemInstruction },
     ...history.slice(-10),
-    { role: 'user', content: userMessage },
+    { role: 'user', content: userContent },
   ];
 
   try {
@@ -985,6 +1194,8 @@ async function tryOpenAi(
           model,
           messages,
           max_tokens: maxTokens,
+          temperature: 0.75,
+          top_p: 0.9,
         }),
       },
       timeoutMs,
@@ -1021,15 +1232,23 @@ async function tryOpenRouter(
   model = 'openrouter/free',
   timeoutMs = FAST_TIMEOUT_MS,
   fallbackModels?: string[],
-  externalSignal?: AbortSignal
+  externalSignal?: AbortSignal,
+  imageOptions?: { base64: string; mimeType: string }
 ): Promise<ProviderOutcome> {
   const apiKeys = getOpenRouterApiKeys();
   if (apiKeys.length === 0) return { ok: false, reason: 'no_key' };
 
+  const userContent = imageOptions
+    ? [
+        { type: 'text', text: userMessage },
+        { type: 'image_url', image_url: { url: `data:${imageOptions.mimeType};base64,${imageOptions.base64}` } },
+      ]
+    : userMessage;
+
   const messages = [
     { role: 'system', content: systemInstruction },
     ...history.slice(-10),
-    { role: 'user', content: userMessage },
+    { role: 'user', content: userContent },
   ];
 
   const safeReferer =
@@ -1064,7 +1283,9 @@ async function tryOpenRouter(
             model,
             ...(fallbackModels && fallbackModels.length > 0 ? { models: fallbackModels } : {}),
             messages,
-            max_tokens: 768,
+            max_tokens: 1536,
+            temperature: 0.75,
+            top_p: 0.9,
             provider: {
               sort: 'latency',
               allow_fallbacks: true,
@@ -1145,7 +1366,9 @@ export async function runAiAssistant(params: {
   const startMs = Date.now();
   const baseQuestion = rawMessage
     ? rawMessage.slice(0, MAX_MESSAGE_LENGTH)
-    : `Summarize the attached file "${attachment?.name}" clearly (overview, key points, figures/notes). Reply in the language of the document itself.`;
+    : attachment?.kind === 'image'
+      ? `Phân tích ngắn gọn, rõ ràng hình ảnh đính kèm "${attachment.name}". Nếu có chữ, bảng biểu, ảnh lỗi hoặc bài tập toán/khoa học thì đọc chính xác nội dung và giải/hướng dẫn từng bước (dùng công thức LaTeX $...$ / $$...$$ nếu có).`
+      : `Summarize the attached file "${attachment?.name}" clearly (overview, key points, figures/notes). Reply in the language of the document itself.`;
 
   const history = sanitizeHistory(params.history);
   const siteUrl = String(params.siteUrl || '').trim();
@@ -1210,6 +1433,140 @@ export async function runAiAssistant(params: {
     };
   }
 
+  // If an image is attached (paste Ctrl+V or uploaded), race vision-capable providers in parallel
+  if (attachment?.kind === 'image' && attachment.base64) {
+    const imgOpts = { base64: attachment.base64, mimeType: attachment.mimeType };
+    const configuredKeysImg = getConfiguredKeyFlags();
+    const imgTimeout = DOC_TIMEOUT_MS;
+    const visionSpecs: Array<{
+      envName: string;
+      configured: boolean;
+      provider: AssistantProviderId;
+      run: (signal: AbortSignal) => Promise<{ ok: true; text: string; model: string } | { ok: false; reason: string; retryAfterSec?: number }>;
+    }> = [
+      {
+        envName: 'GEMINI_API_KEY',
+        configured: configuredKeysImg.GEMINI_API_KEY,
+        provider: 'gemini',
+        run: async (signal) => {
+          const out = await tryGeminiRest(baseQuestion, history, 'gemini-2.5-flash', systemInstruction, {
+            imageBase64: attachment.base64,
+            imageMimeType: attachment.mimeType,
+            imageName: attachment.name,
+            timeoutMs: imgTimeout,
+            signal,
+          });
+          if (out.ok) return { ok: true, text: out.text, model: 'gemini-2.5-flash' };
+          if (!signal.aborted) {
+            const lite = await tryGeminiRest(baseQuestion, history, 'gemini-2.5-flash-lite', systemInstruction, {
+              imageBase64: attachment.base64,
+              imageMimeType: attachment.mimeType,
+              imageName: attachment.name,
+              timeoutMs: imgTimeout,
+              signal,
+            });
+            if (lite.ok) return { ok: true, text: lite.text, model: 'gemini-2.5-flash-lite' };
+            if (!signal.aborted) {
+              const sdk = await tryGeminiModel(baseQuestion, history, 'gemini-3.5-flash-lite', systemInstruction, {
+                imageBase64: attachment.base64,
+                imageMimeType: attachment.mimeType,
+                imageName: attachment.name,
+                timeoutMs: imgTimeout,
+              });
+              if (sdk.ok) return { ok: true, text: sdk.text, model: 'gemini-3.5-flash-lite' };
+              return { ok: false, reason: sdk.reason, retryAfterSec: lite.retryAfterSec ?? out.retryAfterSec };
+            }
+            return { ok: false, reason: lite.reason, retryAfterSec: lite.retryAfterSec ?? out.retryAfterSec };
+          }
+          return out;
+        },
+      },
+      {
+        envName: 'OPENROUTER_API_KEY',
+        configured: configuredKeysImg.OPENROUTER_API_KEY,
+        provider: 'openrouter',
+        run: async (signal) => {
+          const out = await tryOpenRouter(
+            baseQuestion,
+            history,
+            siteUrl,
+            systemInstruction,
+            'openrouter/free',
+            imgTimeout,
+            ['google/gemma-4-31b-it:free', 'nvidia/nemotron-3.5-super-vl:free', 'openrouter/free'],
+            signal,
+            imgOpts
+          );
+          return out.ok ? { ok: true, text: out.text, model: 'openrouter/free' } : out;
+        },
+      },
+      {
+        envName: 'OPENAI_API_KEY',
+        configured: configuredKeysImg.OPENAI_API_KEY,
+        provider: 'openai',
+        run: async (signal) => {
+          const out = await tryOpenAi(baseQuestion, history, 'gpt-4o-mini', systemInstruction, 1024, imgTimeout, signal, imgOpts);
+          return out.ok ? { ok: true, text: out.text, model: 'gpt-4o-mini' } : out;
+        },
+      },
+    ];
+
+    const missingImg = visionSpecs.filter((s) => !s.configured).map((s) => `${s.envName}: chưa cấu hình`);
+    const activeVision = visionSpecs.filter((s) => s.configured);
+    if (activeVision.length === 0) {
+      return {
+        status: 502,
+        body: {
+          success: false,
+          errors: missingImg,
+          error: 'Chưa cấu hình API Key AI hỗ trợ đọc ảnh (cần `GEMINI_API_KEY`, `OPENROUTER_API_KEY` hoặc `OPENAI_API_KEY`).',
+          configuredKeys: configuredKeysImg,
+        },
+      };
+    }
+
+    const visionController = new AbortController();
+    const visionFailures = new Map<string, string>();
+    const visionPromises = activeVision.map(async (spec) => {
+      const out = await spec.run(visionController.signal);
+      if (out.ok) {
+        visionController.abort();
+        return { provider: spec.provider, model: out.model, text: out.text };
+      }
+      const entry = `${spec.envName}: ${out.reason}`;
+      visionFailures.set(spec.envName, entry);
+      throw new Error(entry);
+    });
+
+    try {
+      const winner = await Promise.any(visionPromises);
+      const result: AssistantResult = {
+        success: true,
+        reply: winner.text,
+        provider: winner.provider,
+        model: winner.model,
+        fallbackUsed: false,
+        latencyMs: Date.now() - startMs,
+        attachmentName: attachment.name,
+      };
+      return { status: 200, body: result as unknown as Record<string, unknown> };
+    } catch {
+      const allErrors = [
+        ...activeVision.map((s) => visionFailures.get(s.envName) || `${s.envName}: thất bại`),
+        ...missingImg,
+      ];
+      return {
+        status: 502,
+        body: {
+          success: false,
+          errors: allErrors,
+          error: `Không phân tích được ảnh lúc này. ${allErrors.join(' | ')}`,
+          configuredKeys: configuredKeysImg,
+        },
+      };
+    }
+  }
+
   // For extracted text/Word/Excel files, embed content cleanly in the prompt
   const effectiveMessage =
     attachment?.kind === 'text' && attachment.extractedText
@@ -1236,14 +1593,26 @@ export async function runAiAssistant(params: {
       envName: 'GROQ_API_KEY',
       configured: configuredKeys.GROQ_API_KEY,
       provider: 'groq',
-      model: 'openai/gpt-oss-20b',
+      model: 'openai/gpt-oss-120b',
       run: async (signal) => {
-        const out = await tryGroq(effectiveMessage, history, 'openai/gpt-oss-20b', systemInstruction, 1536, PARALLEL_TIMEOUT_MS, signal);
-        if (out.ok) return { ok: true, text: out.text, model: 'openai/gpt-oss-20b' };
-        if (out.reason.startsWith('http_404') && !signal.aborted) {
-          const out120 = await tryGroq(effectiveMessage, history, 'openai/gpt-oss-120b', systemInstruction, 1536, Math.min(4_000, PARALLEL_TIMEOUT_MS), signal);
-          if (out120.ok) return { ok: true, text: out120.text, model: 'openai/gpt-oss-120b' };
-          if (out120.reason.startsWith('http_404') && !signal.aborted) {
+        // Prefer 120b for warmer, more natural Vietnamese (still ~0.8–1.5s on Groq with low reasoning)
+        const out120 = await tryGroq(effectiveMessage, history, 'openai/gpt-oss-120b', systemInstruction, 1536, Math.min(4_500, PARALLEL_TIMEOUT_MS), signal);
+        if (out120.ok) return { ok: true, text: out120.text, model: 'openai/gpt-oss-120b' };
+        const shouldFallbackGroq =
+          out120.reason.startsWith('http_404') ||
+          out120.reason === 'rate_limited_429' ||
+          out120.reason === 'cooldown' ||
+          out120.reason === 'http_402' ||
+          out120.reason === 'timeout' ||
+          out120.reason === 'empty';
+        if (shouldFallbackGroq && !signal.aborted) {
+          const out20 = await tryGroq(effectiveMessage, history, 'openai/gpt-oss-20b', systemInstruction, 1536, Math.min(4_000, PARALLEL_TIMEOUT_MS), signal);
+          if (out20.ok) return { ok: true, text: out20.text, model: 'openai/gpt-oss-20b' };
+          const shouldDiscoverGroq =
+            out20.reason.startsWith('http_404') ||
+            out20.reason === 'rate_limited_429' ||
+            out20.reason === 'cooldown';
+          if (shouldDiscoverGroq && !signal.aborted) {
             const discovered = (await discoverGroqChatModels(2_000, signal)).filter(
               (id) => id !== 'openai/gpt-oss-20b' && id !== 'openai/gpt-oss-120b'
             );
@@ -1254,9 +1623,9 @@ export async function runAiAssistant(params: {
               return { ok: false, reason: `${alt}: ${altOut.reason}`, retryAfterSec: altOut.retryAfterSec };
             }
           }
-          return { ok: false, reason: out120.reason, retryAfterSec: out120.retryAfterSec };
+          return { ok: false, reason: out20.reason, retryAfterSec: out20.retryAfterSec ?? out120.retryAfterSec };
         }
-        return out;
+        return out120;
       },
     },
     {
@@ -1266,10 +1635,33 @@ export async function runAiAssistant(params: {
       model: 'gemini-2.5-flash',
       run: async (signal) => {
         const out = await tryGeminiRest(effectiveMessage, history, 'gemini-2.5-flash', systemInstruction, {
-          timeoutMs: PARALLEL_TIMEOUT_MS,
+          timeoutMs: Math.min(4_000, PARALLEL_TIMEOUT_MS),
           signal,
         });
-        return out.ok ? { ok: true, text: out.text, model: 'gemini-2.5-flash' } : out;
+        if (out.ok) return { ok: true, text: out.text, model: 'gemini-2.5-flash' };
+        const shouldFallbackGemini =
+          out.reason === 'rate_limited_429' ||
+          out.reason === 'cooldown' ||
+          out.reason.startsWith('http_404') ||
+          out.reason === 'empty' ||
+          out.reason.startsWith('http_401') ||
+          out.reason.startsWith('http_403');
+        if (shouldFallbackGemini && !signal.aborted) {
+          const liteOut = await tryGeminiRest(effectiveMessage, history, 'gemini-2.5-flash-lite', systemInstruction, {
+            timeoutMs: Math.min(3_500, PARALLEL_TIMEOUT_MS),
+            signal,
+          });
+          if (liteOut.ok) return { ok: true, text: liteOut.text, model: 'gemini-2.5-flash-lite' };
+          if (!signal.aborted) {
+            const sdkOut = await tryGeminiModel(effectiveMessage, history, 'gemini-3.5-flash-lite', systemInstruction, {
+              timeoutMs: Math.min(4_000, PARALLEL_TIMEOUT_MS),
+            });
+            if (sdkOut.ok) return { ok: true, text: sdkOut.text, model: 'gemini-3.5-flash-lite' };
+            return { ok: false, reason: sdkOut.reason, retryAfterSec: liteOut.retryAfterSec ?? out.retryAfterSec };
+          }
+          return { ok: false, reason: liteOut.reason, retryAfterSec: liteOut.retryAfterSec ?? out.retryAfterSec };
+        }
+        return out;
       },
     },
     {
@@ -1284,11 +1676,32 @@ export async function runAiAssistant(params: {
           siteUrl,
           systemInstruction,
           'meta-llama/llama-3.2-3b-instruct:free',
-          PARALLEL_TIMEOUT_MS,
+          Math.min(4_000, PARALLEL_TIMEOUT_MS),
           ['meta-llama/llama-3.2-3b-instruct:free', 'nvidia/nemotron-3.5-lightning:free', 'openrouter/free'],
           signal
         );
-        return out.ok ? { ok: true, text: out.text, model: 'meta-llama/llama-3.2-3b-instruct:free' } : out;
+        if (out.ok) return { ok: true, text: out.text, model: 'meta-llama/llama-3.2-3b-instruct:free' };
+        const shouldFallbackOr =
+          out.reason === 'empty' ||
+          out.reason === 'rate_limited' ||
+          out.reason === 'cooldown' ||
+          out.reason.startsWith('http_404') ||
+          out.reason.startsWith('http_400');
+        if (shouldFallbackOr && !signal.aborted) {
+          const routerOut = await tryOpenRouter(
+            effectiveMessage,
+            history,
+            siteUrl,
+            systemInstruction,
+            'openrouter/free',
+            Math.min(4_500, PARALLEL_TIMEOUT_MS),
+            undefined,
+            signal
+          );
+          if (routerOut.ok) return { ok: true, text: routerOut.text, model: 'openrouter/free' };
+          return { ok: false, reason: routerOut.reason, retryAfterSec: routerOut.retryAfterSec ?? out.retryAfterSec };
+        }
+        return out;
       },
     },
     {

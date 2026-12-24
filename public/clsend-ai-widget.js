@@ -5,7 +5,7 @@
   var fabSlot = document.getElementById("clsend-ai-fab-slot");
   if (root && fabSlot && !document.getElementById("clsend-ai-panel")) {
     var tpl = document.createElement("template");
-    tpl.innerHTML = "<section\n        id=\"clsend-ai-panel\"\n        class=\"clsend-ai-panel\"\n        role=\"dialog\"\n        aria-modal=\"false\"\n        aria-label=\"Trợ lý AI ClSend\"\n        aria-hidden=\"true\"\n      >\n        <aside id=\"clsend-ai-sidebar\" class=\"clsend-ai-sidebar\" aria-label=\"Đoạn chat đã lưu\">\n          <div class=\"clsend-ai-sidebar-top\">\n            <button type=\"button\" id=\"clsend-ai-newchat\" class=\"clsend-ai-newchat-btn\">\n              <svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                <path d=\"M12 5v14\" />\n                <path d=\"M5 12h14\" />\n              </svg>\n              <span>Cuộc trò chuyện mới</span>\n            </button>\n            <input\n              type=\"text\"\n              id=\"clsend-ai-search\"\n              class=\"clsend-ai-sidebar-search\"\n              placeholder=\"Tìm đoạn chat...\"\n              aria-label=\"Tìm đoạn chat đã lưu\"\n            />\n          </div>\n          <div id=\"clsend-ai-session-list\" class=\"clsend-ai-session-list\"></div>\n          <div class=\"clsend-ai-sidebar-footer\">\n            <span id=\"clsend-ai-session-count\">0 đã lưu</span>\n            <button type=\"button\" id=\"clsend-ai-clearall\" class=\"clsend-ai-clearall-btn\">Xóa tất cả</button>\n          </div>\n        </aside>\n\n        <div class=\"clsend-ai-main\">\n          <div id=\"clsend-ai-sidebar-backdrop\" class=\"clsend-ai-sidebar-backdrop\"></div>\n          <div id=\"clsend-ai-save-toast\" class=\"clsend-ai-save-toast\" aria-live=\"polite\">Đã lưu đoạn chat</div>\n\n          <header class=\"clsend-ai-header\">\n            <div class=\"clsend-ai-brand\">\n              <button\n                type=\"button\"\n                id=\"clsend-ai-sidebar-toggle\"\n                class=\"clsend-ai-icon-btn\"\n                title=\"Mở/ẩn danh sách đoạn chat đã lưu\"\n                aria-label=\"Mở/ẩn danh sách đoạn chat đã lưu\"\n              >\n                <svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" />\n                  <path d=\"M9 3v18\" />\n                </svg>\n              </button>\n              <span class=\"clsend-ai-avatar\" aria-hidden=\"true\">AI</span>\n              <div class=\"clsend-ai-title-wrap\">\n                <h2 class=\"clsend-ai-title\">Trợ lý AI ClSend</h2>\n                <p id=\"clsend-ai-subtitle\" class=\"clsend-ai-subtitle\">Đa nguồn · Đa ngôn ngữ</p>\n              </div>\n            </div>\n            <div class=\"clsend-ai-header-actions\">\n              <button\n                type=\"button\"\n                id=\"clsend-ai-save-btn\"\n                class=\"clsend-ai-icon-btn\"\n                title=\"Lưu & ghim đoạn chat hiện tại\"\n                aria-label=\"Lưu đoạn chat\"\n              >\n                <svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <path d=\"m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z\" />\n                </svg>\n              </button>\n              <button\n                type=\"button\"\n                id=\"clsend-ai-reset-pos\"\n                class=\"clsend-ai-icon-btn\"\n                title=\"Đặt lại vị trí nút AI về góc mặc định\"\n                aria-label=\"Đặt lại vị trí nút AI\"\n              >\n                <svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <path d=\"M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z\" />\n                  <circle cx=\"12\" cy=\"10\" r=\"3\" />\n                </svg>\n              </button>\n              <button\n                type=\"button\"\n                id=\"clsend-ai-reset\"\n                class=\"clsend-ai-icon-btn\"\n                title=\"Cuộc trò chuyện mới\"\n                aria-label=\"Cuộc trò chuyện mới\"\n              >\n                <svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" />\n                  <path d=\"M3 3v5h5\" />\n                </svg>\n              </button>\n              <button\n                type=\"button\"\n                id=\"clsend-ai-close\"\n                class=\"clsend-ai-icon-btn\"\n                title=\"Đóng khung chat\"\n                aria-label=\"Đóng khung chat\"\n              >\n                <svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <path d=\"M18 6 6 18\" />\n                  <path d=\"m6 6 12 12\" />\n                </svg>\n              </button>\n            </div>\n          </header>\n\n          <div class=\"clsend-ai-provider-bar\">\n            <div class=\"clsend-ai-mode-group\" role=\"group\" aria-label=\"Chọn chế độ\">\n              <button\n                type=\"button\"\n                id=\"clsend-ai-mode-chat\"\n                class=\"clsend-ai-mode-btn is-active\"\n              >\n                Chat AI\n              </button>\n              <button\n                type=\"button\"\n                id=\"clsend-ai-mode-diag\"\n                class=\"clsend-ai-mode-btn\"\n              >\n                Chẩn đoán lỗi\n              </button>\n            </div>\n\n            <div class=\"clsend-ai-auth-area\">\n              <span id=\"clsend-diag-badge\" class=\"clsend-diag-status\">Ổn định</span>\n            </div>\n          </div>\n\n          <div id=\"clsend-ai-messages\" class=\"clsend-ai-messages\" role=\"log\" aria-live=\"polite\"></div>\n\n          <div id=\"clsend-ai-quickbar\" class=\"clsend-ai-quickbar\" role=\"group\" aria-label=\"Tác vụ nhanh\">\n            <button type=\"button\" class=\"clsend-ai-quick-btn\" data-ai-action=\"summarize\">Tóm tắt file</button>\n            <button type=\"button\" class=\"clsend-ai-quick-btn\" data-ai-action=\"room\">Tên phòng &amp; PIN</button>\n            <button type=\"button\" class=\"clsend-ai-quick-btn\" data-ai-action=\"pwa\">Cài App</button>\n            <button type=\"button\" class=\"clsend-ai-quick-btn\" data-ai-action=\"lan\">Lỗi LAN</button>\n          </div>\n\n          <div id=\"clsend-ai-attach-preview\" class=\"clsend-ai-attach-preview\" hidden>\n            <div class=\"clsend-ai-attach-info\">\n              <span id=\"clsend-ai-attach-icon\" class=\"clsend-ai-file-icon\" aria-hidden=\"true\"></span>\n              <div class=\"clsend-ai-attach-text\">\n                <span id=\"clsend-ai-attach-name\" class=\"clsend-ai-attach-name\"></span>\n                <span id=\"clsend-ai-attach-meta\" class=\"clsend-ai-attach-meta\"></span>\n              </div>\n            </div>\n            <button type=\"button\" id=\"clsend-ai-attach-clear\" class=\"clsend-ai-attach-clear\" title=\"Bỏ tệp đính kèm\" aria-label=\"Bỏ tệp đính kèm\">&times;</button>\n          </div>\n\n          <form id=\"clsend-ai-form\" class=\"clsend-ai-form\" autocomplete=\"off\">\n            <input\n              type=\"file\"\n              id=\"clsend-ai-file-input\"\n              hidden\n              accept=\".pdf,.docx,.xlsx,.xls,.txt,.md,.markdown,.csv,.json,.log,.xml,.html,.htm,.js,.jsx,.ts,.tsx,.py,.css,.sql,.yml,.yaml\"\n            />\n            <button\n              type=\"button\"\n              id=\"clsend-ai-attach-btn\"\n              class=\"clsend-ai-attach-btn\"\n              title=\"Đính kèm PDF, Word, Excel, TXT để tóm tắt\"\n              aria-label=\"Đính kèm tài liệu\"\n            >\n              <svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                <path d=\"m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48\" />\n              </svg>\n            </button>\n            <input\n              type=\"text\"\n              id=\"clsend-ai-input\"\n              class=\"clsend-ai-input\"\n              maxlength=\"1000\"\n              enterkeyhint=\"send\"\n              placeholder=\"Hỏi Trợ lý AI hoặc thả tệp tài liệu...\"\n              aria-label=\"Nhập câu hỏi cho trợ lý AI\"\n            />\n            <button\n              type=\"submit\"\n              id=\"clsend-ai-send\"\n              class=\"clsend-ai-send\"\n              title=\"Gửi tin nhắn\"\n              aria-label=\"Gửi tin nhắn\"\n            >\n              <svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                <path d=\"m22 2-7 20-4-9-9-4Z\" />\n                <path d=\"M22 2 11 13\" />\n              </svg>\n            </button>\n          </form>\n\n          <div id=\"clsend-diag-view\" class=\"clsend-diag-view\" hidden>\n            <div class=\"clsend-diag-scroll\">\n              <div id=\"clsend-diag-summary\" class=\"clsend-diag-summary\">\n                <p id=\"clsend-diag-summary-title\" class=\"clsend-diag-summary-title\">Sẵn sàng kiểm tra sâu hệ thống</p>\n                <p id=\"clsend-diag-summary-hint\" class=\"clsend-diag-summary-hint\">Kiểm tra kết nối API, Supabase, STUN/NAT, báo hiệu P2P, Service Worker, IndexedDB và quyền thiết bị.</p>\n              </div>\n\n              <div id=\"clsend-diag-checks\"></div>\n\n              <div>\n                <div class=\"clsend-diag-errors-head\">\n                  <p class=\"clsend-diag-section-title\" style=\"margin:0\">Nhật ký lỗi &amp; cảnh báo chậm</p>\n                  <button type=\"button\" id=\"clsend-diag-clear\" class=\"clsend-diag-clear-btn\">Xóa log</button>\n                </div>\n                <div id=\"clsend-diag-filters\" class=\"clsend-diag-filters\" role=\"group\" aria-label=\"Lọc loại lỗi\">\n                  <button type=\"button\" class=\"clsend-diag-filter-btn is-active\" data-diag-filter=\"all\">Tất cả</button>\n                  <button type=\"button\" class=\"clsend-diag-filter-btn\" data-diag-filter=\"network\">Mạng</button>\n                  <button type=\"button\" class=\"clsend-diag-filter-btn\" data-diag-filter=\"js\">JS</button>\n                  <button type=\"button\" class=\"clsend-diag-filter-btn\" data-diag-filter=\"console\">Console</button>\n                  <button type=\"button\" class=\"clsend-diag-filter-btn\" data-diag-filter=\"resource\">Tài nguyên</button>\n                  <button type=\"button\" class=\"clsend-diag-filter-btn\" data-diag-filter=\"slow\">Chậm</button>\n                </div>\n                <div id=\"clsend-diag-logs\" class=\"clsend-diag-log-box\">\n                  <p class=\"clsend-diag-empty\">Chưa ghi nhận lỗi nào.</p>\n                </div>\n              </div>\n            </div>\n\n            <div class=\"clsend-diag-actions\">\n              <button type=\"button\" id=\"clsend-diag-rescan\" class=\"clsend-diag-btn-secondary\">\n                Quét sâu lại\n              </button>\n              <button type=\"button\" id=\"clsend-diag-copy\" class=\"clsend-diag-btn-primary\">\n                Sao chép báo cáo sâu\n              </button>\n            </div>\n          </div>\n        </div>\n        <div class=\"clsend-ai-resize-handle is-n\" data-resize=\"n\" title=\"Kéo để chỉnh chiều cao (nhấn đúp để đặt lại cỡ mặc định)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-s\" data-resize=\"s\" title=\"Kéo để chỉnh chiều cao (nhấn đúp để đặt lại cỡ mặc định)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-e\" data-resize=\"e\" title=\"Kéo để chỉnh chiều rộng (nhấn đúp để đặt lại cỡ mặc định)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-w\" data-resize=\"w\" title=\"Kéo để chỉnh chiều rộng (nhấn đúp để đặt lại cỡ mặc định)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-nw\" data-resize=\"nw\" title=\"Kéo góc để đổi kích thước (nhấn đúp để đặt lại)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-ne\" data-resize=\"ne\" title=\"Kéo góc để đổi kích thước (nhấn đúp để đặt lại)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-sw\" data-resize=\"sw\" title=\"Kéo góc để đổi kích thước (nhấn đúp để đặt lại)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-se\" data-resize=\"se\" title=\"Kéo góc để đổi kích thước (nhấn đúp để đặt lại)\" aria-hidden=\"true\"></div>\n      </section>";
+    tpl.innerHTML = "<section\n        id=\"clsend-ai-panel\"\n        class=\"clsend-ai-panel\"\n        role=\"dialog\"\n        aria-modal=\"false\"\n        aria-label=\"Trợ lý AI ClSend\"\n        aria-hidden=\"true\"\n      >\n        <aside id=\"clsend-ai-sidebar\" class=\"clsend-ai-sidebar\" aria-label=\"Đoạn chat đã lưu\">\n          <div class=\"clsend-ai-sidebar-top\">\n            <button type=\"button\" id=\"clsend-ai-newchat\" class=\"clsend-ai-newchat-btn\">\n              <svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                <path d=\"M12 5v14\" />\n                <path d=\"M5 12h14\" />\n              </svg>\n              <span>Cuộc trò chuyện mới</span>\n            </button>\n            <input\n              type=\"text\"\n              id=\"clsend-ai-search\"\n              class=\"clsend-ai-sidebar-search\"\n              placeholder=\"Tìm đoạn chat...\"\n              aria-label=\"Tìm đoạn chat đã lưu\"\n            />\n          </div>\n          <div id=\"clsend-ai-session-list\" class=\"clsend-ai-session-list\"></div>\n          <div class=\"clsend-ai-sidebar-footer\">\n            <span id=\"clsend-ai-session-count\">0 đã lưu</span>\n            <button type=\"button\" id=\"clsend-ai-clearall\" class=\"clsend-ai-clearall-btn\">Xóa tất cả</button>\n          </div>\n        </aside>\n\n        <div class=\"clsend-ai-main\">\n          <div id=\"clsend-ai-sidebar-backdrop\" class=\"clsend-ai-sidebar-backdrop\"></div>\n          <div id=\"clsend-ai-save-toast\" class=\"clsend-ai-save-toast\" aria-live=\"polite\">Đã lưu đoạn chat</div>\n\n          <header class=\"clsend-ai-header\">\n            <div class=\"clsend-ai-brand\">\n              <button\n                type=\"button\"\n                id=\"clsend-ai-sidebar-toggle\"\n                class=\"clsend-ai-icon-btn\"\n                title=\"Mở/ẩn danh sách đoạn chat đã lưu\"\n                aria-label=\"Mở/ẩn danh sách đoạn chat đã lưu\"\n              >\n                <svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" />\n                  <path d=\"M9 3v18\" />\n                </svg>\n              </button>\n              <span class=\"clsend-ai-avatar\" aria-hidden=\"true\">AI</span>\n              <div class=\"clsend-ai-title-wrap\">\n                <h2 class=\"clsend-ai-title\">Trợ lý AI ClSend</h2>\n                <p id=\"clsend-ai-subtitle\" class=\"clsend-ai-subtitle\">Đa nguồn · Đa ngôn ngữ</p>\n              </div>\n            </div>\n            <div class=\"clsend-ai-header-actions\">\n              <button\n                type=\"button\"\n                id=\"clsend-ai-save-btn\"\n                class=\"clsend-ai-icon-btn\"\n                title=\"Lưu & ghim đoạn chat hiện tại\"\n                aria-label=\"Lưu đoạn chat\"\n              >\n                <svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <path d=\"m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z\" />\n                </svg>\n              </button>\n              <button\n                type=\"button\"\n                id=\"clsend-ai-reset-pos\"\n                class=\"clsend-ai-icon-btn\"\n                title=\"Đặt lại vị trí nút AI về góc mặc định\"\n                aria-label=\"Đặt lại vị trí nút AI\"\n              >\n                <svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <path d=\"M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z\" />\n                  <circle cx=\"12\" cy=\"10\" r=\"3\" />\n                </svg>\n              </button>\n              <button\n                type=\"button\"\n                id=\"clsend-ai-reset\"\n                class=\"clsend-ai-icon-btn\"\n                title=\"Cuộc trò chuyện mới\"\n                aria-label=\"Cuộc trò chuyện mới\"\n              >\n                <svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" />\n                  <path d=\"M3 3v5h5\" />\n                </svg>\n              </button>\n              <button\n                type=\"button\"\n                id=\"clsend-ai-close\"\n                class=\"clsend-ai-icon-btn\"\n                title=\"Đóng khung chat\"\n                aria-label=\"Đóng khung chat\"\n              >\n                <svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <path d=\"M18 6 6 18\" />\n                  <path d=\"m6 6 12 12\" />\n                </svg>\n              </button>\n            </div>\n          </header>\n\n          <div class=\"clsend-ai-provider-bar\">\n            <div class=\"clsend-ai-mode-group\" role=\"group\" aria-label=\"Chọn chế độ\">\n              <button\n                type=\"button\"\n                id=\"clsend-ai-mode-chat\"\n                class=\"clsend-ai-mode-btn is-active\"\n              >\n                Chat AI\n              </button>\n              <button\n                type=\"button\"\n                id=\"clsend-ai-mode-diag\"\n                class=\"clsend-ai-mode-btn\"\n              >\n                Chẩn đoán lỗi\n              </button>\n            </div>\n\n            <div class=\"clsend-ai-auth-area\">\n              <span id=\"clsend-diag-badge\" class=\"clsend-diag-status\">Ổn định</span>\n            </div>\n          </div>\n\n          <div id=\"clsend-ai-messages\" class=\"clsend-ai-messages\" role=\"log\" aria-live=\"polite\"></div>\n\n          <div id=\"clsend-ai-quickbar\" class=\"clsend-ai-quickbar\" role=\"group\" aria-label=\"Tác vụ nhanh\">\n            <button type=\"button\" class=\"clsend-ai-quick-btn\" data-ai-action=\"summarize\">Tóm tắt file</button>\n            <button type=\"button\" class=\"clsend-ai-quick-btn\" data-ai-action=\"room\">Tên phòng &amp; PIN</button>\n            <button type=\"button\" class=\"clsend-ai-quick-btn\" data-ai-action=\"pwa\">Cài App</button>\n            <button type=\"button\" class=\"clsend-ai-quick-btn\" data-ai-action=\"lan\">Lỗi LAN</button>\n          </div>\n\n          <div id=\"clsend-ai-attach-preview\" class=\"clsend-ai-attach-preview\" hidden>\n            <div class=\"clsend-ai-attach-info\">\n              <span id=\"clsend-ai-attach-icon\" class=\"clsend-ai-file-icon\" aria-hidden=\"true\"></span>\n              <div class=\"clsend-ai-attach-text\">\n                <span id=\"clsend-ai-attach-name\" class=\"clsend-ai-attach-name\"></span>\n                <span id=\"clsend-ai-attach-meta\" class=\"clsend-ai-attach-meta\"></span>\n              </div>\n            </div>\n            <button type=\"button\" id=\"clsend-ai-attach-clear\" class=\"clsend-ai-attach-clear\" title=\"Bỏ tệp đính kèm\" aria-label=\"Bỏ tệp đính kèm\">&times;</button>\n          </div>\n\n          <form id=\"clsend-ai-form\" class=\"clsend-ai-form\" autocomplete=\"off\">\n            <input\n              type=\"file\"\n              id=\"clsend-ai-file-input\"\n              hidden\n              accept=\"image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif,.pdf,.docx,.xlsx,.xls,.txt,.md,.markdown,.csv,.json,.log,.xml,.html,.htm,.js,.jsx,.ts,.tsx,.py,.css,.sql,.yml,.yaml\"\n            />\n            <button\n              type=\"button\"\n              id=\"clsend-ai-attach-btn\"\n              class=\"clsend-ai-attach-btn\"\n              title=\"Đính kèm ảnh (hoặc Ctrl+V), PDF, Word, Excel, TXT\"\n              aria-label=\"Đính kèm tệp hoặc ảnh\"\n            >\n              <svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                <path d=\"m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48\" />\n              </svg>\n            </button>\n            <input\n              type=\"text\"\n              id=\"clsend-ai-input\"\n              class=\"clsend-ai-input\"\n              maxlength=\"1000\"\n              enterkeyhint=\"send\"\n              placeholder=\"Hỏi AI, thả tệp hoặc Ctrl+V dán ảnh...\"\n              aria-label=\"Nhập câu hỏi cho trợ lý AI\"\n            />\n            <button\n              type=\"submit\"\n              id=\"clsend-ai-send\"\n              class=\"clsend-ai-send\"\n              title=\"Gửi tin nhắn\"\n              aria-label=\"Gửi tin nhắn\"\n            >\n              <svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                <path d=\"m22 2-7 20-4-9-9-4Z\" />\n                <path d=\"M22 2 11 13\" />\n              </svg>\n            </button>\n          </form>\n\n          <div id=\"clsend-diag-view\" class=\"clsend-diag-view\" hidden>\n            <div class=\"clsend-diag-scroll\">\n              <div id=\"clsend-diag-summary\" class=\"clsend-diag-summary\">\n                <p id=\"clsend-diag-summary-title\" class=\"clsend-diag-summary-title\">Sẵn sàng kiểm tra sâu hệ thống</p>\n                <p id=\"clsend-diag-summary-hint\" class=\"clsend-diag-summary-hint\">Kiểm tra kết nối API, Supabase, STUN/NAT, báo hiệu P2P, Service Worker, IndexedDB và quyền thiết bị.</p>\n              </div>\n\n              <div id=\"clsend-diag-checks\"></div>\n\n              <div>\n                <div class=\"clsend-diag-errors-head\">\n                  <p class=\"clsend-diag-section-title\" style=\"margin:0\">Nhật ký lỗi &amp; cảnh báo chậm</p>\n                  <button type=\"button\" id=\"clsend-diag-clear\" class=\"clsend-diag-clear-btn\">Xóa log</button>\n                </div>\n                <div id=\"clsend-diag-filters\" class=\"clsend-diag-filters\" role=\"group\" aria-label=\"Lọc loại lỗi\">\n                  <button type=\"button\" class=\"clsend-diag-filter-btn is-active\" data-diag-filter=\"all\">Tất cả</button>\n                  <button type=\"button\" class=\"clsend-diag-filter-btn\" data-diag-filter=\"network\">Mạng</button>\n                  <button type=\"button\" class=\"clsend-diag-filter-btn\" data-diag-filter=\"js\">JS</button>\n                  <button type=\"button\" class=\"clsend-diag-filter-btn\" data-diag-filter=\"console\">Console</button>\n                  <button type=\"button\" class=\"clsend-diag-filter-btn\" data-diag-filter=\"resource\">Tài nguyên</button>\n                  <button type=\"button\" class=\"clsend-diag-filter-btn\" data-diag-filter=\"slow\">Chậm</button>\n                </div>\n                <div id=\"clsend-diag-logs\" class=\"clsend-diag-log-box\">\n                  <p class=\"clsend-diag-empty\">Chưa ghi nhận lỗi nào.</p>\n                </div>\n              </div>\n            </div>\n\n            <div class=\"clsend-diag-actions\">\n              <button type=\"button\" id=\"clsend-diag-rescan\" class=\"clsend-diag-btn-secondary\">\n                Quét sâu lại\n              </button>\n              <button type=\"button\" id=\"clsend-diag-copy\" class=\"clsend-diag-btn-primary\">\n                Sao chép báo cáo sâu\n              </button>\n            </div>\n          </div>\n        </div>\n        <div class=\"clsend-ai-resize-handle is-n\" data-resize=\"n\" title=\"Kéo để chỉnh chiều cao (nhấn đúp để đặt lại cỡ mặc định)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-s\" data-resize=\"s\" title=\"Kéo để chỉnh chiều cao (nhấn đúp để đặt lại cỡ mặc định)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-e\" data-resize=\"e\" title=\"Kéo để chỉnh chiều rộng (nhấn đúp để đặt lại cỡ mặc định)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-w\" data-resize=\"w\" title=\"Kéo để chỉnh chiều rộng (nhấn đúp để đặt lại cỡ mặc định)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-nw\" data-resize=\"nw\" title=\"Kéo góc để đổi kích thước (nhấn đúp để đặt lại)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-ne\" data-resize=\"ne\" title=\"Kéo góc để đổi kích thước (nhấn đúp để đặt lại)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-sw\" data-resize=\"sw\" title=\"Kéo góc để đổi kích thước (nhấn đúp để đặt lại)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-se\" data-resize=\"se\" title=\"Kéo góc để đổi kích thước (nhấn đúp để đặt lại)\" aria-hidden=\"true\"></div>\n      </section>";
     root.insertBefore(tpl.content, fabSlot);
   }
 })();
@@ -618,17 +618,17 @@
             quickRoom: 'Tên phòng & PIN',
             quickPwa: 'Cài App',
             quickLan: 'Lỗi LAN',
-            inputPlaceholder: 'Hỏi Trợ lý AI hoặc thả tệp tài liệu...',
+            inputPlaceholder: 'Hỏi AI, thả tệp hoặc Ctrl+V dán ảnh...',
             inputAria: 'Nhập câu hỏi cho trợ lý AI',
-            attachTitle: 'Đính kèm PDF, Word, Excel, TXT để tóm tắt',
-            attachAria: 'Đính kèm tài liệu',
+            attachTitle: 'Đính kèm ảnh (hoặc Ctrl+V), PDF, Word, Excel, TXT',
+            attachAria: 'Đính kèm tệp hoặc ảnh',
             attachClearTitle: 'Bỏ tệp đính kèm',
             sendTitle: 'Gửi tin nhắn',
             sendAria: 'Gửi tin nhắn',
             welcomeTitle: 'Xin chào! Mình giúp gì được cho bạn?',
-            welcomeSub: 'Hỏi bất cứ điều gì, thả tệp PDF/Word/Excel/TXT để tóm tắt nhanh. Mọi đoạn chat đều được tự động lưu lại gọn gàng!',
+            welcomeSub: 'Hỏi mọi thứ, gõ công thức toán, Ctrl+V dán ảnh, thả PDF/Word/Excel/TXT hoặc bảo mình chuyển trang trên ClSend!',
             cardSummarizeTitle: 'Tóm tắt tài liệu',
-            cardSummarizeDesc: 'Chọn hoặc kéo thả PDF, Word, Excel, TXT',
+            cardSummarizeDesc: 'Chọn hoặc kéo thả PDF, Word, Excel, TXT, ảnh',
             cardRoomTitle: 'Tên phòng & mã PIN',
             cardRoomDesc: 'Gợi ý tên vui nhộn và PIN dễ nhớ',
             cardPwaTitle: 'Cài ứng dụng ClSend',
@@ -641,6 +641,11 @@
             copied: 'Đã sao chép ✓',
             typingAria: 'AI đang trả lời',
             fileSummaryLabel: 'Tóm tắt tệp',
+            imageAnalyzeLabel: 'Phân tích ảnh',
+            copyLatex: 'Sao chép LaTeX',
+            mathLabel: 'Công thức',
+            navigatedPrefix: 'Đã chuyển sang',
+            openPagePrefix: 'Mở trang',
             untitledChat: 'Cuộc trò chuyện mới',
             msgUnit: 'tin',
             pinnedGroup: 'Đã ghim',
@@ -717,17 +722,17 @@
             quickRoom: 'Room & PIN',
             quickPwa: 'Install App',
             quickLan: 'LAN Help',
-            inputPlaceholder: 'Ask AI or drop a file...',
+            inputPlaceholder: 'Ask AI, drop a file, or Ctrl+V an image...',
             inputAria: 'Type a message for the AI assistant',
-            attachTitle: 'Attach PDF, Word, Excel, or TXT to summarize',
-            attachAria: 'Attach document',
+            attachTitle: 'Attach an image (or Ctrl+V), PDF, Word, Excel, or TXT',
+            attachAria: 'Attach document or image',
             attachClearTitle: 'Remove attachment',
             sendTitle: 'Send message',
             sendAria: 'Send message',
             welcomeTitle: 'Hello! How can I help?',
-            welcomeSub: 'Ask anything or drop PDF/Word/Excel/TXT files to summarize. Chats are saved automatically!',
+            welcomeSub: 'Ask anything, render math formulas, Ctrl+V paste images, drop PDF/Word/Excel/TXT files, or ask me to switch ClSend pages!',
             cardSummarizeTitle: 'Summarize a document',
-            cardSummarizeDesc: 'Pick or drop PDF, Word, Excel, or TXT',
+            cardSummarizeDesc: 'Pick or drop PDF, Word, Excel, TXT, or image',
             cardRoomTitle: 'Room names & PINs',
             cardRoomDesc: 'Creative names & memorable safe PINs',
             cardPwaTitle: 'Install ClSend App',
@@ -740,6 +745,11 @@
             copied: 'Copied ✓',
             typingAria: 'AI is replying',
             fileSummaryLabel: 'File summary',
+            imageAnalyzeLabel: 'Analyze image',
+            copyLatex: 'Copy LaTeX',
+            mathLabel: 'Formula',
+            navigatedPrefix: 'Switched to',
+            openPagePrefix: 'Open page',
             untitledChat: 'New chat',
             msgUnit: 'msgs',
             pinnedGroup: 'Pinned',
@@ -816,17 +826,17 @@
             quickRoom: '房间名 & PIN',
             quickPwa: '安装应用',
             quickLan: 'LAN 帮助',
-            inputPlaceholder: '向 AI 提问或拖放文档...',
+            inputPlaceholder: '向 AI 提问、拖放文档或 Ctrl+V 粘贴图片...',
             inputAria: '输入给 AI 助手的问题',
-            attachTitle: '附加 PDF、Word、Excel 或 TXT 进行摘要',
-            attachAria: '附加文档',
+            attachTitle: '附加图片（或 Ctrl+V）、PDF、Word、Excel、TXT',
+            attachAria: '附加文档或图片',
             attachClearTitle: '移除附件',
             sendTitle: '发送消息',
             sendAria: '发送消息',
             welcomeTitle: '你好！今天我能帮你什么？',
-            welcomeSub: '自由提问，或拖放 PDF/Word/Excel/TXT 快速摘要。所有对话都会自动保存！',
+            welcomeSub: '自由提问、渲染数学公式、Ctrl+V 粘贴图片、拖放 PDF/Word/Excel/TXT 文档，或让我为你切换 ClSend 页面！',
             cardSummarizeTitle: '文档摘要',
-            cardSummarizeDesc: '选择或拖放 PDF、Word、Excel、TXT',
+            cardSummarizeDesc: '选择或拖放 PDF、Word、Excel、TXT 或图片',
             cardRoomTitle: '房间名与 PIN',
             cardRoomDesc: '有趣的房间名与安全易记 PIN',
             cardPwaTitle: '安装 ClSend 应用',
@@ -839,6 +849,11 @@
             copied: '已复制 ✓',
             typingAria: 'AI 正在回复',
             fileSummaryLabel: '文件摘要',
+            imageAnalyzeLabel: '分析图片',
+            copyLatex: '复制 LaTeX',
+            mathLabel: '公式',
+            navigatedPrefix: '已切换到',
+            openPagePrefix: '打开页面',
             untitledChat: '新对话',
             msgUnit: '条',
             pinnedGroup: '已置顶',
@@ -2189,6 +2204,537 @@
           messagesEl.scrollTop = messagesEl.scrollHeight;
         }
 
+        var NAVIGATE_PAGE_ALIASES = {
+          home: 'landing',
+          landing: 'landing',
+          send: 'send',
+          receive: 'receive',
+          chat: 'chat',
+          drive: 'drive',
+          storage: 'drive',
+          rules: 'rules',
+          terms: 'rules',
+          privacy: 'rules',
+          achievements: 'achievements',
+          bugs: 'bugs',
+          feedback: 'bugs',
+          login: 'login',
+          auth: 'login',
+          register: 'login',
+          datastore: 'datastore',
+          'dev-cloud': 'datastore'
+        };
+
+        var NAVIGATE_PAGE_LABELS = {
+          landing: { vi: 'Trang chủ', en: 'Home', zh: '首页' },
+          send: { vi: 'Gửi tệp', en: 'Send Files', zh: '发送文件' },
+          receive: { vi: 'Nhận tệp', en: 'Receive Files', zh: '接收文件' },
+          chat: { vi: 'Phòng chat', en: 'Chat Room', zh: '聊天室' },
+          drive: { vi: 'Cloud Drive', en: 'Cloud Drive', zh: '云盘' },
+          rules: { vi: 'Quy tắc & Bảo mật', en: 'Rules & Privacy', zh: '规则与隐私' },
+          achievements: { vi: 'Thành tựu', en: 'Achievements', zh: '成就' },
+          bugs: { vi: 'Báo lỗi & Góp ý', en: 'Bugs & Feedback', zh: '反馈与报障' },
+          login: { vi: 'Đăng nhập', en: 'Sign In', zh: '登录' },
+          datastore: { vi: 'Datastore (DEV)', en: 'Datastore (DEV)', zh: '数据存储 (DEV)' }
+        };
+
+        function getNavPageLabel(pageKey) {
+          var lang = getActiveAiLang ? getActiveAiLang() : 'vi';
+          var entry = NAVIGATE_PAGE_LABELS[pageKey];
+          if (!entry) return pageKey;
+          return entry[lang] || entry.vi || entry.en || pageKey;
+        }
+
+        function extractNavigateDirective(rawText) {
+          var src = String(rawText || '');
+          var target = null;
+          var cleaned = src.replace(/\[\[\s*NAVIGATE\s*:\s*([a-z0-9_-]+)\s*\]\]/gi, function (_, rawPage) {
+            var key = String(rawPage || '').toLowerCase();
+            if (Object.prototype.hasOwnProperty.call(NAVIGATE_PAGE_ALIASES, key)) {
+              target = NAVIGATE_PAGE_ALIASES[key];
+            }
+            return '';
+          });
+          cleaned = cleaned.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+          return { cleanText: cleaned, target: target };
+        }
+
+        function navigateClSendPage(pageKey) {
+          var canonical = NAVIGATE_PAGE_ALIASES[String(pageKey || '').toLowerCase()];
+          if (!canonical) return false;
+          try {
+            var nextUrl = '/?page=' + encodeURIComponent(canonical);
+            if (window.location.search === '?page=' + encodeURIComponent(canonical)) {
+              return true;
+            }
+            window.history.pushState(null, '', nextUrl);
+            if (typeof PopStateEvent === 'function') {
+              window.dispatchEvent(new PopStateEvent('popstate'));
+            } else {
+              var ev = document.createEvent('Event');
+              ev.initEvent('popstate', false, false);
+              window.dispatchEvent(ev);
+            }
+            syncMobileFabPosition();
+            return true;
+          } catch (e) {
+            return false;
+          }
+        }
+
+        var LATEX_SYMBOLS = {
+          alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε',
+          zeta: 'ζ', eta: 'η', theta: 'θ', vartheta: 'ϑ', iota: 'ι', kappa: 'κ',
+          lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ', pi: 'π', varpi: 'ϖ', rho: 'ρ',
+          sigma: 'σ', varsigma: 'ς', tau: 'τ', upsilon: 'υ', phi: 'φ', varphi: 'φ',
+          chi: 'χ', psi: 'ψ', omega: 'ω',
+          Alpha: 'Α', Beta: 'Β', Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ',
+          Xi: 'Ξ', Pi: 'Π', Sigma: 'Σ', Upsilon: 'Υ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω',
+          times: '×', cdot: '·', div: '÷', pm: '±', mp: '∓', ast: '∗', star: '⋆',
+          circ: '∘', bullet: '•', oplus: '⊕', otimes: '⊗',
+          leq: '≤', le: '≤', geq: '≥', ge: '≥', neq: '≠', ne: '≠', approx: '≈',
+          equiv: '≡', sim: '∼', simeq: '≃', cong: '≅', propto: '∝', ll: '≪', gg: '≫',
+          to: '→', rightarrow: '→', gets: '←', leftarrow: '←', leftrightarrow: '↔',
+          Rightarrow: '⇒', implies: '⇒', Leftarrow: '⇐', Leftrightarrow: '⇔', iff: '⇔',
+          mapsto: '↦', uparrow: '↑', downarrow: '↓', longrightarrow: '⟶',
+          forall: '∀', exists: '∃', nexists: '∄', in: '∈', notin: '∉', ni: '∋',
+          subset: '⊂', supset: '⊃', subseteq: '⊆', supseteq: '⊇',
+          cup: '∪', cap: '∩', setminus: '∖', emptyset: '∅', varnothing: '∅',
+          land: '∧', wedge: '∧', lor: '∨', vee: '∨', neg: '¬', lnot: '¬',
+          infty: '∞', partial: '∂', nabla: '∇', hbar: 'ℏ', ell: 'ℓ', aleph: 'ℵ',
+          Re: 'ℜ', Im: 'ℑ', degree: '°', prime: '′', perp: '⊥', parallel: '∥',
+          angle: '∠', measuredangle: '∡', triangle: '△', square: '□', therefore: '∴',
+          because: '∵', ldots: '…', cdots: '⋯', dots: '…', vdots: '⋮', ddots: '⋱',
+          sum: '∑', prod: '∏', coprod: '∐', int: '∫', iint: '∬', iiint: '∭', oint: '∮',
+          bigcup: '⋃', bigcap: '⋂',
+          quad: '  ', qquad: '    ', ',': ' ', ';': ' ', ':': ' ', '!': '',
+          '%': '%', '$': '$', '&': '&', '#': '#', '_': '_', '{': '{', '}': '}',
+          sin: 'sin', cos: 'cos', tan: 'tan', cot: 'cot', sec: 'sec', csc: 'csc',
+          arcsin: 'arcsin', arccos: 'arccos', arctan: 'arctan',
+          sinh: 'sinh', cosh: 'cosh', tanh: 'tanh',
+          log: 'log', ln: 'ln', exp: 'exp', lim: 'lim', limsup: 'limsup', liminf: 'liminf',
+          max: 'max', min: 'min', sup: 'sup', inf: 'inf', det: 'det', dim: 'dim',
+          ker: 'ker', gcd: 'gcd', mod: 'mod', bmod: 'mod', deg: 'deg', arg: 'arg'
+        };
+
+        var LATEX_BIG_OPS = {
+          sum: 1, prod: 1, coprod: 1, int: 1, iint: 1, iiint: 1, oint: 1,
+          bigcup: 1, bigcap: 1, lim: 1, limsup: 1, liminf: 1, max: 1, min: 1, sup: 1, inf: 1
+        };
+
+        var LATEX_BLACKBOARD = {
+          R: 'ℝ', N: 'ℕ', Z: 'ℤ', Q: 'ℚ', C: 'ℂ', P: 'ℙ', E: '𝔼', F: '𝔽', H: 'ℍ'
+        };
+
+        var LATEX_FUNCS = {
+          sin: 1, cos: 1, tan: 1, cot: 1, sec: 1, csc: 1, arcsin: 1, arccos: 1, arctan: 1,
+          sinh: 1, cosh: 1, tanh: 1, log: 1, ln: 1, exp: 1, lim: 1, limsup: 1, liminf: 1,
+          max: 1, min: 1, sup: 1, inf: 1, det: 1, dim: 1, ker: 1, gcd: 1, mod: 1, bmod: 1, deg: 1, arg: 1
+        };
+
+        function readLatexGroup(src, pos) {
+          while (pos < src.length && (src.charAt(pos) === ' ' || src.charAt(pos) === '\t')) pos++;
+          if (pos >= src.length) return { content: '', nextPos: pos };
+          if (src.charAt(pos) === '{') {
+            var depth = 1;
+            var i = pos + 1;
+            while (i < src.length && depth > 0) {
+              if (src.charAt(i) === '\\' && i + 1 < src.length) {
+                i += 2;
+                continue;
+              }
+              if (src.charAt(i) === '{') depth++;
+              else if (src.charAt(i) === '}') depth--;
+              i++;
+            }
+            var inner = depth === 0 ? src.slice(pos + 1, i - 1) : src.slice(pos + 1, i);
+            return { content: inner, nextPos: i };
+          }
+          if (src.charAt(pos) === '\\') {
+            var m = /^\\([A-Za-z]+|.)/.exec(src.slice(pos));
+            if (m) return { content: m[0], nextPos: pos + m[0].length };
+          }
+          return { content: src.charAt(pos), nextPos: pos + 1 };
+        }
+
+        function readLatexBracketOpt(src, pos) {
+          while (pos < src.length && (src.charAt(pos) === ' ' || src.charAt(pos) === '\t')) pos++;
+          if (src.charAt(pos) !== '[') return null;
+          var depth = 1;
+          var i = pos + 1;
+          while (i < src.length && depth > 0) {
+            if (src.charAt(i) === '[') depth++;
+            else if (src.charAt(i) === ']') depth--;
+            i++;
+          }
+          if (depth !== 0) return null;
+          return { content: src.slice(pos + 1, i - 1), nextPos: i };
+        }
+
+        function renderLatexSeq(src, depth) {
+          var frag = document.createDocumentFragment();
+          if (depth > 10 || !src) return frag;
+          var s = String(src).slice(0, 1200);
+          var pos = 0;
+
+          function appendScripts(baseNode, isBigOp) {
+            var subContent = null;
+            var supContent = null;
+            while (pos < s.length) {
+              var saved = pos;
+              while (pos < s.length && (s.charAt(pos) === ' ' || s.charAt(pos) === '\t')) pos++;
+              var ch = s.charAt(pos);
+              if (ch === '_' && subContent === null) {
+                pos++;
+                var sg = readLatexGroup(s, pos);
+                subContent = sg.content;
+                pos = sg.nextPos;
+              } else if (ch === '^' && supContent === null) {
+                pos++;
+                var pg = readLatexGroup(s, pos);
+                supContent = pg.content;
+                pos = pg.nextPos;
+              } else {
+                pos = saved;
+                break;
+              }
+            }
+            if (subContent === null && supContent === null) {
+              frag.appendChild(baseNode);
+              return;
+            }
+            if (isBigOp) {
+              var bo = document.createElement('span');
+              bo.className = 'clsend-math-bigop';
+              if (supContent !== null) {
+                var up = document.createElement('span');
+                up.className = 'clsend-math-bigop-lim';
+                up.appendChild(renderLatexSeq(supContent, depth + 1));
+                bo.appendChild(up);
+              }
+              var sym = document.createElement('span');
+              sym.className = 'clsend-math-bigop-sym';
+              sym.appendChild(baseNode);
+              bo.appendChild(sym);
+              if (subContent !== null) {
+                var lo = document.createElement('span');
+                lo.className = 'clsend-math-bigop-lim';
+                lo.appendChild(renderLatexSeq(subContent, depth + 1));
+                bo.appendChild(lo);
+              }
+              frag.appendChild(bo);
+              return;
+            }
+            frag.appendChild(baseNode);
+            if (subContent !== null && supContent !== null) {
+              var ss = document.createElement('span');
+              ss.className = 'clsend-math-subsup';
+              var supE = document.createElement('span');
+              supE.className = 'clsend-math-sup-inline';
+              supE.appendChild(renderLatexSeq(supContent, depth + 1));
+              var subE = document.createElement('span');
+              subE.className = 'clsend-math-sub-inline';
+              subE.appendChild(renderLatexSeq(subContent, depth + 1));
+              ss.appendChild(supE);
+              ss.appendChild(subE);
+              frag.appendChild(ss);
+            } else if (supContent !== null) {
+              var sup = document.createElement('sup');
+              sup.className = 'clsend-math-sup';
+              sup.appendChild(renderLatexSeq(supContent, depth + 1));
+              frag.appendChild(sup);
+            } else {
+              var sub = document.createElement('sub');
+              sub.className = 'clsend-math-sub';
+              sub.appendChild(renderLatexSeq(subContent, depth + 1));
+              frag.appendChild(sub);
+            }
+          }
+
+          while (pos < s.length) {
+            var ch = s.charAt(pos);
+            if (ch === '\n') {
+              frag.appendChild(document.createTextNode(' '));
+              pos++;
+              continue;
+            }
+            if (ch === ' ' || ch === '\t') {
+              if (frag.lastChild && frag.lastChild.textContent !== ' ') {
+                frag.appendChild(document.createTextNode(' '));
+              }
+              while (pos < s.length && (s.charAt(pos) === ' ' || s.charAt(pos) === '\t')) pos++;
+              continue;
+            }
+            if (ch === '~') {
+              frag.appendChild(document.createTextNode('\u00A0'));
+              pos++;
+              continue;
+            }
+            if (ch === '{') {
+              var grp = readLatexGroup(s, pos);
+              pos = grp.nextPos;
+              var grpSpan = document.createElement('span');
+              grpSpan.appendChild(renderLatexSeq(grp.content, depth + 1));
+              appendScripts(grpSpan, false);
+              continue;
+            }
+            if (ch === '_' || ch === '^') {
+              var emptyAnchor = document.createElement('span');
+              appendScripts(emptyAnchor, false);
+              continue;
+            }
+            if (ch === '\\') {
+              var cmdMatch = /^\\([A-Za-z]+|.)/.exec(s.slice(pos));
+              if (!cmdMatch) { pos++; continue; }
+              var cmd = cmdMatch[1];
+              pos += cmdMatch[0].length;
+
+              if (cmd === '\\') {
+                frag.appendChild(document.createElement('br'));
+                continue;
+              }
+              if (cmd === 'left' || cmd === 'right' || cmd === 'big' || cmd === 'Big' || cmd === 'bigg' || cmd === 'Bigg') {
+                while (pos < s.length && s.charAt(pos) === ' ') pos++;
+                var delim = '';
+                if (s.charAt(pos) === '\\') {
+                  var dm = /^\\([{}|[\]().]|langle|rangle|lfloor|rfloor|lceil|rceil)/.exec(s.slice(pos));
+                  if (dm) {
+                    pos += dm[0].length;
+                    delim = dm[1] === 'langle' ? '⟨' : dm[1] === 'rangle' ? '⟩'
+                      : dm[1] === 'lfloor' ? '⌊' : dm[1] === 'rfloor' ? '⌋'
+                      : dm[1] === 'lceil' ? '⌈' : dm[1] === 'rceil' ? '⌉'
+                      : dm[1];
+                  }
+                } else if (pos < s.length) {
+                  delim = s.charAt(pos);
+                  pos++;
+                }
+                if (delim && delim !== '.') {
+                  var dSpan = document.createElement('span');
+                  dSpan.className = 'clsend-math-delim';
+                  dSpan.textContent = delim;
+                  frag.appendChild(dSpan);
+                }
+                continue;
+              }
+              if (cmd === 'frac' || cmd === 'dfrac' || cmd === 'tfrac' || cmd === 'cfrac') {
+                var numG = readLatexGroup(s, pos);
+                pos = numG.nextPos;
+                var denG = readLatexGroup(s, pos);
+                pos = denG.nextPos;
+                var fracEl = document.createElement('span');
+                fracEl.className = 'clsend-math-frac';
+                var numEl = document.createElement('span');
+                numEl.className = 'clsend-math-num';
+                numEl.appendChild(renderLatexSeq(numG.content, depth + 1));
+                var denEl = document.createElement('span');
+                denEl.className = 'clsend-math-den';
+                denEl.appendChild(renderLatexSeq(denG.content, depth + 1));
+                fracEl.appendChild(numEl);
+                fracEl.appendChild(denEl);
+                appendScripts(fracEl, false);
+                continue;
+              }
+              if (cmd === 'sqrt') {
+                var rootOpt = readLatexBracketOpt(s, pos);
+                if (rootOpt) pos = rootOpt.nextPos;
+                var radG = readLatexGroup(s, pos);
+                pos = radG.nextPos;
+                var sqrtEl = document.createElement('span');
+                sqrtEl.className = 'clsend-math-sqrt';
+                if (rootOpt && rootOpt.content) {
+                  var idxEl = document.createElement('sup');
+                  idxEl.className = 'clsend-math-root-idx';
+                  idxEl.appendChild(renderLatexSeq(rootOpt.content, depth + 1));
+                  sqrtEl.appendChild(idxEl);
+                }
+                var radSym = document.createElement('span');
+                radSym.className = 'clsend-math-rad-sym';
+                radSym.textContent = '√';
+                var radBody = document.createElement('span');
+                radBody.className = 'clsend-math-radicand';
+                radBody.appendChild(renderLatexSeq(radG.content, depth + 1));
+                sqrtEl.appendChild(radSym);
+                sqrtEl.appendChild(radBody);
+                appendScripts(sqrtEl, false);
+                continue;
+              }
+              if (cmd === 'begin') {
+                var envG = readLatexGroup(s, pos);
+                pos = envG.nextPos;
+                var envName = envG.content.trim();
+                var endMarker = '\\end{' + envName + '}';
+                var endIdx = s.indexOf(endMarker, pos);
+                var bodyStr = endIdx >= 0 ? s.slice(pos, endIdx) : s.slice(pos);
+                pos = endIdx >= 0 ? endIdx + endMarker.length : s.length;
+                var isMatrix = /^(bmatrix|pmatrix|vmatrix|Vmatrix|Bmatrix|matrix|cases|aligned|array)$/.test(envName);
+                var matWrap = document.createElement('span');
+                matWrap.className = 'clsend-math-matrix is-' + (isMatrix ? envName : 'matrix');
+                var rows = bodyStr.trim().split(/\\\\/);
+                for (var mr = 0; mr < rows.length; mr++) {
+                  var rowStr = rows[mr].trim();
+                  if (!rowStr) continue;
+                  var rowEl = document.createElement('span');
+                  rowEl.className = 'clsend-math-mrow';
+                  var cols = rowStr.split('&');
+                  for (var mc = 0; mc < cols.length; mc++) {
+                    var cellEl = document.createElement('span');
+                    cellEl.className = 'clsend-math-mcell';
+                    cellEl.appendChild(renderLatexSeq(cols[mc].trim(), depth + 1));
+                    rowEl.appendChild(cellEl);
+                  }
+                  matWrap.appendChild(rowEl);
+                }
+                appendScripts(matWrap, false);
+                continue;
+              }
+              if (cmd === 'text' || cmd === 'textrm' || cmd === 'mathrm' || cmd === 'operatorname') {
+                var txtG = readLatexGroup(s, pos);
+                pos = txtG.nextPos;
+                var txtSpan = document.createElement('span');
+                txtSpan.className = 'clsend-math-text';
+                txtSpan.textContent = txtG.content;
+                appendScripts(txtSpan, false);
+                continue;
+              }
+              if (cmd === 'mathbf' || cmd === 'textbf' || cmd === 'boldsymbol' || cmd === 'bm') {
+                var bfG = readLatexGroup(s, pos);
+                pos = bfG.nextPos;
+                var bfSpan = document.createElement('span');
+                bfSpan.className = 'clsend-math-bold';
+                bfSpan.appendChild(renderLatexSeq(bfG.content, depth + 1));
+                appendScripts(bfSpan, false);
+                continue;
+              }
+              if (cmd === 'mathit' || cmd === 'textit') {
+                var itG = readLatexGroup(s, pos);
+                pos = itG.nextPos;
+                var itSpan = document.createElement('span');
+                itSpan.className = 'clsend-math-var';
+                itSpan.appendChild(renderLatexSeq(itG.content, depth + 1));
+                appendScripts(itSpan, false);
+                continue;
+              }
+              if (cmd === 'mathbb') {
+                var bbG = readLatexGroup(s, pos);
+                pos = bbG.nextPos;
+                var bbSpan = document.createElement('span');
+                bbSpan.className = 'clsend-math-bb';
+                var bbTxt = bbG.content.trim();
+                bbSpan.textContent = LATEX_BLACKBOARD[bbTxt] || bbTxt;
+                appendScripts(bbSpan, false);
+                continue;
+              }
+              if (cmd === 'boxed') {
+                var bxG = readLatexGroup(s, pos);
+                pos = bxG.nextPos;
+                var bxSpan = document.createElement('span');
+                bxSpan.className = 'clsend-math-boxed';
+                bxSpan.appendChild(renderLatexSeq(bxG.content, depth + 1));
+                appendScripts(bxSpan, false);
+                continue;
+              }
+              if (cmd === 'vec' || cmd === 'bar' || cmd === 'overline' || cmd === 'hat' || cmd === 'tilde' || cmd === 'dot' || cmd === 'ddot' || cmd === 'underline') {
+                var acG = readLatexGroup(s, pos);
+                pos = acG.nextPos;
+                var acSpan = document.createElement('span');
+                acSpan.className = 'clsend-math-accent is-' + cmd;
+                acSpan.appendChild(renderLatexSeq(acG.content, depth + 1));
+                appendScripts(acSpan, false);
+                continue;
+              }
+              if (Object.prototype.hasOwnProperty.call(LATEX_SYMBOLS, cmd)) {
+                var symText = LATEX_SYMBOLS[cmd];
+                if (cmd === 'quad' || cmd === 'qquad' || cmd === ',' || cmd === ';' || cmd === ':' || cmd === '!') {
+                  frag.appendChild(document.createTextNode(symText));
+                  continue;
+                }
+                var symSpan = document.createElement('span');
+                symSpan.className = LATEX_FUNCS[cmd] ? 'clsend-math-fn' : (LATEX_BIG_OPS[cmd] ? 'clsend-math-bigop-glyph' : 'clsend-math-sym');
+                symSpan.textContent = symText;
+                appendScripts(symSpan, Boolean(LATEX_BIG_OPS[cmd]));
+                continue;
+              }
+              var unkSpan = document.createElement('span');
+              unkSpan.className = 'clsend-math-sym';
+              unkSpan.textContent = cmd;
+              appendScripts(unkSpan, false);
+              continue;
+            }
+            if (/[A-Za-z]/.test(ch)) {
+              var vSpan = document.createElement('span');
+              vSpan.className = 'clsend-math-var';
+              vSpan.textContent = ch;
+              pos++;
+              appendScripts(vSpan, false);
+              continue;
+            }
+            if (ch === '-') {
+              var mSpan = document.createElement('span');
+              mSpan.className = 'clsend-math-op';
+              mSpan.textContent = '−';
+              pos++;
+              appendScripts(mSpan, false);
+              continue;
+            }
+            if (ch === '+' || ch === '=' || ch === '<' || ch === '>') {
+              var oSpan = document.createElement('span');
+              oSpan.className = 'clsend-math-op';
+              oSpan.textContent = ' ' + ch + ' ';
+              pos++;
+              frag.appendChild(oSpan);
+              continue;
+            }
+            var plainSpan = document.createElement('span');
+            plainSpan.textContent = ch;
+            pos++;
+            appendScripts(plainSpan, false);
+          }
+
+          return frag;
+        }
+
+        function createMathInlineEl(latex) {
+          var el = document.createElement('span');
+          el.className = 'clsend-ai-math-inline';
+          el.setAttribute('data-latex', String(latex || ''));
+          el.appendChild(renderLatexSeq(String(latex || '').trim(), 0));
+          return el;
+        }
+
+        function createMathBlockEl(latex) {
+          var clean = String(latex || '').trim();
+          var wrap = document.createElement('div');
+          wrap.className = 'clsend-ai-math-block';
+
+          var head = document.createElement('div');
+          head.className = 'clsend-ai-math-head';
+          var lbl = document.createElement('span');
+          lbl.className = 'clsend-ai-math-label';
+          lbl.textContent = aiT('mathLabel');
+          var copyBtn = document.createElement('button');
+          copyBtn.type = 'button';
+          copyBtn.className = 'clsend-ai-codecopy';
+          copyBtn.textContent = aiT('copyLatex');
+          copyBtn.addEventListener('click', function () {
+            copyTextToClipboard(clean);
+            copyBtn.textContent = aiT('copied');
+            window.setTimeout(function () {
+              copyBtn.textContent = aiT('copyLatex');
+            }, 1500);
+          });
+          head.appendChild(lbl);
+          head.appendChild(copyBtn);
+
+          var body = document.createElement('div');
+          body.className = 'clsend-ai-math-body';
+          body.appendChild(renderLatexSeq(clean, 0));
+
+          wrap.appendChild(head);
+          wrap.appendChild(body);
+          return wrap;
+        }
+
         function appendSafeInlineMarkdown(parent, text, depth) {
           var d = depth || 0;
           var src = String(text || '');
@@ -2200,14 +2746,15 @@
             .replace(/<\s*(s|del|strike)\s*>([\s\S]*?)<\s*\/\s*\1\s*>/gi, '~~$2~~')
             .replace(/<\s*u\s*>([\s\S]*?)<\s*\/\s*u\s*>/gi, '++$2++')
             .replace(/<\s*mark\s*>([\s\S]*?)<\s*\/\s*mark\s*>/gi, '==$2==')
-            .replace(/<\s*code\s*>([\s\S]*?)<\s*\/\s*code\s*>/gi, '`$2`');
+            .replace(/<\s*code\s*>([\s\S]*?)<\s*\/\s*code\s*>/gi, '`$2`')
+            .replace(/<\s*kbd\s*>([\s\S]*?)<\s*\/\s*kbd\s*>/gi, '[[KBD:$2]]');
 
           if (d > 4) {
             parent.appendChild(document.createTextNode(src));
             return;
           }
 
-          var tokenRe = /(`[^`]+`|\*\*\*[^*\n]+?\*\*\*|___[^_\n]+?___|\*\*[^*\n]+?\*\*|__[^_\n]+?__|==[^=\n]+?==|\+\+[^+\n]+?\+\+|~~[^~\n]+?~~|\[[^\]\n]+\]\((https?:\/\/[^\s)]+)\)|\*[^*\s\n](?:[^*\n]*?[^*\s\n])?\*|(?<![A-Za-z0-9])_[^_\s\n](?:[^_\n]*?[^_\s\n])?_(?![A-Za-z0-9])|https?:\/\/[^\s<>()]+|\n)/g;
+          var tokenRe = /(`[^`]+`|\[\[KBD:[^\]\n]+?\]\]|\\\([\s\S]+?\\\)|\$(?!\s)(?:\\.|[^$\\\n])+?(?<!\s)\$(?!\d)|\*\*\*[^*\n]+?\*\*\*|___[^_\n]+?___|\*\*[^*\n]+?\*\*|__[^_\n]+?__|==[^=\n]+?==|\+\+[^+\n]+?\+\+|~~[^~\n]+?~~|\[[^\]\n]+\]\((https?:\/\/[^\s)]+)\)|\*[^*\s\n](?:[^*\n]*?[^*\s\n])?\*|(?<![A-Za-z0-9])_[^_\s\n](?:[^_\n]*?[^_\s\n])?_(?![A-Za-z0-9])|https?:\/\/[^\s<>()]+|\n)/g;
           var lastIdx = 0;
           var match;
           while ((match = tokenRe.exec(src)) !== null) {
@@ -2222,6 +2769,20 @@
               codeEl.className = 'clsend-ai-inline-code';
               codeEl.textContent = tok.slice(1, -1);
               parent.appendChild(codeEl);
+            } else if (tok.indexOf('[[KBD:') === 0 && tok.slice(-2) === ']]') {
+              var kbdEl = document.createElement('kbd');
+              kbdEl.className = 'clsend-ai-kbd';
+              kbdEl.textContent = tok.slice(6, -2).trim();
+              parent.appendChild(kbdEl);
+            } else if (tok.slice(0, 2) === '\\(' && tok.slice(-2) === '\\)') {
+              parent.appendChild(createMathInlineEl(tok.slice(2, -2)));
+            } else if (tok.charAt(0) === '$' && tok.charAt(tok.length - 1) === '$' && tok.length >= 3) {
+              var mathInner = tok.slice(1, -1);
+              if (/^\d+(?:[.,]\d+)?$/.test(mathInner.trim())) {
+                parent.appendChild(document.createTextNode(tok));
+              } else {
+                parent.appendChild(createMathInlineEl(mathInner));
+              }
             } else if ((tok.slice(0, 3) === '***' && tok.slice(-3) === '***') || (tok.slice(0, 3) === '___' && tok.slice(-3) === '___')) {
               var biStrong = document.createElement('strong');
               var biEm = document.createElement('em');
@@ -2439,6 +3000,70 @@
               continue;
             }
 
+            // Block math $$...$$ or \[...\]
+            if (trimmed.indexOf('$$') === 0) {
+              if (trimmed.length >= 4 && trimmed.lastIndexOf('$$') > 0) {
+                var singleMath = trimmed.slice(2, trimmed.lastIndexOf('$$')).trim();
+                if (singleMath) {
+                  frag.appendChild(createMathBlockEl(singleMath));
+                  i++;
+                  continue;
+                }
+              }
+              var mathLines = [];
+              var firstMathRest = trimmed.slice(2).trim();
+              if (firstMathRest) mathLines.push(firstMathRest);
+              i++;
+              while (i < rawLines.length) {
+                var mTrim = rawLines[i].trim();
+                var closeIdx = mTrim.indexOf('$$');
+                if (closeIdx !== -1) {
+                  var beforeClose = mTrim.slice(0, closeIdx).trim();
+                  if (beforeClose) mathLines.push(beforeClose);
+                  i++;
+                  break;
+                }
+                mathLines.push(rawLines[i]);
+                i++;
+              }
+              if (mathLines.join('\n').trim()) {
+                frag.appendChild(createMathBlockEl(mathLines.join('\n')));
+              }
+              continue;
+            }
+
+            if (trimmed.indexOf('\\[') === 0) {
+              var closeBrk = trimmed.indexOf('\\]');
+              if (closeBrk > 0) {
+                var singleBrk = trimmed.slice(2, closeBrk).trim();
+                if (singleBrk) {
+                  frag.appendChild(createMathBlockEl(singleBrk));
+                  i++;
+                  continue;
+                }
+              }
+              var brkLines = [];
+              var firstBrkRest = trimmed.slice(2).trim();
+              if (firstBrkRest) brkLines.push(firstBrkRest);
+              i++;
+              while (i < rawLines.length) {
+                var bTrim = rawLines[i].trim();
+                var bClose = bTrim.indexOf('\\]');
+                if (bClose !== -1) {
+                  var bBefore = bTrim.slice(0, bClose).trim();
+                  if (bBefore) brkLines.push(bBefore);
+                  i++;
+                  break;
+                }
+                brkLines.push(rawLines[i]);
+                i++;
+              }
+              if (brkLines.join('\n').trim()) {
+                frag.appendChild(createMathBlockEl(brkLines.join('\n')));
+              }
+              continue;
+            }
+
             // Horizontal rule --- / *** / ___
             if (isHrLine(trimmed)) {
               var hr = document.createElement('hr');
@@ -2549,6 +3174,8 @@
               if (
                 !curTrim ||
                 curTrim.indexOf('```') === 0 ||
+                curTrim.indexOf('$$') === 0 ||
+                curTrim.indexOf('\\[') === 0 ||
                 isHrLine(curTrim) ||
                 /^#{1,6}\s+/.test(curTrim) ||
                 /^>\s?/.test(curTrim) ||
@@ -2717,10 +3344,19 @@
           return newSess;
         }
 
-        function appendMessageToActiveSession(role, content) {
+        function appendMessageToActiveSession(role, content, extraMeta) {
           var defaultTitle = aiT('untitledChat');
           var sess = ensureActiveSessionRecord(role === 'user' ? content : defaultTitle);
-          sess.messages.push({ role: role, content: content, ts: Date.now() });
+          var rec = { role: role, content: content, ts: Date.now() };
+          if (extraMeta && typeof extraMeta === 'object') {
+            if (extraMeta.imageThumb && typeof extraMeta.imageThumb === 'string' && extraMeta.imageThumb.length < 38000) {
+              rec.imageThumb = extraMeta.imageThumb;
+            }
+            if (extraMeta.navTarget && typeof extraMeta.navTarget === 'string') {
+              rec.navTarget = extraMeta.navTarget;
+            }
+          }
+          sess.messages.push(rec);
           if (sess.messages.length > 60) {
             sess.messages = sess.messages.slice(-60);
           }
@@ -3006,7 +3642,12 @@
             renderWelcomeState();
           } else {
             for (var mIdx = 0; mIdx < target.messages.length; mIdx++) {
-              appendMessage(target.messages[mIdx].role, target.messages[mIdx].content);
+              var savedMsg = target.messages[mIdx];
+              appendMessage(savedMsg.role, savedMsg.content, {
+                autoNavigate: false,
+                imageThumb: savedMsg.imageThumb || '',
+                navTarget: savedMsg.navTarget || ''
+              });
             }
           }
           setTabMode('chat');
@@ -3018,11 +3659,75 @@
           scrollToBottom();
         }
 
-        function appendMessage(role, text) {
+        var lightboxEl = null;
+        var lightboxImgEl = null;
+        var lightboxCaptionEl = null;
+
+        function closeImageLightbox() {
+          if (lightboxEl && lightboxEl.parentNode) {
+            lightboxEl.parentNode.removeChild(lightboxEl);
+          }
+          lightboxEl = null;
+          lightboxImgEl = null;
+          lightboxCaptionEl = null;
+        }
+
+        function openImageLightbox(src, title) {
+          if (!src) return;
+          closeImageLightbox();
+          var overlay = document.createElement('div');
+          overlay.className = 'clsend-ai-lightbox';
+          overlay.setAttribute('role', 'dialog');
+          overlay.setAttribute('aria-modal', 'true');
+          overlay.setAttribute('aria-label', title || 'Xem ảnh');
+
+          var closeBtnEl = document.createElement('button');
+          closeBtnEl.type = 'button';
+          closeBtnEl.className = 'clsend-ai-lightbox-close';
+          closeBtnEl.textContent = '×';
+          closeBtnEl.setAttribute('aria-label', 'Đóng ảnh');
+          closeBtnEl.addEventListener('click', function (e) {
+            e.stopPropagation();
+            closeImageLightbox();
+          });
+
+          var img = document.createElement('img');
+          img.className = 'clsend-ai-lightbox-img';
+          img.src = src;
+          img.alt = title || 'image';
+          img.addEventListener('click', function (e) { e.stopPropagation(); });
+
+          overlay.appendChild(closeBtnEl);
+          overlay.appendChild(img);
+
+          if (title) {
+            var cap = document.createElement('div');
+            cap.className = 'clsend-ai-lightbox-caption';
+            cap.textContent = title;
+            overlay.appendChild(cap);
+            lightboxCaptionEl = cap;
+          }
+
+          overlay.addEventListener('click', closeImageLightbox);
+          (document.body || root).appendChild(overlay);
+          lightboxEl = overlay;
+          lightboxImgEl = img;
+        }
+
+        function appendMessage(role, text, opts) {
+          var options = opts || {};
           // Remove welcome hero if present
           var existingWelcome = messagesEl.querySelector ? messagesEl.querySelector('.clsend-ai-welcome') : null;
           if (existingWelcome && existingWelcome.parentNode) {
             existingWelcome.parentNode.removeChild(existingWelcome);
+          }
+
+          var navParsed = role === 'assistant' ? extractNavigateDirective(text) : { cleanText: String(text || ''), target: null };
+          var displayText = navParsed.cleanText;
+          var navTarget = navParsed.target || options.navTarget || null;
+          var didAutoNav = false;
+          if (role === 'assistant' && navTarget && options.autoNavigate === true) {
+            didAutoNav = navigateClSendPage(navTarget);
           }
 
           var row = document.createElement('div');
@@ -3035,29 +3740,57 @@
           var bubble = document.createElement('div');
           bubble.className = 'clsend-ai-bubble';
           if (role === 'assistant') {
-            bubble.appendChild(createFormattedMarkdownFragment(text));
+            if (displayText) {
+              bubble.appendChild(createFormattedMarkdownFragment(displayText));
+            }
           } else {
             var rawUserStr = String(text || '');
-            var attachLineMatch = rawUserStr.match(/^📎\s*(.+?)(?:\r?\n([\s\S]*))?$/);
+            var attachLineMatch = rawUserStr.match(/^(?:📎|🖼️)\s*(.+?)(?:\r?\n([\s\S]*))?$/);
+            var isImgPrefix = rawUserStr.indexOf('🖼️') === 0;
+            if (options.imageThumb) {
+              var imgWrap = document.createElement('div');
+              imgWrap.className = 'clsend-ai-msg-image-wrap';
+              var msgImg = document.createElement('img');
+              msgImg.className = 'clsend-ai-msg-image';
+              msgImg.src = options.imageThumb;
+              msgImg.alt = options.imageName || 'image';
+              msgImg.title = 'Nhấn để phóng to ảnh';
+              (function (zoomSrc, zoomTitle) {
+                msgImg.addEventListener('click', function () {
+                  openImageLightbox(zoomSrc, zoomTitle);
+                });
+              })(options.imageFull || options.imageThumb, options.imageName || '');
+              imgWrap.appendChild(msgImg);
+              bubble.appendChild(imgWrap);
+            }
             if (attachLineMatch) {
               var firstLine = String(attachLineMatch[1] || '').trim();
               var bodyAfterFile = attachLineMatch[2] || '';
               var fileSumLbl = aiT('fileSummaryLabel');
+              var imgSumLbl = aiT('imageAnalyzeLabel');
               var isSummaryOnly =
                 /^Tóm tắt tệp:\s*/i.test(firstLine) ||
                 /^File summary:\s*/i.test(firstLine) ||
-                (fileSumLbl && firstLine.indexOf(fileSumLbl + ':') === 0);
+                /^Phân tích ảnh:\s*/i.test(firstLine) ||
+                /^Analyze image:\s*/i.test(firstLine) ||
+                (fileSumLbl && firstLine.indexOf(fileSumLbl + ':') === 0) ||
+                (imgSumLbl && firstLine.indexOf(imgSumLbl + ':') === 0);
               var parsedFileName = firstLine
                 .replace(/^Tóm tắt tệp:\s*/i, '')
                 .replace(/^File summary:\s*/i, '')
+                .replace(/^Phân tích ảnh:\s*/i, '')
+                .replace(/^Analyze image:\s*/i, '')
                 .replace(new RegExp('^' + fileSumLbl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ':\\s*', 'i'), '')
+                .replace(new RegExp('^' + imgSumLbl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ':\\s*', 'i'), '')
                 .trim() || firstLine;
-              var fileChip = createAiFileChipEl(
-                parsedFileName,
-                '',
-                isSummaryOnly ? fileSumLbl : ''
-              );
-              bubble.appendChild(fileChip);
+              if (!options.imageThumb || !isImgPrefix) {
+                var fileChip = createAiFileChipEl(
+                  parsedFileName,
+                  isImgPrefix ? 'image/png' : '',
+                  isSummaryOnly ? (isImgPrefix ? imgSumLbl : fileSumLbl) : ''
+                );
+                bubble.appendChild(fileChip);
+              }
               if (bodyAfterFile.trim()) {
                 var bodyWrap = document.createElement('div');
                 bodyWrap.className = 'clsend-ai-msg-text';
@@ -3095,8 +3828,21 @@
                   btnRef.textContent = aiT('copy');
                 }, 1500);
               });
-            })(copyMsgBtn, String(text || ''));
+            })(copyMsgBtn, displayText);
             actions.appendChild(copyMsgBtn);
+
+            if (navTarget) {
+              var navBtn = document.createElement('button');
+              navBtn.type = 'button';
+              navBtn.className = 'clsend-ai-nav-chip';
+              navBtn.textContent = '↗ ' + (didAutoNav ? aiT('navigatedPrefix') : aiT('openPagePrefix')) + ' ' + getNavPageLabel(navTarget);
+              (function (targetPage) {
+                navBtn.addEventListener('click', function () {
+                  navigateClSendPage(targetPage);
+                });
+              })(navTarget);
+              actions.appendChild(navBtn);
+            }
             row.appendChild(actions);
           }
 
@@ -3288,6 +4034,9 @@
           var ext = dotIdx >= 0 ? name.slice(dotIdx + 1).toLowerCase() : '';
           var mime = String(mimeType || '').toLowerCase();
 
+          if (mime.indexOf('image/') === 0 || ext === 'png' || ext === 'jpg' || ext === 'jpeg' || ext === 'webp' || ext === 'gif') {
+            return { kind: 'image', label: (ext === 'jpeg' ? 'JPG' : (ext || 'IMG')).toUpperCase().slice(0, 4), color: '#2dd4bf', bg: 'rgba(20, 184, 166, 0.2)', border: 'rgba(45, 212, 191, 0.48)' };
+          }
           if (ext === 'pdf' || mime === 'application/pdf') {
             return { kind: 'pdf', label: 'PDF', color: '#f87171', bg: 'rgba(239, 68, 68, 0.16)', border: 'rgba(248, 113, 113, 0.42)' };
           }
@@ -3341,7 +4090,11 @@
             'aria-hidden': 'true'
           });
 
-          if (meta.kind === 'sheet') {
+          if (meta.kind === 'image') {
+            svg.appendChild(createSvgNode('rect', { x: 3, y: 3, width: 18, height: 18, rx: 2 }));
+            svg.appendChild(createSvgNode('circle', { cx: 9, cy: 9, r: 2 }));
+            svg.appendChild(createSvgNode('path', { d: 'm21 15-5-5L5 21' }));
+          } else if (meta.kind === 'sheet') {
             svg.appendChild(createSvgNode('rect', { x: 3, y: 3, width: 18, height: 18, rx: 2 }));
             svg.appendChild(createSvgNode('path', { d: 'M3 9h18M3 15h18M9 9v12M15 9v12' }));
           } else if (meta.kind === 'code' || meta.kind === 'markup') {
@@ -3421,11 +4174,34 @@
           return chip;
         }
 
+        function isSupportedImageFile(file) {
+          if (!file) return false;
+          var t = String(file.type || '').toLowerCase();
+          if (t === 'image/png' || t === 'image/jpeg' || t === 'image/webp' || t === 'image/gif') return true;
+          var n = String(file.name || '').toLowerCase();
+          return /\.(png|jpe?g|webp|gif)$/.test(n);
+        }
+
         function updateAttachmentPreview() {
           if (!attachPreviewEl || !attachNameEl) return;
           if (pendingAttachment && activeTabMode !== 'diag') {
             var meta = getAiFileFormatMeta(pendingAttachment.name, pendingAttachment.mimeType);
-            if (attachIconEl) fillAiFileIconEl(attachIconEl, meta);
+            if (attachIconEl) {
+              if (pendingAttachment.previewUrl) {
+                while (attachIconEl.firstChild) attachIconEl.removeChild(attachIconEl.firstChild);
+                attachIconEl.classList.add('is-thumb');
+                attachIconEl.style.background = 'transparent';
+                attachIconEl.style.borderColor = 'rgba(45, 212, 191, 0.5)';
+                var thumbImg = document.createElement('img');
+                thumbImg.className = 'clsend-ai-attach-thumb';
+                thumbImg.src = pendingAttachment.previewUrl;
+                thumbImg.alt = pendingAttachment.name;
+                attachIconEl.appendChild(thumbImg);
+              } else {
+                attachIconEl.classList.remove('is-thumb');
+                fillAiFileIconEl(attachIconEl, meta);
+              }
+            }
             attachNameEl.textContent = pendingAttachment.name;
             attachNameEl.title = pendingAttachment.name;
             if (attachMetaEl) {
@@ -3437,6 +4213,7 @@
             attachNameEl.textContent = '';
             if (attachMetaEl) attachMetaEl.textContent = '';
             if (attachIconEl) {
+              attachIconEl.classList.remove('is-thumb');
               while (attachIconEl.firstChild) attachIconEl.removeChild(attachIconEl.firstChild);
             }
           }
@@ -3448,18 +4225,136 @@
           updateAttachmentPreview();
         }
 
+        function makeSmallThumbFromImg(imgEl) {
+          try {
+            var w = imgEl.naturalWidth || imgEl.width || 0;
+            var h = imgEl.naturalHeight || imgEl.height || 0;
+            if (!w || !h) return '';
+            var maxThumb = 220;
+            var scale = Math.min(1, maxThumb / Math.max(w, h));
+            var tw = Math.max(1, Math.round(w * scale));
+            var th = Math.max(1, Math.round(h * scale));
+            var cv = document.createElement('canvas');
+            cv.width = tw;
+            cv.height = th;
+            var ctx = cv.getContext('2d');
+            if (!ctx) return '';
+            ctx.drawImage(imgEl, 0, 0, tw, th);
+            var out = cv.toDataURL('image/jpeg', 0.65);
+            return out.length < 38000 ? out : '';
+          } catch (e) {
+            return '';
+          }
+        }
+
+        function processImageDataUrl(dataUrl, file, done) {
+          var isGif = String(file.type || '').toLowerCase() === 'image/gif' || /\.gif$/i.test(file.name || '');
+          var img = new Image();
+          img.onload = function () {
+            try {
+              var w = img.naturalWidth || img.width || 0;
+              var h = img.naturalHeight || img.height || 0;
+              var thumbUrl = makeSmallThumbFromImg(img);
+              var needsCompress = !isGif && (w > 1600 || h > 1600 || (file.size || 0) > 950 * 1024);
+              if (!needsCompress) {
+                var cIdx = dataUrl.indexOf(',');
+                done({
+                  mimeType: file.type || 'image/png',
+                  size: file.size || 0,
+                  base64: cIdx >= 0 ? dataUrl.slice(cIdx + 1) : dataUrl,
+                  previewUrl: dataUrl,
+                  thumbUrl: thumbUrl || (dataUrl.length < 38000 ? dataUrl : '')
+                });
+                return;
+              }
+              var maxDim = 1600;
+              var ratio = Math.min(1, maxDim / Math.max(w, h));
+              var nw = Math.max(1, Math.round(w * ratio));
+              var nh = Math.max(1, Math.round(h * ratio));
+              var canvas = document.createElement('canvas');
+              canvas.width = nw;
+              canvas.height = nh;
+              var ctx = canvas.getContext('2d');
+              if (!ctx) throw new Error('no_ctx');
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, nw, nh);
+              ctx.drawImage(img, 0, 0, nw, nh);
+              var compressedUrl = canvas.toDataURL('image/jpeg', 0.85);
+              var ccIdx = compressedUrl.indexOf(',');
+              var b64 = ccIdx >= 0 ? compressedUrl.slice(ccIdx + 1) : compressedUrl;
+              done({
+                mimeType: 'image/jpeg',
+                size: Math.round((b64.length * 3) / 4),
+                base64: b64,
+                previewUrl: compressedUrl,
+                thumbUrl: thumbUrl || (compressedUrl.length < 38000 ? compressedUrl : '')
+              });
+            } catch (e) {
+              var fbIdx = dataUrl.indexOf(',');
+              done({
+                mimeType: file.type || 'image/png',
+                size: file.size || 0,
+                base64: fbIdx >= 0 ? dataUrl.slice(fbIdx + 1) : dataUrl,
+                previewUrl: dataUrl,
+                thumbUrl: dataUrl.length < 38000 ? dataUrl : ''
+              });
+            }
+          };
+          img.onerror = function () {
+            var erIdx = dataUrl.indexOf(',');
+            done({
+              mimeType: file.type || 'image/png',
+              size: file.size || 0,
+              base64: erIdx >= 0 ? dataUrl.slice(erIdx + 1) : dataUrl,
+              previewUrl: dataUrl,
+              thumbUrl: ''
+            });
+          };
+          img.src = dataUrl;
+        }
+
         function stageFileForSummary(file, autoSendIfIdle) {
           if (!file) return;
-          if (file.size > MAX_CLIENT_FILE_BYTES) {
-            appendMessage('assistant', aiT('fileTooLarge', { name: file.name }));
+          var isImg = isSupportedImageFile(file);
+          var maxAllowed = isImg ? 15 * 1024 * 1024 : MAX_CLIENT_FILE_BYTES;
+          if (file.size > maxAllowed) {
+            appendMessage('assistant', aiT('fileTooLarge', { name: file.name || 'file' }));
             return;
           }
           var reader = new FileReader();
           reader.onerror = function () {
-            appendMessage('assistant', aiT('fileReadError', { name: file.name }));
+            appendMessage('assistant', aiT('fileReadError', { name: file.name || 'file' }));
           };
           reader.onload = function () {
             var resStr = typeof reader.result === 'string' ? reader.result : '';
+            if (!resStr) {
+              appendMessage('assistant', aiT('fileEmptyError'));
+              return;
+            }
+            if (isImg) {
+              processImageDataUrl(resStr, file, function (out) {
+                if (!out.base64) {
+                  appendMessage('assistant', aiT('fileEmptyError'));
+                  return;
+                }
+                pendingAttachment = {
+                  kind: 'image',
+                  name: file.name || 'image.png',
+                  mimeType: out.mimeType,
+                  size: out.size,
+                  contentBase64: out.base64,
+                  previewUrl: out.previewUrl,
+                  thumbUrl: out.thumbUrl
+                };
+                updateAttachmentPreview();
+                if (autoSendIfIdle && !isSending && !inputEl.value.trim()) {
+                  handleSendMessage();
+                } else if (isOpen && activeTabMode === 'chat') {
+                  inputEl.focus();
+                }
+              });
+              return;
+            }
             var commaIdx = resStr.indexOf(',');
             var base64 = commaIdx >= 0 ? resStr.slice(commaIdx + 1) : resStr;
             if (!base64) {
@@ -3467,6 +4362,7 @@
               return;
             }
             pendingAttachment = {
+              kind: 'file',
               name: file.name || 'document',
               mimeType: file.type || '',
               size: file.size || 0,
@@ -3521,11 +4417,43 @@
             }
           } catch (e) {}
 
+          var nowDate = new Date();
+          var tz = '';
+          try {
+            tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+          } catch (e) {}
+          var offsetMin = -nowDate.getTimezoneOffset();
+          var offsetSign = offsetMin >= 0 ? '+' : '-';
+          var offsetAbs = Math.abs(offsetMin);
+          var offsetH = Math.floor(offsetAbs / 60);
+          var offsetM = offsetAbs % 60;
+          var offsetLabel = 'GMT' + offsetSign + offsetH + (offsetM ? ':' + (offsetM < 10 ? '0' : '') + offsetM : '');
+          var localFmt = '';
+          try {
+            localFmt = new Intl.DateTimeFormat('vi-VN', {
+              weekday: 'long',
+              year: 'numeric',
+              month: '2-digit',
+              day: '2-digit',
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit',
+              hour12: false
+            }).format(nowDate);
+          } catch (e) {
+            localFmt = nowDate.toLocaleString();
+          }
+
           return {
             page: pageParam,
             runtime: '__TAURI_INTERNALS__' in window ? 'Tauri' : ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ? 'PWA' : 'Web'),
             viewport: window.innerWidth + 'x' + window.innerHeight,
             online: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
+            timeZone: tz || undefined,
+            utcOffsetMin: offsetMin,
+            utcOffsetLabel: offsetLabel,
+            clientTimeIso: nowDate.toISOString(),
+            localDateTime: localFmt,
             authStatus: snap ? snap.authStatus : 'unknown',
             networkInfo: netTxt || undefined,
             supabaseConfigured: snap ? Boolean(snap.supabaseConfigured) : undefined,
@@ -3659,15 +4587,65 @@
           }
         });
 
+        function handleClipboardImagePaste(e) {
+          if (!isOpen || activeTabMode === 'diag') return;
+          var cb = e.clipboardData || window.clipboardData;
+          if (!cb) return;
+          var foundFile = null;
+          if (cb.items && cb.items.length) {
+            for (var pi = 0; pi < cb.items.length; pi++) {
+              var it = cb.items[pi];
+              if (it && it.kind === 'file' && String(it.type || '').indexOf('image/') === 0) {
+                foundFile = it.getAsFile ? it.getAsFile() : null;
+                if (foundFile) break;
+              }
+            }
+          }
+          if (!foundFile && cb.files && cb.files.length) {
+            for (var fi = 0; fi < cb.files.length; fi++) {
+              if (isSupportedImageFile(cb.files[fi])) {
+                foundFile = cb.files[fi];
+                break;
+              }
+            }
+          }
+          if (!foundFile) return;
+          e.preventDefault();
+          var ext = (String(foundFile.type || '').split('/')[1] || 'png').replace('jpeg', 'jpg').replace(/[^a-z0-9]/gi, '') || 'png';
+          var dNow = new Date();
+          var hh = String(dNow.getHours()).padStart(2, '0');
+          var mm = String(dNow.getMinutes()).padStart(2, '0');
+          var ss = String(dNow.getSeconds()).padStart(2, '0');
+          var namedFile = foundFile;
+          if (!foundFile.name || foundFile.name === 'image.png' || foundFile.name === 'blob') {
+            try {
+              namedFile = new File([foundFile], 'anh-dan-' + hh + mm + ss + '.' + ext, { type: foundFile.type || 'image/png' });
+            } catch (err) {
+              namedFile = foundFile;
+            }
+          }
+          stageFileForSummary(namedFile, false);
+        }
+
+        inputEl.addEventListener('paste', handleClipboardImagePaste);
+        panel.addEventListener('paste', function (e) {
+          if (e.target === inputEl) return;
+          handleClipboardImagePaste(e);
+        });
+
         async function handleSendMessage(event) {
           if (event) event.preventDefault();
           if (isSending) return;
 
           var text = inputEl.value.trim();
-          var filePayload = pendingAttachment ? {
-            name: pendingAttachment.name,
-            mimeType: pendingAttachment.mimeType,
-            contentBase64: pendingAttachment.contentBase64
+          var staged = pendingAttachment;
+          var filePayload = staged ? {
+            kind: staged.kind || (isSupportedImageFile(staged) ? 'image' : 'file'),
+            name: staged.name,
+            mimeType: staged.mimeType,
+            contentBase64: staged.contentBase64,
+            previewUrl: staged.previewUrl || '',
+            thumbUrl: staged.thumbUrl || ''
           } : null;
 
           if (!text && !filePayload) return;
@@ -3677,12 +4655,21 @@
           isSending = true;
           sendBtn.disabled = true;
 
+          var isImgPayload = Boolean(filePayload && filePayload.kind === 'image');
           var displayUserText = filePayload
-            ? (text ? '📎 ' + filePayload.name + '\n' + text : '📎 ' + aiT('fileSummaryLabel') + ': ' + filePayload.name)
+            ? (isImgPayload
+              ? (text ? '🖼️ ' + filePayload.name + '\n' + text : '🖼️ ' + aiT('imageAnalyzeLabel') + ': ' + filePayload.name)
+              : (text ? '📎 ' + filePayload.name + '\n' + text : '📎 ' + aiT('fileSummaryLabel') + ': ' + filePayload.name))
             : text;
 
-          appendMessage('user', displayUserText);
-          appendMessageToActiveSession('user', displayUserText);
+          appendMessage('user', displayUserText, isImgPayload ? {
+            imageThumb: filePayload.thumbUrl || filePayload.previewUrl,
+            imageFull: filePayload.previewUrl || filePayload.thumbUrl,
+            imageName: filePayload.name
+          } : undefined);
+          appendMessageToActiveSession('user', displayUserText, isImgPayload && filePayload.thumbUrl ? {
+            imageThumb: filePayload.thumbUrl
+          } : undefined);
           var typingRow = showTypingIndicator();
 
           try {
@@ -3690,10 +4677,11 @@
             if (typingRow && typingRow.parentNode) {
               typingRow.parentNode.removeChild(typingRow);
             }
-            appendMessage('assistant', answer);
-            appendMessageToActiveSession('assistant', answer);
+            var navCheck = extractNavigateDirective(answer);
+            appendMessage('assistant', answer, { autoNavigate: true });
+            appendMessageToActiveSession('assistant', navCheck.cleanText, navCheck.target ? { navTarget: navCheck.target } : undefined);
             history.push({ role: 'user', content: displayUserText });
-            history.push({ role: 'assistant', content: answer });
+            history.push({ role: 'assistant', content: navCheck.cleanText });
             if (history.length > 24) {
               history = history.slice(-24);
             }
@@ -4058,13 +5046,19 @@
         });
 
         window.addEventListener('keydown', function (e) {
-          if (e.key === 'Escape' && isOpen) {
-            if (editingSessionId) {
-              editingSessionId = null;
-              renderSessionList();
+          if (e.key === 'Escape') {
+            if (lightboxEl) {
+              closeImageLightbox();
               return;
             }
-            setOpenState(false);
+            if (isOpen) {
+              if (editingSessionId) {
+                editingSessionId = null;
+                renderSessionList();
+                return;
+              }
+              setOpenState(false);
+            }
           }
         });
 
