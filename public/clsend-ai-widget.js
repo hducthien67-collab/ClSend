@@ -1085,6 +1085,7 @@
         var PROVIDER_LABELS = {
           groq: 'Groq',
           gemini: 'Gemini',
+          zai: 'Z.AI (GLM)',
           openrouter: 'OpenRouter',
           openai: 'OpenAI',
           gemma: 'Gemma 4'

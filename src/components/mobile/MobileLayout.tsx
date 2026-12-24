@@ -4,12 +4,14 @@ import { MobileHeader } from './MobileHeader';
 import { MobileBottomNav } from './MobileBottomNav';
 import { MobileSendView } from './MobileSendView';
 
-const SettingsModal = React.lazy(() => import('../SettingsModal').then(m => ({ default: m.SettingsModal })));
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
+
+const SettingsModal = lazyWithRetry(() => import('../SettingsModal').then(m => ({ default: m.SettingsModal })));
 
 // Lazy loaded secondary mobile views to optimize mobile initial bundle and startup listeners
-const MobileReceiveView = React.lazy(() => import('./MobileReceiveView').then(m => ({ default: m.MobileReceiveView })));
-const MobileChatView = React.lazy(() => import('./MobileChatView').then(m => ({ default: m.MobileChatView })));
-const MobileCloudView = React.lazy(() => import('./MobileCloudView').then(m => ({ default: m.MobileCloudView })));
+const MobileReceiveView = lazyWithRetry(() => import('./MobileReceiveView').then(m => ({ default: m.MobileReceiveView })));
+const MobileChatView = lazyWithRetry(() => import('./MobileChatView').then(m => ({ default: m.MobileChatView })));
+const MobileCloudView = lazyWithRetry(() => import('./MobileCloudView').then(m => ({ default: m.MobileCloudView })));
 import { SilkFabricBackground } from '../SilkFabricBackground';
 import { db } from '../../supabase/config';
 import { collection, query, where, onSnapshot } from '../../supabase/firestoreCompat';

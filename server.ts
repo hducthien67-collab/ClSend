@@ -5379,6 +5379,25 @@ exit
     return html.replace(/<head\b[^>]*>/i, m => m + scriptTag);
   };
 
+  const STATIC_MODULE_OR_ASSET_RE =
+    /\.(?:m?js|cjs|tsx?|jsx|css|map|wasm|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|eot|otf)$/i;
+
+  const isStaticAssetOrModulePath = (reqPath: string): boolean => {
+    const p = (reqPath || '').toLowerCase();
+    if (
+      p.startsWith('/assets/') ||
+      p.startsWith('/src/') ||
+      p.startsWith('/node_modules/') ||
+      p.startsWith('/@vite/') ||
+      p.startsWith('/@fs/') ||
+      p.startsWith('/@id/') ||
+      p.startsWith('/uploads/')
+    ) {
+      return true;
+    }
+    return STATIC_MODULE_OR_ASSET_RE.test(p);
+  };
+
   // Vite middleware in development vs Static SPA in production
   if (isProduction) {
     app.use(express.static(distPath, {
@@ -5389,6 +5408,10 @@ exit
     app.get('*', (req, res, next) => {
       if (req.path.startsWith('/api')) {
         return next();
+      }
+      if (isStaticAssetOrModulePath(req.path)) {
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(404).type('text/plain').send('Not Found');
       }
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
       res.setHeader('Pragma', 'no-cache');
@@ -5404,7 +5427,7 @@ exit
           middlewareMode: true,
           hmr: false,
         },
-        appType: 'spa',
+        appType: 'custom',
       });
       app.get('/sw.js', (_req, res) => {
         res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
@@ -5419,7 +5442,12 @@ exit
       });
       app.use(vite.middlewares);
       app.use('*', async (req, res, next) => {
-        if (req.path.startsWith('/api')) return next();
+        const cleanPath = String(req.originalUrl || req.url || '/').split('?')[0];
+        if (cleanPath.startsWith('/api')) return next();
+        if (isStaticAssetOrModulePath(cleanPath)) {
+          res.setHeader('Cache-Control', 'no-store');
+          return res.status(404).type('text/plain').send('Not Found');
+        }
         try {
           const rootIndex = path.join(process.cwd(), 'index.html');
           let template = fs.readFileSync(rootIndex, 'utf-8');
@@ -5447,6 +5475,10 @@ exit
       }
       app.get('*', (req, res, next) => {
         if (req.path.startsWith('/api')) return next();
+        if (isStaticAssetOrModulePath(req.path)) {
+          res.setHeader('Cache-Control', 'no-store');
+          return res.status(404).type('text/plain').send('Not Found');
+        }
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
         res.setHeader('Pragma', 'no-cache');
         res.setHeader('Expires', '0');

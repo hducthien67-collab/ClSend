@@ -20,7 +20,7 @@ interface PreparedAttachment {
   truncated?: boolean;
 }
 
-export type AssistantProviderId = 'groq' | 'gemini' | 'openrouter' | 'openai' | 'gemma';
+export type AssistantProviderId = 'groq' | 'gemini' | 'zai' | 'openrouter' | 'openai' | 'gemma';
 
 export interface AssistantResult {
   success: boolean;
@@ -70,7 +70,7 @@ const DEFAULT_SYSTEM_PROMPT = `You are ClSend's sharp, warm, natural AI companio
   4. **Tin nhắn/phòng không cập nhật realtime:** Kiểm tra trạng thái **Supabase Realtime WebSocket**, phiên đăng nhập (JWT còn hạn), và độ lệch đồng hồ thiết bị (**clock skew** > 2 phút có thể làm lỗi JWT/TLS).
   5. **Tải tệp/Cloud Drive lỗi hoặc chậm:** \`/api/telegram/download\` đã dùng cắt mảnh **Range 2 MB (HTTP 206)**; nếu chậm trên mạng 4G thì do RTT/băng thông mạng hoặc cold start. Kiểm tra phản hồi \`/api/*\` (tránh trả về HTML fallback) và bộ nhớ IndexedDB/Cache.
   6. **Giao diện cũ sau khi cập nhật:** Có bản Service Worker mới đang chờ — tải lại trang (hard reload hoặc xóa cache cũ). **Lưu ý:** Service Worker của ClSend **KHÔNG** bao giờ cache \`/api/*\` (chỉ cache tài nguyên tĩnh và ảnh cùng origin trả HTTP 200), nên lỗi HTTP 502 từ \`/api/ai-assistant\` **không** do SW cache lỗi.
-  7. **Khi phân tích lỗi \`/api/ai-assistant\`:** Chỉ dựa vào danh sách lỗi thật mà server trả về (\`GROQ_API_KEY\`, \`GEMINI_API_KEY\`, \`OPENROUTER_API_KEY\`, \`OPENAI_API_KEY\`). Endpoint chính xác của OpenRouter là \`https://openrouter.ai/api/v1/chat/completions\` (không phải \`api.openrouter.ai\`). **Không bịa đặt** tên thiết lập không tồn tại (như "Vercel Network Allowed Outbound URL").
+  7. **Khi phân tích lỗi \`/api/ai-assistant\`:** Chỉ dựa vào danh sách lỗi thật mà server trả về (\`GROQ_API_KEY\`, \`GEMINI_API_KEY\`, \`ZAI_API_KEY\`, \`OPENROUTER_API_KEY\`, \`OPENAI_API_KEY\`). Endpoint chính xác của OpenRouter là \`https://openrouter.ai/api/v1/chat/completions\` (không phải \`api.openrouter.ai\`) và của Z.AI là \`https://api.z.ai/api/paas/v4/chat/completions\` (\`glm-4.7-flash\`). **Không bịa đặt** tên thiết lập không tồn tại (như "Vercel Network Allowed Outbound URL").
   8. **Cài ứng dụng (PWA / Desktop / Android):**
      - **iOS:** Safari → Chia sẻ → **Thêm vào Màn hình chính**.
      - **Android:** Chrome → Menu **⋮** → **Cài đặt ứng dụng**.
@@ -578,10 +578,23 @@ function getOpenAiApiKey(): string {
   return getOpenAiApiKeys()[0] || '';
 }
 
+function getZaiApiKeys(): string[] {
+  return getUniqueKeys([
+    process.env.ZAI_API_KEY,
+    process.env.Z_AI_API_KEY,
+    process.env.ZHIPU_API_KEY,
+  ]);
+}
+
+function getZaiApiKey(): string {
+  return getZaiApiKeys()[0] || '';
+}
+
 function getConfiguredKeyFlags() {
   return {
     GEMINI_API_KEY: Boolean(getGeminiApiKey()),
     GROQ_API_KEY: Boolean(getGroqApiKey()),
+    ZAI_API_KEY: Boolean(getZaiApiKey()),
     OPENROUTER_API_KEY: Boolean(getOpenRouterApiKey()),
     OPENAI_API_KEY: Boolean(getOpenAiApiKey()),
   };
@@ -1335,6 +1348,91 @@ async function tryOpenAi(
   }
 }
 
+async function tryZai(
+  userMessage: string,
+  history: AssistantChatMessage[],
+  model: string,
+  systemInstruction: string,
+  maxTokens = 1024,
+  timeoutMs = FAST_TIMEOUT_MS,
+  externalSignal?: AbortSignal
+): Promise<ProviderOutcome> {
+  const apiKeys = getZaiApiKeys();
+  if (apiKeys.length === 0) return { ok: false, reason: 'no_key' };
+
+  const messages = [
+    { role: 'system', content: systemInstruction },
+    ...history.slice(-10),
+    { role: 'user', content: userMessage },
+  ];
+
+  let lastOutcome: ProviderOutcome = { ok: false, reason: 'no_key' };
+  for (let idx = 0; idx < apiKeys.length; idx++) {
+    if (externalSignal?.aborted) {
+      return { ok: false, reason: 'cancelled' };
+    }
+    const apiKey = apiKeys[idx];
+    const cooldownKey = `zai:${model}:${idx}`;
+    if (isCoolingDown(cooldownKey)) {
+      lastOutcome = { ok: false, reason: 'cooldown' };
+      continue;
+    }
+
+    try {
+      const res = await fetchWithTimeout(
+        'https://api.z.ai/api/paas/v4/chat/completions',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiKey}`,
+          },
+          body: JSON.stringify({
+            model,
+            messages,
+            max_tokens: maxTokens,
+            temperature: 0.75,
+            top_p: 0.9,
+            thinking: { type: 'disabled' },
+          }),
+        },
+        timeoutMs,
+        externalSignal
+      );
+
+      if (res.status === 429 || res.status === 402) {
+        const retryHeader = res.headers.get('Retry-After');
+        markCooldown(cooldownKey, retryHeader);
+        lastOutcome = {
+          ok: false,
+          reason: res.status === 429 ? 'rate_limited_429' : 'http_402',
+          retryAfterSec: parseRetryAfterSec(retryHeader),
+        };
+        continue;
+      }
+      if (res.status === 404) {
+        markCooldown(cooldownKey, null, 60_000);
+      }
+      if (!res.ok) {
+        const reason = await extractProviderErrorReason(res);
+        if (/terms acceptance|requires terms/i.test(reason)) {
+          markCooldown(cooldownKey, null, 3_600_000);
+        }
+        lastOutcome = { ok: false, reason };
+        continue;
+      }
+
+      const data = await res.json();
+      const reply = extractOpenAiContent(data);
+      if (reply) return { ok: true, text: reply };
+      lastOutcome = { ok: false, reason: 'empty' };
+    } catch (err) {
+      lastOutcome = { ok: false, reason: classifyErrorReason(err) };
+    }
+  }
+  return lastOutcome;
+}
+
 async function tryOpenRouter(
   userMessage: string,
   history: AssistantChatMessage[],
@@ -1895,6 +1993,17 @@ export async function runAiAssistant(params: {
       },
     },
     {
+      envName: 'ZAI_API_KEY',
+      configured: configuredKeys.ZAI_API_KEY,
+      provider: 'zai',
+      model: process.env.ZAI_MODEL?.trim() || 'glm-4.7-flash',
+      run: async (signal) => {
+        const zaiModel = process.env.ZAI_MODEL?.trim() || 'glm-4.7-flash';
+        const out = await tryZai(effectiveMessage, history, zaiModel, systemInstruction, isDocRequest ? 1200 : 1024, PARALLEL_TIMEOUT_MS, signal);
+        return out.ok ? { ok: true, text: out.text, model: zaiModel } : out;
+      },
+    },
+    {
       envName: 'OPENAI_API_KEY',
       configured: configuredKeys.OPENAI_API_KEY,
       provider: 'openai',
@@ -1913,8 +2022,8 @@ export async function runAiAssistant(params: {
     }
   }
 
-  // Race up to 3 fastest configured providers in parallel with Promise.any()
-  const activeSpecs = candidateSpecs.filter((s) => s.configured).slice(0, 3);
+  // Race up to 4 fastest configured providers in parallel with Promise.any()
+  const activeSpecs = candidateSpecs.filter((s) => s.configured).slice(0, 4);
 
   if (activeSpecs.length === 0) {
     return {

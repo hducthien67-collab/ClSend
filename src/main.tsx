@@ -250,31 +250,37 @@ if (isOAuthPopup) {
     </StrictMode>
   );
 } else {
-  // Register PWA service worker uniformly across web and embedded web
-  registerSW({
-    immediate: true,
-    onRegisteredSW(_swUrl, registration) {
-      if (!registration) return;
-      const checkForUpdate = () => {
-        registration.update().catch(() => {});
-      };
-      // Defer initial SW update check so it never competes with first paint / LCP on mobile
-      window.setTimeout(checkForUpdate, 4000);
-      window.addEventListener('focus', checkForUpdate);
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') {
-          checkForUpdate();
-        }
-      });
-      window.setInterval(checkForUpdate, 15 * 60 * 1000);
-    },
-    onNeedRefresh() {
-      console.info('PWA content refreshed');
-    },
-    onOfflineReady() {
-      console.info('PWA ready for offline operation');
-    },
-  });
+  // Register PWA service worker only in production builds so dev Vite modules are never intercepted
+  if (import.meta.env.PROD) {
+    registerSW({
+      immediate: true,
+      onRegisteredSW(_swUrl, registration) {
+        if (!registration) return;
+        const checkForUpdate = () => {
+          registration.update().catch(() => {});
+        };
+        // Defer initial SW update check so it never competes with first paint / LCP on mobile
+        window.setTimeout(checkForUpdate, 4000);
+        window.addEventListener('focus', checkForUpdate);
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            checkForUpdate();
+          }
+        });
+        window.setInterval(checkForUpdate, 15 * 60 * 1000);
+      },
+      onNeedRefresh() {
+        console.info('PWA content refreshed');
+      },
+      onOfflineReady() {
+        console.info('PWA ready for offline operation');
+      },
+    });
+  } else if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations().then((regs) => {
+      regs.forEach((r) => { r.unregister().catch(() => {}); });
+    }).catch(() => {});
+  }
 
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
