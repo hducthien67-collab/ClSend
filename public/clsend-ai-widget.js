@@ -5,7 +5,7 @@
   var fabSlot = document.getElementById("clsend-ai-fab-slot");
   if (root && fabSlot && !document.getElementById("clsend-ai-panel")) {
     var tpl = document.createElement("template");
-    tpl.innerHTML = "<section\n        id=\"clsend-ai-panel\"\n        class=\"clsend-ai-panel\"\n        role=\"dialog\"\n        aria-modal=\"false\"\n        aria-label=\"Trợ lý AI ClSend\"\n        aria-hidden=\"true\"\n      >\n        <aside id=\"clsend-ai-sidebar\" class=\"clsend-ai-sidebar\" aria-label=\"Đoạn chat đã lưu\">\n          <div class=\"clsend-ai-sidebar-top\">\n            <button type=\"button\" id=\"clsend-ai-newchat\" class=\"clsend-ai-newchat-btn\">\n              <svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                <path d=\"M12 5v14\" />\n                <path d=\"M5 12h14\" />\n              </svg>\n              <span>Cuộc trò chuyện mới</span>\n            </button>\n            <input\n              type=\"text\"\n              id=\"clsend-ai-search\"\n              class=\"clsend-ai-sidebar-search\"\n              placeholder=\"Tìm đoạn chat...\"\n              aria-label=\"Tìm đoạn chat đã lưu\"\n            />\n          </div>\n          <div id=\"clsend-ai-session-list\" class=\"clsend-ai-session-list\"></div>\n          <div class=\"clsend-ai-sidebar-footer\">\n            <span id=\"clsend-ai-session-count\">0 đã lưu</span>\n            <button type=\"button\" id=\"clsend-ai-clearall\" class=\"clsend-ai-clearall-btn\">Xóa tất cả</button>\n          </div>\n        </aside>\n\n        <div class=\"clsend-ai-main\">\n          <div id=\"clsend-ai-sidebar-backdrop\" class=\"clsend-ai-sidebar-backdrop\"></div>\n          <div id=\"clsend-ai-save-toast\" class=\"clsend-ai-save-toast\" aria-live=\"polite\">Đã lưu đoạn chat</div>\n\n          <header class=\"clsend-ai-header\">\n            <div class=\"clsend-ai-brand\">\n              <button\n                type=\"button\"\n                id=\"clsend-ai-sidebar-toggle\"\n                class=\"clsend-ai-icon-btn\"\n                title=\"Mở/ẩn danh sách đoạn chat đã lưu\"\n                aria-label=\"Mở/ẩn danh sách đoạn chat đã lưu\"\n              >\n                <svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" />\n                  <path d=\"M9 3v18\" />\n                </svg>\n              </button>\n              <span class=\"clsend-ai-avatar\" aria-hidden=\"true\">AI</span>\n              <div class=\"clsend-ai-title-wrap\">\n                <h2 class=\"clsend-ai-title\">Trợ lý AI ClSend</h2>\n                <p id=\"clsend-ai-subtitle\" class=\"clsend-ai-subtitle\">Đa nguồn · Đa ngôn ngữ</p>\n              </div>\n            </div>\n            <div class=\"clsend-ai-header-actions\">\n              <button\n                type=\"button\"\n                id=\"clsend-ai-save-btn\"\n                class=\"clsend-ai-icon-btn\"\n                title=\"Lưu & ghim đoạn chat hiện tại\"\n                aria-label=\"Lưu đoạn chat\"\n              >\n                <svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <path d=\"m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z\" />\n                </svg>\n              </button>\n              <button\n                type=\"button\"\n                id=\"clsend-ai-reset-pos\"\n                class=\"clsend-ai-icon-btn\"\n                title=\"Đặt lại vị trí nút AI về góc mặc định\"\n                aria-label=\"Đặt lại vị trí nút AI\"\n              >\n                <svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <path d=\"M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z\" />\n                  <circle cx=\"12\" cy=\"10\" r=\"3\" />\n                </svg>\n              </button>\n              <button\n                type=\"button\"\n                id=\"clsend-ai-reset\"\n                class=\"clsend-ai-icon-btn\"\n                title=\"Cuộc trò chuyện mới\"\n                aria-label=\"Cuộc trò chuyện mới\"\n              >\n                <svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" />\n                  <path d=\"M3 3v5h5\" />\n                </svg>\n              </button>\n              <button\n                type=\"button\"\n                id=\"clsend-ai-close\"\n                class=\"clsend-ai-icon-btn\"\n                title=\"Đóng khung chat\"\n                aria-label=\"Đóng khung chat\"\n              >\n                <svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <path d=\"M18 6 6 18\" />\n                  <path d=\"m6 6 12 12\" />\n                </svg>\n              </button>\n            </div>\n          </header>\n\n          <div class=\"clsend-ai-provider-bar\">\n            <div class=\"clsend-ai-mode-group\" role=\"group\" aria-label=\"Chọn chế độ\">\n              <button\n                type=\"button\"\n                id=\"clsend-ai-mode-chat\"\n                class=\"clsend-ai-mode-btn is-active\"\n              >\n                Chat AI\n              </button>\n              <button\n                type=\"button\"\n                id=\"clsend-ai-mode-diag\"\n                class=\"clsend-ai-mode-btn\"\n              >\n                Chẩn đoán lỗi\n              </button>\n            </div>\n\n            <div class=\"clsend-ai-auth-area\">\n              <span id=\"clsend-diag-badge\" class=\"clsend-diag-status\">Ổn định</span>\n            </div>\n          </div>\n\n          <div id=\"clsend-ai-messages\" class=\"clsend-ai-messages\" role=\"log\" aria-live=\"polite\"></div>\n\n          <div id=\"clsend-ai-quickbar\" class=\"clsend-ai-quickbar\" role=\"group\" aria-label=\"Tác vụ nhanh\">\n            <button type=\"button\" class=\"clsend-ai-quick-btn\" data-ai-action=\"summarize\">Tóm tắt file</button>\n            <button type=\"button\" class=\"clsend-ai-quick-btn\" data-ai-action=\"room\">Tên phòng &amp; PIN</button>\n            <button type=\"button\" class=\"clsend-ai-quick-btn\" data-ai-action=\"pwa\">Cài App</button>\n            <button type=\"button\" class=\"clsend-ai-quick-btn\" data-ai-action=\"lan\">Lỗi LAN</button>\n          </div>\n\n          <div id=\"clsend-ai-attach-preview\" class=\"clsend-ai-attach-preview\" hidden>\n            <div class=\"clsend-ai-attach-info\">\n              <span id=\"clsend-ai-attach-icon\" class=\"clsend-ai-file-icon\" aria-hidden=\"true\"></span>\n              <div class=\"clsend-ai-attach-text\">\n                <span id=\"clsend-ai-attach-name\" class=\"clsend-ai-attach-name\"></span>\n                <span id=\"clsend-ai-attach-meta\" class=\"clsend-ai-attach-meta\"></span>\n              </div>\n            </div>\n            <button type=\"button\" id=\"clsend-ai-attach-clear\" class=\"clsend-ai-attach-clear\" title=\"Bỏ tệp đính kèm\" aria-label=\"Bỏ tệp đính kèm\">&times;</button>\n          </div>\n\n          <form id=\"clsend-ai-form\" class=\"clsend-ai-form\" autocomplete=\"off\">\n            <input\n              type=\"file\"\n              id=\"clsend-ai-file-input\"\n              hidden\n              accept=\"image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif,.pdf,.docx,.xlsx,.xls,.txt,.md,.markdown,.csv,.json,.log,.xml,.html,.htm,.js,.jsx,.ts,.tsx,.py,.css,.sql,.yml,.yaml\"\n            />\n            <button\n              type=\"button\"\n              id=\"clsend-ai-attach-btn\"\n              class=\"clsend-ai-attach-btn\"\n              title=\"Đính kèm ảnh (hoặc Ctrl+V), PDF, Word, Excel, TXT\"\n              aria-label=\"Đính kèm tệp hoặc ảnh\"\n            >\n              <svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                <path d=\"m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48\" />\n              </svg>\n            </button>\n            <input\n              type=\"text\"\n              id=\"clsend-ai-input\"\n              class=\"clsend-ai-input\"\n              maxlength=\"1000\"\n              enterkeyhint=\"send\"\n              placeholder=\"Hỏi AI, thả tệp hoặc Ctrl+V dán ảnh...\"\n              aria-label=\"Nhập câu hỏi cho trợ lý AI\"\n            />\n            <button\n              type=\"submit\"\n              id=\"clsend-ai-send\"\n              class=\"clsend-ai-send\"\n              title=\"Gửi tin nhắn\"\n              aria-label=\"Gửi tin nhắn\"\n            >\n              <svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                <path d=\"m22 2-7 20-4-9-9-4Z\" />\n                <path d=\"M22 2 11 13\" />\n              </svg>\n            </button>\n          </form>\n\n          <div id=\"clsend-diag-view\" class=\"clsend-diag-view\" hidden>\n            <div class=\"clsend-diag-scroll\">\n              <div id=\"clsend-diag-summary\" class=\"clsend-diag-summary\">\n                <p id=\"clsend-diag-summary-title\" class=\"clsend-diag-summary-title\">Sẵn sàng kiểm tra sâu hệ thống</p>\n                <p id=\"clsend-diag-summary-hint\" class=\"clsend-diag-summary-hint\">Kiểm tra kết nối API, Supabase, STUN/NAT, báo hiệu P2P, Service Worker, IndexedDB và quyền thiết bị.</p>\n              </div>\n\n              <div id=\"clsend-diag-checks\"></div>\n\n              <div>\n                <div class=\"clsend-diag-errors-head\">\n                  <p class=\"clsend-diag-section-title\" style=\"margin:0\">Nhật ký lỗi &amp; cảnh báo chậm</p>\n                  <button type=\"button\" id=\"clsend-diag-clear\" class=\"clsend-diag-clear-btn\">Xóa log</button>\n                </div>\n                <div id=\"clsend-diag-filters\" class=\"clsend-diag-filters\" role=\"group\" aria-label=\"Lọc loại lỗi\">\n                  <button type=\"button\" class=\"clsend-diag-filter-btn is-active\" data-diag-filter=\"all\">Tất cả</button>\n                  <button type=\"button\" class=\"clsend-diag-filter-btn\" data-diag-filter=\"network\">Mạng</button>\n                  <button type=\"button\" class=\"clsend-diag-filter-btn\" data-diag-filter=\"js\">JS</button>\n                  <button type=\"button\" class=\"clsend-diag-filter-btn\" data-diag-filter=\"console\">Console</button>\n                  <button type=\"button\" class=\"clsend-diag-filter-btn\" data-diag-filter=\"resource\">Tài nguyên</button>\n                  <button type=\"button\" class=\"clsend-diag-filter-btn\" data-diag-filter=\"slow\">Chậm</button>\n                </div>\n                <div id=\"clsend-diag-logs\" class=\"clsend-diag-log-box\">\n                  <p class=\"clsend-diag-empty\">Chưa ghi nhận lỗi nào.</p>\n                </div>\n              </div>\n            </div>\n\n            <div class=\"clsend-diag-actions\">\n              <button type=\"button\" id=\"clsend-diag-rescan\" class=\"clsend-diag-btn-secondary\">\n                Quét sâu lại\n              </button>\n              <button type=\"button\" id=\"clsend-diag-copy\" class=\"clsend-diag-btn-primary\">\n                Sao chép báo cáo sâu\n              </button>\n            </div>\n          </div>\n        </div>\n        <div class=\"clsend-ai-resize-handle is-n\" data-resize=\"n\" title=\"Kéo để chỉnh chiều cao (nhấn đúp để đặt lại cỡ mặc định)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-s\" data-resize=\"s\" title=\"Kéo để chỉnh chiều cao (nhấn đúp để đặt lại cỡ mặc định)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-e\" data-resize=\"e\" title=\"Kéo để chỉnh chiều rộng (nhấn đúp để đặt lại cỡ mặc định)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-w\" data-resize=\"w\" title=\"Kéo để chỉnh chiều rộng (nhấn đúp để đặt lại cỡ mặc định)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-nw\" data-resize=\"nw\" title=\"Kéo góc để đổi kích thước (nhấn đúp để đặt lại)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-ne\" data-resize=\"ne\" title=\"Kéo góc để đổi kích thước (nhấn đúp để đặt lại)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-sw\" data-resize=\"sw\" title=\"Kéo góc để đổi kích thước (nhấn đúp để đặt lại)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-se\" data-resize=\"se\" title=\"Kéo góc để đổi kích thước (nhấn đúp để đặt lại)\" aria-hidden=\"true\"></div>\n      </section>";
+    tpl.innerHTML = "<section\n        id=\"clsend-ai-panel\"\n        class=\"clsend-ai-panel\"\n        role=\"dialog\"\n        aria-modal=\"false\"\n        aria-label=\"Trợ lý AI ClSend\"\n        aria-hidden=\"true\"\n      >\n        <aside id=\"clsend-ai-sidebar\" class=\"clsend-ai-sidebar\" aria-label=\"Đoạn chat đã lưu\">\n          <div class=\"clsend-ai-sidebar-top\">\n            <button type=\"button\" id=\"clsend-ai-newchat\" class=\"clsend-ai-newchat-btn\">\n              <svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                <path d=\"M12 5v14\" />\n                <path d=\"M5 12h14\" />\n              </svg>\n              <span>Cuộc trò chuyện mới</span>\n            </button>\n            <input\n              type=\"text\"\n              id=\"clsend-ai-search\"\n              class=\"clsend-ai-sidebar-search\"\n              placeholder=\"Tìm đoạn chat...\"\n              aria-label=\"Tìm đoạn chat đã lưu\"\n            />\n          </div>\n          <div id=\"clsend-ai-session-list\" class=\"clsend-ai-session-list\"></div>\n          <div class=\"clsend-ai-sidebar-footer\">\n            <span id=\"clsend-ai-session-count\">0 đã lưu</span>\n            <button type=\"button\" id=\"clsend-ai-clearall\" class=\"clsend-ai-clearall-btn\">Xóa tất cả</button>\n          </div>\n        </aside>\n\n        <div class=\"clsend-ai-main\">\n          <div id=\"clsend-ai-sidebar-backdrop\" class=\"clsend-ai-sidebar-backdrop\"></div>\n          <div id=\"clsend-ai-save-toast\" class=\"clsend-ai-save-toast\" aria-live=\"polite\">Đã lưu đoạn chat</div>\n\n          <header class=\"clsend-ai-header\">\n            <div class=\"clsend-ai-brand\">\n              <button\n                type=\"button\"\n                id=\"clsend-ai-sidebar-toggle\"\n                class=\"clsend-ai-icon-btn\"\n                title=\"Mở/ẩn danh sách đoạn chat đã lưu\"\n                aria-label=\"Mở/ẩn danh sách đoạn chat đã lưu\"\n              >\n                <svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" />\n                  <path d=\"M9 3v18\" />\n                </svg>\n              </button>\n              <span class=\"clsend-ai-avatar\" aria-hidden=\"true\">AI</span>\n              <div class=\"clsend-ai-title-wrap\">\n                <h2 class=\"clsend-ai-title\">Trợ lý AI ClSend</h2>\n                <p id=\"clsend-ai-subtitle\" class=\"clsend-ai-subtitle\">Đa nguồn · Đa ngôn ngữ</p>\n              </div>\n            </div>\n            <div class=\"clsend-ai-header-actions\">\n              <button\n                type=\"button\"\n                id=\"clsend-ai-save-btn\"\n                class=\"clsend-ai-icon-btn\"\n                title=\"Lưu & ghim đoạn chat hiện tại\"\n                aria-label=\"Lưu đoạn chat\"\n              >\n                <svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <path d=\"m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z\" />\n                </svg>\n              </button>\n              <button\n                type=\"button\"\n                id=\"clsend-ai-reset-pos\"\n                class=\"clsend-ai-icon-btn\"\n                title=\"Đặt lại vị trí nút AI về góc mặc định\"\n                aria-label=\"Đặt lại vị trí nút AI\"\n              >\n                <svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <path d=\"M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z\" />\n                  <circle cx=\"12\" cy=\"10\" r=\"3\" />\n                </svg>\n              </button>\n              <button\n                type=\"button\"\n                id=\"clsend-ai-reset\"\n                class=\"clsend-ai-icon-btn\"\n                title=\"Cuộc trò chuyện mới\"\n                aria-label=\"Cuộc trò chuyện mới\"\n              >\n                <svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" />\n                  <path d=\"M3 3v5h5\" />\n                </svg>\n              </button>\n              <button\n                type=\"button\"\n                id=\"clsend-ai-close\"\n                class=\"clsend-ai-icon-btn\"\n                title=\"Đóng khung chat\"\n                aria-label=\"Đóng khung chat\"\n              >\n                <svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                  <path d=\"M18 6 6 18\" />\n                  <path d=\"m6 6 12 12\" />\n                </svg>\n              </button>\n            </div>\n          </header>\n\n          <div class=\"clsend-ai-provider-bar\">\n            <div class=\"clsend-ai-mode-group\" role=\"group\" aria-label=\"Chọn chế độ\">\n              <button\n                type=\"button\"\n                id=\"clsend-ai-mode-chat\"\n                class=\"clsend-ai-mode-btn is-active\"\n              >\n                Chat AI\n              </button>\n              <button\n                type=\"button\"\n                id=\"clsend-ai-mode-diag\"\n                class=\"clsend-ai-mode-btn\"\n              >\n                Chẩn đoán lỗi\n              </button>\n            </div>\n\n            <div class=\"clsend-ai-auth-area\">\n              <span id=\"clsend-diag-badge\" class=\"clsend-diag-status\">Ổn định</span>\n            </div>\n          </div>\n\n          <div id=\"clsend-ai-messages\" class=\"clsend-ai-messages\" role=\"log\" aria-live=\"polite\"></div>\n\n          <div id=\"clsend-ai-quickbar\" class=\"clsend-ai-quickbar\" role=\"group\" aria-label=\"Tác vụ nhanh\">\n            <button type=\"button\" class=\"clsend-ai-quick-btn\" data-ai-action=\"summarize\">Tóm tắt file</button>\n            <button type=\"button\" class=\"clsend-ai-quick-btn\" data-ai-action=\"room\">Tên phòng &amp; PIN</button>\n            <button type=\"button\" class=\"clsend-ai-quick-btn\" data-ai-action=\"pwa\">Cài App</button>\n            <button type=\"button\" class=\"clsend-ai-quick-btn\" data-ai-action=\"lan\">Lỗi LAN</button>\n          </div>\n\n          <div id=\"clsend-ai-attach-preview\" class=\"clsend-ai-attach-preview\" hidden>\n            <div class=\"clsend-ai-attach-info\">\n              <span id=\"clsend-ai-attach-icon\" class=\"clsend-ai-file-icon\" aria-hidden=\"true\"></span>\n              <div class=\"clsend-ai-attach-text\">\n                <span id=\"clsend-ai-attach-name\" class=\"clsend-ai-attach-name\"></span>\n                <span id=\"clsend-ai-attach-meta\" class=\"clsend-ai-attach-meta\"></span>\n              </div>\n            </div>\n            <button type=\"button\" id=\"clsend-ai-attach-clear\" class=\"clsend-ai-attach-clear\" title=\"Bỏ tệp đính kèm\" aria-label=\"Bỏ tệp đính kèm\">&times;</button>\n          </div>\n\n          <form id=\"clsend-ai-form\" class=\"clsend-ai-form\" autocomplete=\"off\">\n            <input\n              type=\"file\"\n              id=\"clsend-ai-file-input\"\n              hidden\n              accept=\"image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif,.pdf,.docx,.xlsx,.xls,.txt,.md,.markdown,.csv,.json,.log,.xml,.html,.htm,.js,.jsx,.ts,.tsx,.py,.css,.sql,.yml,.yaml\"\n            />\n            <button\n              type=\"button\"\n              id=\"clsend-ai-attach-btn\"\n              class=\"clsend-ai-attach-btn\"\n              title=\"Đính kèm ảnh (hoặc Ctrl+V), PDF, Word, Excel, TXT\"\n              aria-label=\"Đính kèm tệp hoặc ảnh\"\n            >\n              <svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                <path d=\"m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48\" />\n              </svg>\n            </button>\n            <div class=\"clsend-ai-input-wrap\">\n              <div id=\"clsend-ai-input-mirror\" class=\"clsend-ai-input-mirror\" aria-hidden=\"true\"></div>\n              <textarea\n                id=\"clsend-ai-input\"\n                class=\"clsend-ai-input\"\n                rows=\"1\"\n                maxlength=\"2000\"\n                enterkeyhint=\"send\"\n                placeholder=\"Hỏi AI, thả tệp hoặc Ctrl+V dán ảnh... (Shift/Ctrl+Enter xuống dòng)\"\n                aria-label=\"Nhập câu hỏi cho trợ lý AI\"\n              ></textarea>\n            </div>\n            <button\n              type=\"submit\"\n              id=\"clsend-ai-send\"\n              class=\"clsend-ai-send\"\n              title=\"Gửi tin nhắn\"\n              aria-label=\"Gửi tin nhắn\"\n            >\n              <svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n                <path d=\"m22 2-7 20-4-9-9-4Z\" />\n                <path d=\"M22 2 11 13\" />\n              </svg>\n            </button>\n          </form>\n\n          <div id=\"clsend-diag-view\" class=\"clsend-diag-view\" hidden>\n            <div class=\"clsend-diag-scroll\">\n              <div id=\"clsend-diag-summary\" class=\"clsend-diag-summary\">\n                <p id=\"clsend-diag-summary-title\" class=\"clsend-diag-summary-title\">Sẵn sàng kiểm tra sâu hệ thống</p>\n                <p id=\"clsend-diag-summary-hint\" class=\"clsend-diag-summary-hint\">Kiểm tra kết nối API, Supabase, STUN/NAT, báo hiệu P2P, Service Worker, IndexedDB và quyền thiết bị.</p>\n              </div>\n\n              <div id=\"clsend-diag-checks\"></div>\n\n              <div>\n                <div class=\"clsend-diag-errors-head\">\n                  <p class=\"clsend-diag-section-title\" style=\"margin:0\">Nhật ký lỗi &amp; cảnh báo chậm</p>\n                  <button type=\"button\" id=\"clsend-diag-clear\" class=\"clsend-diag-clear-btn\">Xóa log</button>\n                </div>\n                <div id=\"clsend-diag-filters\" class=\"clsend-diag-filters\" role=\"group\" aria-label=\"Lọc loại lỗi\">\n                  <button type=\"button\" class=\"clsend-diag-filter-btn is-active\" data-diag-filter=\"all\">Tất cả</button>\n                  <button type=\"button\" class=\"clsend-diag-filter-btn\" data-diag-filter=\"network\">Mạng</button>\n                  <button type=\"button\" class=\"clsend-diag-filter-btn\" data-diag-filter=\"js\">JS</button>\n                  <button type=\"button\" class=\"clsend-diag-filter-btn\" data-diag-filter=\"console\">Console</button>\n                  <button type=\"button\" class=\"clsend-diag-filter-btn\" data-diag-filter=\"resource\">Tài nguyên</button>\n                  <button type=\"button\" class=\"clsend-diag-filter-btn\" data-diag-filter=\"slow\">Chậm</button>\n                </div>\n                <div id=\"clsend-diag-logs\" class=\"clsend-diag-log-box\">\n                  <p class=\"clsend-diag-empty\">Chưa ghi nhận lỗi nào.</p>\n                </div>\n              </div>\n            </div>\n\n            <div class=\"clsend-diag-actions\">\n              <button type=\"button\" id=\"clsend-diag-rescan\" class=\"clsend-diag-btn-secondary\">\n                Quét sâu lại\n              </button>\n              <button type=\"button\" id=\"clsend-diag-copy\" class=\"clsend-diag-btn-primary\">\n                Sao chép báo cáo sâu\n              </button>\n            </div>\n          </div>\n        </div>\n        <div class=\"clsend-ai-resize-handle is-n\" data-resize=\"n\" title=\"Kéo để chỉnh chiều cao (nhấn đúp để đặt lại cỡ mặc định)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-s\" data-resize=\"s\" title=\"Kéo để chỉnh chiều cao (nhấn đúp để đặt lại cỡ mặc định)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-e\" data-resize=\"e\" title=\"Kéo để chỉnh chiều rộng (nhấn đúp để đặt lại cỡ mặc định)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-w\" data-resize=\"w\" title=\"Kéo để chỉnh chiều rộng (nhấn đúp để đặt lại cỡ mặc định)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-nw\" data-resize=\"nw\" title=\"Kéo góc để đổi kích thước (nhấn đúp để đặt lại)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-ne\" data-resize=\"ne\" title=\"Kéo góc để đổi kích thước (nhấn đúp để đặt lại)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-sw\" data-resize=\"sw\" title=\"Kéo góc để đổi kích thước (nhấn đúp để đặt lại)\" aria-hidden=\"true\"></div>\n        <div class=\"clsend-ai-resize-handle is-se\" data-resize=\"se\" title=\"Kéo góc để đổi kích thước (nhấn đúp để đặt lại)\" aria-hidden=\"true\"></div>\n      </section>";
     root.insertBefore(tpl.content, fabSlot);
   }
 })();
@@ -41,6 +41,7 @@
         var fileInputEl = document.getElementById('clsend-ai-file-input');
         var attachBtn = document.getElementById('clsend-ai-attach-btn');
         var formEl = document.getElementById('clsend-ai-form');
+        var inputMirrorEl = document.getElementById('clsend-ai-input-mirror');
         var inputEl = document.getElementById('clsend-ai-input');
         var sendBtn = document.getElementById('clsend-ai-send');
         var diagViewEl = document.getElementById('clsend-diag-view');
@@ -618,7 +619,7 @@
             quickRoom: 'Tên phòng & PIN',
             quickPwa: 'Cài App',
             quickLan: 'Lỗi LAN',
-            inputPlaceholder: 'Hỏi AI, thả tệp hoặc Ctrl+V dán ảnh...',
+            inputPlaceholder: 'Hỏi AI, thả tệp hoặc Ctrl+V... (Shift/Ctrl+Enter xuống dòng)',
             inputAria: 'Nhập câu hỏi cho trợ lý AI',
             attachTitle: 'Đính kèm ảnh (hoặc Ctrl+V), PDF, Word, Excel, TXT',
             attachAria: 'Đính kèm tệp hoặc ảnh',
@@ -722,7 +723,7 @@
             quickRoom: 'Room & PIN',
             quickPwa: 'Install App',
             quickLan: 'LAN Help',
-            inputPlaceholder: 'Ask AI, drop a file, or Ctrl+V an image...',
+            inputPlaceholder: 'Ask AI, drop a file, or Ctrl+V... (Shift/Ctrl+Enter new line)',
             inputAria: 'Type a message for the AI assistant',
             attachTitle: 'Attach an image (or Ctrl+V), PDF, Word, Excel, or TXT',
             attachAria: 'Attach document or image',
@@ -826,7 +827,7 @@
             quickRoom: '房间名 & PIN',
             quickPwa: '安装应用',
             quickLan: 'LAN 帮助',
-            inputPlaceholder: '向 AI 提问、拖放文档或 Ctrl+V 粘贴图片...',
+            inputPlaceholder: '向 AI 提问、拖放文档或 Ctrl+V... (Shift/Ctrl+Enter 换行)',
             inputAria: '输入给 AI 助手的问题',
             attachTitle: '附加图片（或 Ctrl+V）、PDF、Word、Excel、TXT',
             attachAria: '附加文档或图片',
@@ -4627,6 +4628,142 @@
           stageFileForSummary(namedFile, false);
         }
 
+        var inputLayoutRaf = 0;
+        var cachedInputMetrics = null;
+
+        function getInputBoxMetrics() {
+          if (cachedInputMetrics && cachedInputMetrics.width === inputEl.clientWidth) {
+            return cachedInputMetrics;
+          }
+          var cs = window.getComputedStyle(inputEl);
+          var fontSize = parseFloat(cs.fontSize) || 13;
+          var lineHeight = parseFloat(cs.lineHeight) || fontSize * 1.48;
+          var padTop = parseFloat(cs.paddingTop) || 9;
+          var padBottom = parseFloat(cs.paddingBottom) || 9;
+          var padRight = parseFloat(cs.paddingRight) || 13;
+          cachedInputMetrics = {
+            width: inputEl.clientWidth,
+            minH: Math.max(40, Math.ceil(lineHeight + padTop + padBottom)),
+            maxH: Math.ceil(lineHeight * 6 + padTop + padBottom),
+            padRight: padRight
+          };
+          return cachedInputMetrics;
+        }
+
+        function syncInputMirrorScroll() {
+          if (!inputMirrorEl) return;
+          inputMirrorEl.scrollTop = inputEl.scrollTop;
+          inputMirrorEl.scrollLeft = inputEl.scrollLeft;
+        }
+
+        function renderInputMirror() {
+          if (!inputMirrorEl) return;
+          var value = inputEl.value || '';
+          inputMirrorEl.textContent = '';
+          if (!value || value.indexOf('\n') === -1) {
+            syncInputMirrorScroll();
+            return;
+          }
+          var parts = value.split('\n');
+          var frag = document.createDocumentFragment();
+          for (var i = 0; i < parts.length; i++) {
+            if (parts[i]) {
+              frag.appendChild(document.createTextNode(parts[i]));
+            }
+            if (i < parts.length - 1) {
+              var marker = document.createElement('span');
+              marker.className = 'clsend-ai-nl-mark';
+              marker.textContent = '\u21B5';
+              frag.appendChild(marker);
+              frag.appendChild(document.createTextNode('\n'));
+            }
+          }
+          if (value.charAt(value.length - 1) === '\n') {
+            frag.appendChild(document.createTextNode('\u200B'));
+          }
+          inputMirrorEl.appendChild(frag);
+          syncInputMirrorScroll();
+        }
+
+        function syncAiInputLayout() {
+          if (!inputEl) return;
+          var m = getInputBoxMetrics();
+          var prevScrollTop = inputEl.scrollTop;
+          var value = inputEl.value || '';
+          if (!value) {
+            inputEl.style.height = m.minH + 'px';
+            inputEl.classList.remove('is-scrollable');
+            inputEl.scrollTop = 0;
+            if (inputMirrorEl) {
+              inputMirrorEl.style.paddingRight = m.padRight + 'px';
+            }
+            renderInputMirror();
+            return;
+          }
+          inputEl.style.height = 'auto';
+          var scrollH = inputEl.scrollHeight;
+          var nextH = Math.min(m.maxH, Math.max(m.minH, scrollH));
+          var isScrollable = scrollH > m.maxH + 1;
+          inputEl.style.height = nextH + 'px';
+          inputEl.classList.toggle('is-scrollable', isScrollable);
+          inputEl.scrollTop = isScrollable ? prevScrollTop : 0;
+          if (inputMirrorEl) {
+            var scrollbarW = Math.max(0, inputEl.offsetWidth - inputEl.clientWidth);
+            inputMirrorEl.style.paddingRight = (m.padRight + scrollbarW) + 'px';
+          }
+          renderInputMirror();
+        }
+
+        function scheduleInputLayoutSync() {
+          if (inputLayoutRaf) return;
+          if (typeof window.requestAnimationFrame === 'function') {
+            inputLayoutRaf = window.requestAnimationFrame(function () {
+              inputLayoutRaf = 0;
+              syncAiInputLayout();
+            });
+          } else {
+            syncAiInputLayout();
+          }
+        }
+
+        function insertNewlineAtCursor(el) {
+          var val = el.value || '';
+          var start = typeof el.selectionStart === 'number' ? el.selectionStart : val.length;
+          var end = typeof el.selectionEnd === 'number' ? el.selectionEnd : start;
+          var maxLen = parseInt(el.getAttribute('maxlength') || '2000', 10);
+          if (maxLen > 0 && val.length - (end - start) >= maxLen) return;
+          el.value = val.slice(0, start) + '\n' + val.slice(end);
+          var nextCaret = start + 1;
+          try {
+            el.selectionStart = nextCaret;
+            el.selectionEnd = nextCaret;
+          } catch (err) {}
+          syncAiInputLayout();
+          if (nextCaret >= el.value.length && el.classList.contains('is-scrollable')) {
+            el.scrollTop = el.scrollHeight;
+            syncInputMirrorScroll();
+          }
+        }
+
+        inputEl.addEventListener('input', scheduleInputLayoutSync);
+        inputEl.addEventListener('scroll', syncInputMirrorScroll, { passive: true });
+        inputEl.addEventListener('keydown', function (e) {
+          if (e.isComposing || e.keyCode === 229) return;
+          if (e.key !== 'Enter') return;
+          if (e.ctrlKey || e.metaKey) {
+            e.preventDefault();
+            insertNewlineAtCursor(inputEl);
+            return;
+          }
+          if (e.shiftKey) {
+            scheduleInputLayoutSync();
+            return;
+          }
+          if (e.altKey) return;
+          e.preventDefault();
+          handleSendMessage();
+        });
+
         inputEl.addEventListener('paste', handleClipboardImagePaste);
         panel.addEventListener('paste', function (e) {
           if (e.target === inputEl) return;
@@ -4651,6 +4788,7 @@
           if (!text && !filePayload) return;
 
           inputEl.value = '';
+          syncAiInputLayout();
           clearPendingAttachment();
           isSending = true;
           sendBtn.disabled = true;
@@ -4924,8 +5062,17 @@
           if (typeof ResizeObserver === 'function' && document.documentElement) {
             var vpObserver = new ResizeObserver(function () {
               reconcileFabPosition(false);
+              cachedInputMetrics = null;
+              scheduleInputLayoutSync();
             });
             vpObserver.observe(document.documentElement);
+            if (panel) {
+              var panelInputObserver = new ResizeObserver(function () {
+                cachedInputMetrics = null;
+                scheduleInputLayoutSync();
+              });
+              panelInputObserver.observe(panel);
+            }
           }
         } catch (e) {}
 

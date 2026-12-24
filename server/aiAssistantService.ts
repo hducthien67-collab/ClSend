@@ -138,9 +138,9 @@ const DOC_TIMEOUT_MS = 12_000;
 const TOTAL_DOC_BUDGET_MS = 22_000;
 const GEMMA_TIMEOUT_MS = 4_000;
 const RATE_LIMIT_COOLDOWN_MS = 15_000;
-const MAX_MESSAGE_LENGTH = 1500;
+const MAX_MESSAGE_LENGTH = 2000;
 const MAX_HISTORY_ITEMS = 16;
-const MAX_HISTORY_ITEM_LENGTH = 1500;
+const MAX_HISTORY_ITEM_LENGTH = 2000;
 const MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024; // 8 MB decoded
 const MAX_EXTRACTED_TEXT_CHARS = 28_000;
 
@@ -1025,6 +1025,7 @@ const groqModelCache = new Map<number, { models: string[]; expiresAt: number }>(
 const NON_CHAT_GROQ_MODEL_RE = /(whisper|guard|tts|playai|orpheus|embed|safeguard|distil-whisper|allam|compound)/i;
 
 const GROQ_VISION_MODEL_RE = /(qwen3\.8|qwen2\.5-vl|-vl\b|\bvl-|vision|llama-4|muse-spark|gemma-4|pixtral|llava)/i;
+const GROQ_TERMS_GATED_RE = /(muse-spark-open)/i;
 
 function rankGroqChatModel(id: string): number {
   const lower = id.toLowerCase();
@@ -1040,12 +1041,13 @@ function rankGroqChatModel(id: string): number {
 function rankGroqVisionModel(id: string): number {
   const lower = id.toLowerCase();
   if (lower === 'qwen/qwen3.8-27b') return 0;
-  if (lower === 'meta-models/muse-spark-open') return 1;
-  if (lower.includes('qwen3.8')) return 2;
-  if (lower.includes('llama-4-scout')) return 3;
-  if (lower.includes('llama-4-maverick')) return 4;
-  if (lower.includes('muse-spark')) return 5;
-  if (lower.includes('-vl') || lower.includes('vision')) return 6;
+  if (lower.includes('qwen3.8')) return 1;
+  if (lower.includes('llama-4-scout')) return 2;
+  if (lower.includes('llama-4-maverick')) return 3;
+  if (lower.includes('-vl') || lower.includes('vision')) return 4;
+  if (lower.includes('gemma-4')) return 5;
+  if (lower.includes('pixtral')) return 6;
+  if (lower.includes('muse-spark')) return 20;
   return 10;
 }
 
@@ -1160,7 +1162,7 @@ async function discoverGroqChatModels(timeoutMs = 2_500, externalSignal?: AbortS
 async function discoverGroqVisionModels(timeoutMs = 2_000, externalSignal?: AbortSignal): Promise<string[]> {
   const all = await discoverGroqChatModels(timeoutMs, externalSignal);
   const vision = all
-    .filter((id) => GROQ_VISION_MODEL_RE.test(id))
+    .filter((id) => GROQ_VISION_MODEL_RE.test(id) && !GROQ_TERMS_GATED_RE.test(id))
     .sort((a, b) => rankGroqVisionModel(a) - rankGroqVisionModel(b));
   return vision;
 }
@@ -1242,7 +1244,11 @@ async function tryGroq(
         markCooldown(cooldownKey, null, 60_000);
       }
       if (!res.ok) {
-        lastOutcome = { ok: false, reason: await extractProviderErrorReason(res) };
+        const reason = await extractProviderErrorReason(res);
+        if (/terms acceptance|requires terms/i.test(reason)) {
+          markCooldown(cooldownKey, null, 3_600_000);
+        }
+        lastOutcome = { ok: false, reason };
         continue;
       }
 
@@ -1361,6 +1367,12 @@ async function tryOpenRouter(
       ? siteUrl
       : process.env.APP_URL || 'https://clsend.vercel.app';
 
+  // OpenRouter strictly rejects requests whose `models` array contains more than 3 items
+  const cappedFallbackModels =
+    fallbackModels && fallbackModels.length > 0
+      ? Array.from(new Set(fallbackModels.filter(Boolean))).slice(0, 3)
+      : undefined;
+
   let lastOutcome: ProviderOutcome = { ok: false, reason: 'no_key' };
   for (let idx = 0; idx < apiKeys.length; idx++) {
     if (externalSignal?.aborted) {
@@ -1386,7 +1398,7 @@ async function tryOpenRouter(
           },
           body: JSON.stringify({
             model,
-            ...(fallbackModels && fallbackModels.length > 0 ? { models: fallbackModels } : {}),
+            ...(cappedFallbackModels && cappedFallbackModels.length > 0 ? { models: cappedFallbackModels } : {}),
             messages,
             max_tokens: imageOptions ? 1024 : 1536,
             temperature: 0.75,
@@ -1556,13 +1568,14 @@ export async function runAiAssistant(params: {
         configured: configuredKeysImg.GROQ_API_KEY,
         provider: 'groq',
         run: async (signal) => {
-          // Try Groq's fast multimodal vision models (auto-discovered + curated fallback)
+          // Try Groq's fast multimodal vision models, skipping terms-gated models that reject with 400
           const discCap = Math.min(1_200, visionRemainingMs());
           const discovered = discCap >= 500 ? await discoverGroqVisionModels(discCap, signal) : [];
           const candidates = Array.from(
-            new Set([...discovered, 'qwen/qwen3.8-27b', 'meta-models/muse-spark-open'])
-          ).slice(0, 3);
-          let lastErr: { ok: false; reason: string; retryAfterSec?: number } = { ok: false, reason: 'no_vision_model' };
+            new Set([...discovered, 'qwen/qwen3.8-27b'])
+          ).filter((id) => !GROQ_TERMS_GATED_RE.test(id)).slice(0, 3);
+          const attemptErrs: string[] = [];
+          let lastRetryAfter: number | undefined;
           for (let ci = 0; ci < candidates.length; ci++) {
             const left = visionRemainingMs();
             if (signal.aborted || left < 900) break;
@@ -1578,11 +1591,16 @@ export async function runAiAssistant(params: {
               imgOpts
             );
             if (out.ok) return { ok: true, text: out.text, model: modelId };
-            lastErr = { ok: false, reason: `${modelId}:${out.reason}`, retryAfterSec: out.retryAfterSec };
+            attemptErrs.push(`${modelId}:${out.reason}`);
+            if (out.retryAfterSec) lastRetryAfter = out.retryAfterSec;
             // Stop early on auth errors (bad key won't succeed on next model)
             if (out.reason.startsWith('http_401') || out.reason.startsWith('http_403')) break;
           }
-          return lastErr;
+          return {
+            ok: false,
+            reason: attemptErrs.length > 0 ? attemptErrs.join(' | ') : 'no_vision_model',
+            retryAfterSec: lastRetryAfter,
+          };
         },
       },
       {
@@ -1627,11 +1645,11 @@ export async function runAiAssistant(params: {
         configured: configuredKeysImg.OPENROUTER_API_KEY,
         provider: 'openrouter',
         run: async (signal) => {
-          // Discover live $0 vision models on OpenRouter instead of blindly hitting openrouter/free first
+          // Discover live $0 vision models on OpenRouter; keep `models` array <= 3 items (OpenRouter hard limit)
           const discCap = Math.min(1_200, visionRemainingMs());
           const liveVision = discCap >= 500 ? await discoverOpenRouterFreeVisionModels(discCap, signal) : CURATED_OPENROUTER_VISION_MODELS;
           const primaryModel = liveVision[0] || CURATED_OPENROUTER_VISION_MODELS[0];
-          const backupModels = Array.from(new Set([...liveVision.slice(0, 3), 'openrouter/free']));
+          const backupModels = Array.from(new Set([primaryModel, ...liveVision.slice(1, 2), 'openrouter/free'])).slice(0, 3);
           const firstLeft = Math.max(1_000, visionRemainingMs());
           const out = await tryOpenRouter(
             baseQuestion,
