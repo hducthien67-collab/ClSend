@@ -68,9 +68,10 @@ const DEFAULT_SYSTEM_PROMPT = `You are ClSend's sharp, warm, natural AI companio
   2. **P2P chậm hoặc không nối được ngoài LAN:** Kiểm tra tab **Chẩn đoán lỗi** xem STUN có trả về \`srflx\` và có **TURN relay** (\`relay\`) hay không (mạng 4G/công ty NAT đối xứng cần TURN).
   3. **Gọi thoại/video không nghe/thấy:** Kiểm tra quyền Camera/Micro (biểu tượng ổ khóa trên thanh địa chỉ), ngữ cảnh HTTPS, và thử tắt/bật lọc ồn AI.
   4. **Tin nhắn/phòng không cập nhật realtime:** Kiểm tra trạng thái **Supabase Realtime WebSocket**, phiên đăng nhập (JWT còn hạn), và độ lệch đồng hồ thiết bị (**clock skew** > 2 phút có thể làm lỗi JWT/TLS).
-  5. **Tải tệp/Cloud Drive lỗi hoặc chậm:** Kiểm tra phản hồi \`/api/*\` (tránh trả về HTML fallback), dung lượng bộ nhớ trình duyệt (IndexedDB/Cache), và độ trễ mạng.
-  6. **Giao diện cũ sau khi cập nhật:** Có bản Service Worker mới đang chờ — tải lại trang (hard reload hoặc xóa cache cũ).
-  7. **Cài ứng dụng (PWA / Desktop / Android):**
+  5. **Tải tệp/Cloud Drive lỗi hoặc chậm:** \`/api/telegram/download\` đã dùng cắt mảnh **Range 2 MB (HTTP 206)**; nếu chậm trên mạng 4G thì do RTT/băng thông mạng hoặc cold start. Kiểm tra phản hồi \`/api/*\` (tránh trả về HTML fallback) và bộ nhớ IndexedDB/Cache.
+  6. **Giao diện cũ sau khi cập nhật:** Có bản Service Worker mới đang chờ — tải lại trang (hard reload hoặc xóa cache cũ). **Lưu ý:** Service Worker của ClSend **KHÔNG** bao giờ cache \`/api/*\` (chỉ cache tài nguyên tĩnh và ảnh cùng origin trả HTTP 200), nên lỗi HTTP 502 từ \`/api/ai-assistant\` **không** do SW cache lỗi.
+  7. **Khi phân tích lỗi \`/api/ai-assistant\`:** Chỉ dựa vào danh sách lỗi thật mà server trả về (\`GROQ_API_KEY\`, \`GEMINI_API_KEY\`, \`OPENROUTER_API_KEY\`, \`OPENAI_API_KEY\`). Endpoint chính xác của OpenRouter là \`https://openrouter.ai/api/v1/chat/completions\` (không phải \`api.openrouter.ai\`). **Không bịa đặt** tên thiết lập không tồn tại (như "Vercel Network Allowed Outbound URL").
+  8. **Cài ứng dụng (PWA / Desktop / Android):**
      - **iOS:** Safari → Chia sẻ → **Thêm vào Màn hình chính**.
      - **Android:** Chrome → Menu **⋮** → **Cài đặt ứng dụng**.
      - **Windows / macOS:** Chrome / Edge → nút **Cài đặt** trên thanh địa chỉ hoặc tải bộ cài từ mục Tải về.
@@ -131,8 +132,8 @@ const DEFAULT_SYSTEM_PROMPT = `You are ClSend's sharp, warm, natural AI companio
 - Always write the summary in the language of the user's message (or the document's language if the user did not write a text prompt).`;
 
 const FAST_TIMEOUT_MS = 4_000;
-const TOTAL_TEXT_BUDGET_MS = 8_500;
-const VISION_TIMEOUT_MS = 8_500;
+const TOTAL_TEXT_BUDGET_MS = 7_500;
+const VISION_TIMEOUT_MS = 8_000;
 const DOC_TIMEOUT_MS = 12_000;
 const TOTAL_DOC_BUDGET_MS = 22_000;
 const GEMMA_TIMEOUT_MS = 4_000;
@@ -1542,6 +1543,8 @@ export async function runAiAssistant(params: {
     const imgOpts = { base64: attachment.base64, mimeType: attachment.mimeType };
     const configuredKeysImg = getConfiguredKeyFlags();
     const imgTimeout = VISION_TIMEOUT_MS;
+    const visionDeadline = Date.now() + imgTimeout;
+    const visionRemainingMs = () => Math.max(0, visionDeadline - Date.now());
     const visionSpecs: Array<{
       envName: string;
       configured: boolean;
@@ -1554,13 +1557,15 @@ export async function runAiAssistant(params: {
         provider: 'groq',
         run: async (signal) => {
           // Try Groq's fast multimodal vision models (auto-discovered + curated fallback)
-          const discovered = await discoverGroqVisionModels(1_800, signal);
+          const discCap = Math.min(1_200, visionRemainingMs());
+          const discovered = discCap >= 500 ? await discoverGroqVisionModels(discCap, signal) : [];
           const candidates = Array.from(
             new Set([...discovered, 'qwen/qwen3.8-27b', 'meta-models/muse-spark-open'])
           ).slice(0, 3);
           let lastErr: { ok: false; reason: string; retryAfterSec?: number } = { ok: false, reason: 'no_vision_model' };
           for (let ci = 0; ci < candidates.length; ci++) {
-            if (signal.aborted) break;
+            const left = visionRemainingMs();
+            if (signal.aborted || left < 900) break;
             const modelId = candidates[ci];
             const out = await tryGroq(
               baseQuestion,
@@ -1568,7 +1573,7 @@ export async function runAiAssistant(params: {
               modelId,
               systemInstruction,
               1024,
-              ci === 0 ? 5_500 : 4_000,
+              Math.min(ci === 0 ? 5_000 : 3_500, left),
               signal,
               imgOpts
             );
@@ -1589,25 +1594,25 @@ export async function runAiAssistant(params: {
             imageBase64: attachment.base64,
             imageMimeType: attachment.mimeType,
             imageName: attachment.name,
-            timeoutMs: 6_000,
+            timeoutMs: Math.min(5_500, Math.max(1_000, visionRemainingMs())),
             signal,
           });
           if (out.ok) return { ok: true, text: out.text, model: 'gemini-2.5-flash' };
-          if (!signal.aborted) {
+          if (!signal.aborted && visionRemainingMs() >= 1_200) {
             const lite = await tryGeminiRest(baseQuestion, history, 'gemini-2.5-flash-lite', systemInstruction, {
               imageBase64: attachment.base64,
               imageMimeType: attachment.mimeType,
               imageName: attachment.name,
-              timeoutMs: 4_500,
+              timeoutMs: Math.min(4_000, visionRemainingMs()),
               signal,
             });
             if (lite.ok) return { ok: true, text: lite.text, model: 'gemini-2.5-flash-lite' };
-            if (!signal.aborted) {
+            if (!signal.aborted && visionRemainingMs() >= 1_200) {
               const sdk = await tryGeminiModel(baseQuestion, history, 'gemini-3.5-flash-lite', systemInstruction, {
                 imageBase64: attachment.base64,
                 imageMimeType: attachment.mimeType,
                 imageName: attachment.name,
-                timeoutMs: 4_500,
+                timeoutMs: Math.min(3_500, visionRemainingMs()),
               });
               if (sdk.ok) return { ok: true, text: sdk.text, model: 'gemini-3.5-flash-lite' };
               return { ok: false, reason: sdk.reason, retryAfterSec: lite.retryAfterSec ?? out.retryAfterSec };
@@ -1623,29 +1628,31 @@ export async function runAiAssistant(params: {
         provider: 'openrouter',
         run: async (signal) => {
           // Discover live $0 vision models on OpenRouter instead of blindly hitting openrouter/free first
-          const liveVision = await discoverOpenRouterFreeVisionModels(1_800, signal);
+          const discCap = Math.min(1_200, visionRemainingMs());
+          const liveVision = discCap >= 500 ? await discoverOpenRouterFreeVisionModels(discCap, signal) : CURATED_OPENROUTER_VISION_MODELS;
           const primaryModel = liveVision[0] || CURATED_OPENROUTER_VISION_MODELS[0];
           const backupModels = Array.from(new Set([...liveVision.slice(0, 3), 'openrouter/free']));
+          const firstLeft = Math.max(1_000, visionRemainingMs());
           const out = await tryOpenRouter(
             baseQuestion,
             history,
             siteUrl,
             systemInstruction,
             primaryModel,
-            5_000,
+            Math.min(4_500, firstLeft),
             backupModels,
             signal,
             imgOpts
           );
           if (out.ok) return { ok: true, text: out.text, model: primaryModel };
-          if (!signal.aborted && !out.reason.startsWith('http_401') && !out.reason.startsWith('http_403')) {
+          if (!signal.aborted && !out.reason.startsWith('http_401') && !out.reason.startsWith('http_403') && visionRemainingMs() >= 1_200) {
             const routerOut = await tryOpenRouter(
               baseQuestion,
               history,
               siteUrl,
               systemInstruction,
               'openrouter/free',
-              4_000,
+              Math.min(3_500, visionRemainingMs()),
               undefined,
               signal,
               imgOpts
@@ -1665,7 +1672,7 @@ export async function runAiAssistant(params: {
         configured: configuredKeysImg.OPENAI_API_KEY,
         provider: 'openai',
         run: async (signal) => {
-          const out = await tryOpenAi(baseQuestion, history, 'gpt-4o-mini', systemInstruction, 1024, imgTimeout, signal, imgOpts);
+          const out = await tryOpenAi(baseQuestion, history, 'gpt-4o-mini', systemInstruction, 1024, Math.max(1_000, visionRemainingMs()), signal, imgOpts);
           return out.ok ? { ok: true, text: out.text, model: 'gpt-4o-mini' } : out;
         },
       },
@@ -1686,6 +1693,9 @@ export async function runAiAssistant(params: {
     }
 
     const visionController = new AbortController();
+    const visionHardTimer = setTimeout(() => {
+      try { visionController.abort(new Error('timeout')); } catch { visionController.abort(); }
+    }, imgTimeout);
     const visionFailures = new Map<string, string>();
     const visionPromises = activeVision.map(async (spec) => {
       const out = await spec.run(visionController.signal);
@@ -1724,6 +1734,8 @@ export async function runAiAssistant(params: {
           configuredKeys: configuredKeysImg,
         },
       };
+    } finally {
+      clearTimeout(visionHardTimer);
     }
   }
 
@@ -1899,6 +1911,10 @@ export async function runAiAssistant(params: {
   }
 
   const raceController = new AbortController();
+  const raceBudgetMs = isDocRequest ? Math.min(DOC_TIMEOUT_MS, 10_500) : TOTAL_TEXT_BUDGET_MS;
+  const raceHardTimer = setTimeout(() => {
+    try { raceController.abort(new Error('timeout')); } catch { raceController.abort(); }
+  }, raceBudgetMs);
   const failuresByEnv = new Map<string, string>();
   let minRetryAfterSec: number | undefined;
 
@@ -1956,6 +1972,8 @@ export async function runAiAssistant(params: {
         ...(keyDiagnostics.length > 0 ? { keyDiagnostics } : {}),
       },
     };
+  } finally {
+    clearTimeout(raceHardTimer);
   }
 }
 

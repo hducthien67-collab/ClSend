@@ -15,6 +15,15 @@
   ],
   "headers": [
     {
+      "source": "/api/ai-assistant",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store, no-cache, must-revalidate, proxy-revalidate"
+        }
+      ]
+    },
+    {
       "source": "/updates/latest.json",
       "headers": [
         {
