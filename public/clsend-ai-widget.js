@@ -4255,7 +4255,7 @@
               var w = img.naturalWidth || img.width || 0;
               var h = img.naturalHeight || img.height || 0;
               var thumbUrl = makeSmallThumbFromImg(img);
-              var needsCompress = !isGif && (w > 1600 || h > 1600 || (file.size || 0) > 950 * 1024);
+              var needsCompress = !isGif && (w > 1280 || h > 1280 || (file.size || 0) > 400 * 1024);
               if (!needsCompress) {
                 var cIdx = dataUrl.indexOf(',');
                 done({
@@ -4267,7 +4267,7 @@
                 });
                 return;
               }
-              var maxDim = 1600;
+              var maxDim = 1280;
               var ratio = Math.min(1, maxDim / Math.max(w, h));
               var nw = Math.max(1, Math.round(w * ratio));
               var nh = Math.max(1, Math.round(h * ratio));
@@ -4279,7 +4279,7 @@
               ctx.fillStyle = '#ffffff';
               ctx.fillRect(0, 0, nw, nh);
               ctx.drawImage(img, 0, 0, nw, nh);
-              var compressedUrl = canvas.toDataURL('image/jpeg', 0.85);
+              var compressedUrl = canvas.toDataURL('image/jpeg', 0.8);
               var ccIdx = compressedUrl.indexOf(',');
               var b64 = ccIdx >= 0 ? compressedUrl.slice(ccIdx + 1) : compressedUrl;
               done({

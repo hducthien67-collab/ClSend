@@ -132,6 +132,7 @@ const DEFAULT_SYSTEM_PROMPT = `You are ClSend's sharp, warm, natural AI companio
 
 const FAST_TIMEOUT_MS = 4_000;
 const TOTAL_TEXT_BUDGET_MS = 8_500;
+const VISION_TIMEOUT_MS = 8_500;
 const DOC_TIMEOUT_MS = 12_000;
 const TOTAL_DOC_BUDGET_MS = 22_000;
 const GEMMA_TIMEOUT_MS = 4_000;
@@ -1022,6 +1023,8 @@ const groqModelCache = new Map<number, { models: string[]; expiresAt: number }>(
 
 const NON_CHAT_GROQ_MODEL_RE = /(whisper|guard|tts|playai|orpheus|embed|safeguard|distil-whisper|allam|compound)/i;
 
+const GROQ_VISION_MODEL_RE = /(qwen3\.8|qwen2\.5-vl|-vl\b|\bvl-|vision|llama-4|muse-spark|gemma-4|pixtral|llava)/i;
+
 function rankGroqChatModel(id: string): number {
   const lower = id.toLowerCase();
   if (lower === 'openai/gpt-oss-120b') return 0;
@@ -1031,6 +1034,91 @@ function rankGroqChatModel(id: string): number {
   if (lower.includes('llama') && !lower.includes('guard')) return 4;
   if (lower.includes('gemma')) return 5;
   return 10;
+}
+
+function rankGroqVisionModel(id: string): number {
+  const lower = id.toLowerCase();
+  if (lower === 'qwen/qwen3.8-27b') return 0;
+  if (lower === 'meta-models/muse-spark-open') return 1;
+  if (lower.includes('qwen3.8')) return 2;
+  if (lower.includes('llama-4-scout')) return 3;
+  if (lower.includes('llama-4-maverick')) return 4;
+  if (lower.includes('muse-spark')) return 5;
+  if (lower.includes('-vl') || lower.includes('vision')) return 6;
+  return 10;
+}
+
+const openRouterVisionCache: { models: string[]; expiresAt: number } = {
+  models: [],
+  expiresAt: 0,
+};
+
+const CURATED_OPENROUTER_VISION_MODELS = [
+  'google/gemma-4-31b-it:free',
+  'nvidia/nemotron-3.5-super-vl:free',
+  'google/gemma-4-26b-a4b-it:free',
+  'meta/muse-ember-1.1:free',
+];
+
+function rankOpenRouterVisionModel(id: string): number {
+  const idx = CURATED_OPENROUTER_VISION_MODELS.indexOf(id);
+  if (idx >= 0) return idx;
+  const lower = id.toLowerCase();
+  if (lower.includes('gemma-4')) return 5;
+  if (lower.includes('gemini')) return 6;
+  if (lower.includes('qwen') && lower.includes('vl')) return 7;
+  if (lower.includes('nemotron') && lower.includes('vl')) return 8;
+  if (lower.includes('llama-4')) return 9;
+  if (lower.includes('muse')) return 10;
+  return 20;
+}
+
+async function discoverOpenRouterFreeVisionModels(timeoutMs = 2_000, externalSignal?: AbortSignal): Promise<string[]> {
+  const now = Date.now();
+  if (openRouterVisionCache.models.length > 0 && now < openRouterVisionCache.expiresAt) {
+    return openRouterVisionCache.models;
+  }
+  try {
+    const res = await fetchWithTimeout(
+      'https://openrouter.ai/api/v1/models',
+      { method: 'GET' },
+      Math.min(timeoutMs, 2_000),
+      externalSignal
+    );
+    if (!res.ok) return CURATED_OPENROUTER_VISION_MODELS;
+    const data = (await res.json()) as {
+      data?: Array<{
+        id?: unknown;
+        pricing?: { prompt?: unknown; completion?: unknown };
+        architecture?: { input_modalities?: unknown; modality?: unknown };
+      }>;
+    };
+    const found = (data.data || [])
+      .filter((m) => {
+        const id = typeof m?.id === 'string' ? m.id.trim() : '';
+        if (!id) return false;
+        const isFree =
+          id.endsWith(':free') ||
+          (String(m?.pricing?.prompt ?? '') === '0' && String(m?.pricing?.completion ?? '') === '0');
+        if (!isFree) return false;
+        const mods = Array.isArray(m?.architecture?.input_modalities)
+          ? m.architecture.input_modalities.map((x) => String(x).toLowerCase())
+          : [];
+        const modStr = String(m?.architecture?.modality || '').toLowerCase();
+        return mods.includes('image') || modStr.includes('image');
+      })
+      .map((m) => String(m.id).trim())
+      .sort((a, b) => rankOpenRouterVisionModel(a) - rankOpenRouterVisionModel(b))
+      .slice(0, 6);
+    if (found.length > 0) {
+      openRouterVisionCache.models = found;
+      openRouterVisionCache.expiresAt = now + 600_000;
+      return found;
+    }
+  } catch {
+    // Fall back to curated direct list
+  }
+  return CURATED_OPENROUTER_VISION_MODELS;
 }
 
 async function discoverGroqChatModels(timeoutMs = 2_500, externalSignal?: AbortSignal): Promise<string[]> {
@@ -1068,6 +1156,14 @@ async function discoverGroqChatModels(timeoutMs = 2_500, externalSignal?: AbortS
   return [];
 }
 
+async function discoverGroqVisionModels(timeoutMs = 2_000, externalSignal?: AbortSignal): Promise<string[]> {
+  const all = await discoverGroqChatModels(timeoutMs, externalSignal);
+  const vision = all
+    .filter((id) => GROQ_VISION_MODEL_RE.test(id))
+    .sort((a, b) => rankGroqVisionModel(a) - rankGroqVisionModel(b));
+  return vision;
+}
+
 async function tryGroq(
   userMessage: string,
   history: AssistantChatMessage[],
@@ -1075,15 +1171,23 @@ async function tryGroq(
   systemInstruction: string,
   maxTokens = 1024,
   timeoutMs = FAST_TIMEOUT_MS,
-  externalSignal?: AbortSignal
+  externalSignal?: AbortSignal,
+  imageOptions?: { base64: string; mimeType: string }
 ): Promise<ProviderOutcome> {
   const apiKeys = getGroqApiKeys();
   if (apiKeys.length === 0) return { ok: false, reason: 'no_key' };
 
+  const userContent = imageOptions
+    ? [
+        { type: 'text', text: userMessage },
+        { type: 'image_url', image_url: { url: `data:${imageOptions.mimeType};base64,${imageOptions.base64}` } },
+      ]
+    : userMessage;
+
   const messages = [
     { role: 'system', content: systemInstruction },
     ...history.slice(-10),
-    { role: 'user', content: userMessage },
+    { role: 'user', content: userContent },
   ];
 
   const isGptOss = model.startsWith('openai/gpt-oss-');
@@ -1283,12 +1387,12 @@ async function tryOpenRouter(
             model,
             ...(fallbackModels && fallbackModels.length > 0 ? { models: fallbackModels } : {}),
             messages,
-            max_tokens: 1536,
+            max_tokens: imageOptions ? 1024 : 1536,
             temperature: 0.75,
             top_p: 0.9,
             provider: {
-              sort: 'latency',
               allow_fallbacks: true,
+              ...(imageOptions ? {} : { sort: 'latency' }),
             },
           }),
         },
@@ -1433,17 +1537,49 @@ export async function runAiAssistant(params: {
     };
   }
 
-  // If an image is attached (paste Ctrl+V or uploaded), race vision-capable providers in parallel
+  // If an image is attached (paste Ctrl+V or uploaded), race ALL vision-capable providers in parallel
   if (attachment?.kind === 'image' && attachment.base64) {
     const imgOpts = { base64: attachment.base64, mimeType: attachment.mimeType };
     const configuredKeysImg = getConfiguredKeyFlags();
-    const imgTimeout = DOC_TIMEOUT_MS;
+    const imgTimeout = VISION_TIMEOUT_MS;
     const visionSpecs: Array<{
       envName: string;
       configured: boolean;
       provider: AssistantProviderId;
       run: (signal: AbortSignal) => Promise<{ ok: true; text: string; model: string } | { ok: false; reason: string; retryAfterSec?: number }>;
     }> = [
+      {
+        envName: 'GROQ_API_KEY',
+        configured: configuredKeysImg.GROQ_API_KEY,
+        provider: 'groq',
+        run: async (signal) => {
+          // Try Groq's fast multimodal vision models (auto-discovered + curated fallback)
+          const discovered = await discoverGroqVisionModels(1_800, signal);
+          const candidates = Array.from(
+            new Set([...discovered, 'qwen/qwen3.8-27b', 'meta-models/muse-spark-open'])
+          ).slice(0, 3);
+          let lastErr: { ok: false; reason: string; retryAfterSec?: number } = { ok: false, reason: 'no_vision_model' };
+          for (let ci = 0; ci < candidates.length; ci++) {
+            if (signal.aborted) break;
+            const modelId = candidates[ci];
+            const out = await tryGroq(
+              baseQuestion,
+              history,
+              modelId,
+              systemInstruction,
+              1024,
+              ci === 0 ? 5_500 : 4_000,
+              signal,
+              imgOpts
+            );
+            if (out.ok) return { ok: true, text: out.text, model: modelId };
+            lastErr = { ok: false, reason: `${modelId}:${out.reason}`, retryAfterSec: out.retryAfterSec };
+            // Stop early on auth errors (bad key won't succeed on next model)
+            if (out.reason.startsWith('http_401') || out.reason.startsWith('http_403')) break;
+          }
+          return lastErr;
+        },
+      },
       {
         envName: 'GEMINI_API_KEY',
         configured: configuredKeysImg.GEMINI_API_KEY,
@@ -1453,7 +1589,7 @@ export async function runAiAssistant(params: {
             imageBase64: attachment.base64,
             imageMimeType: attachment.mimeType,
             imageName: attachment.name,
-            timeoutMs: imgTimeout,
+            timeoutMs: 6_000,
             signal,
           });
           if (out.ok) return { ok: true, text: out.text, model: 'gemini-2.5-flash' };
@@ -1462,7 +1598,7 @@ export async function runAiAssistant(params: {
               imageBase64: attachment.base64,
               imageMimeType: attachment.mimeType,
               imageName: attachment.name,
-              timeoutMs: imgTimeout,
+              timeoutMs: 4_500,
               signal,
             });
             if (lite.ok) return { ok: true, text: lite.text, model: 'gemini-2.5-flash-lite' };
@@ -1471,7 +1607,7 @@ export async function runAiAssistant(params: {
                 imageBase64: attachment.base64,
                 imageMimeType: attachment.mimeType,
                 imageName: attachment.name,
-                timeoutMs: imgTimeout,
+                timeoutMs: 4_500,
               });
               if (sdk.ok) return { ok: true, text: sdk.text, model: 'gemini-3.5-flash-lite' };
               return { ok: false, reason: sdk.reason, retryAfterSec: lite.retryAfterSec ?? out.retryAfterSec };
@@ -1486,18 +1622,42 @@ export async function runAiAssistant(params: {
         configured: configuredKeysImg.OPENROUTER_API_KEY,
         provider: 'openrouter',
         run: async (signal) => {
+          // Discover live $0 vision models on OpenRouter instead of blindly hitting openrouter/free first
+          const liveVision = await discoverOpenRouterFreeVisionModels(1_800, signal);
+          const primaryModel = liveVision[0] || CURATED_OPENROUTER_VISION_MODELS[0];
+          const backupModels = Array.from(new Set([...liveVision.slice(0, 3), 'openrouter/free']));
           const out = await tryOpenRouter(
             baseQuestion,
             history,
             siteUrl,
             systemInstruction,
-            'openrouter/free',
-            imgTimeout,
-            ['google/gemma-4-31b-it:free', 'nvidia/nemotron-3.5-super-vl:free', 'openrouter/free'],
+            primaryModel,
+            5_000,
+            backupModels,
             signal,
             imgOpts
           );
-          return out.ok ? { ok: true, text: out.text, model: 'openrouter/free' } : out;
+          if (out.ok) return { ok: true, text: out.text, model: primaryModel };
+          if (!signal.aborted && !out.reason.startsWith('http_401') && !out.reason.startsWith('http_403')) {
+            const routerOut = await tryOpenRouter(
+              baseQuestion,
+              history,
+              siteUrl,
+              systemInstruction,
+              'openrouter/free',
+              4_000,
+              undefined,
+              signal,
+              imgOpts
+            );
+            if (routerOut.ok) return { ok: true, text: routerOut.text, model: 'openrouter/free' };
+            return {
+              ok: false,
+              reason: `${primaryModel}:${out.reason} | openrouter/free:${routerOut.reason}`,
+              retryAfterSec: routerOut.retryAfterSec ?? out.retryAfterSec,
+            };
+          }
+          return { ok: false, reason: `${primaryModel}:${out.reason}`, retryAfterSec: out.retryAfterSec };
         },
       },
       {
@@ -1519,7 +1679,7 @@ export async function runAiAssistant(params: {
         body: {
           success: false,
           errors: missingImg,
-          error: 'Chưa cấu hình API Key AI hỗ trợ đọc ảnh (cần `GEMINI_API_KEY`, `OPENROUTER_API_KEY` hoặc `OPENAI_API_KEY`).',
+          error: 'Chưa cấu hình API Key AI hỗ trợ đọc ảnh (cần `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` hoặc `OPENAI_API_KEY`).',
           configuredKeys: configuredKeysImg,
         },
       };
