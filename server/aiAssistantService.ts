@@ -133,7 +133,7 @@ const DEFAULT_SYSTEM_PROMPT = `You are ClSend's sharp, warm, natural AI companio
 
 const FAST_TIMEOUT_MS = 4_000;
 const TOTAL_TEXT_BUDGET_MS = 7_500;
-const VISION_TIMEOUT_MS = 8_000;
+const VISION_TIMEOUT_MS = 10_500;
 const DOC_TIMEOUT_MS = 12_000;
 const TOTAL_DOC_BUDGET_MS = 22_000;
 const GEMMA_TIMEOUT_MS = 4_000;
@@ -1355,16 +1355,26 @@ async function tryZai(
   systemInstruction: string,
   maxTokens = 1024,
   timeoutMs = FAST_TIMEOUT_MS,
-  externalSignal?: AbortSignal
+  externalSignal?: AbortSignal,
+  imageOptions?: { base64: string; mimeType: string }
 ): Promise<ProviderOutcome> {
   const apiKeys = getZaiApiKeys();
   if (apiKeys.length === 0) return { ok: false, reason: 'no_key' };
 
+  const userContent = imageOptions
+    ? [
+        { type: 'text', text: userMessage },
+        { type: 'image_url', image_url: { url: `data:${imageOptions.mimeType};base64,${imageOptions.base64}` } },
+      ]
+    : userMessage;
+
   const messages = [
     { role: 'system', content: systemInstruction },
     ...history.slice(-10),
-    { role: 'user', content: userMessage },
+    { role: 'user', content: userContent },
   ];
+
+  const isThinkingControlSupported = /^glm-4\.7/i.test(model);
 
   let lastOutcome: ProviderOutcome = { ok: false, reason: 'no_key' };
   for (let idx = 0; idx < apiKeys.length; idx++) {
@@ -1393,7 +1403,7 @@ async function tryZai(
             max_tokens: maxTokens,
             temperature: 0.75,
             top_p: 0.9,
-            thinking: { type: 'disabled' },
+            ...(isThinkingControlSupported ? { thinking: { type: 'disabled' } } : {}),
           }),
         },
         timeoutMs,
@@ -1650,6 +1660,46 @@ export async function runAiAssistant(params: {
 
   // If an image is attached (paste Ctrl+V or uploaded), race ALL vision-capable providers in parallel
   if (attachment?.kind === 'image' && attachment.base64) {
+    const COMPACT_VISION_PROMPT =
+      'You are ClSend AI assistant. Reply strictly in the exact language of the user\'s latest message. ' +
+      'Carefully read the attached image (logs, errors, UI, math, text) and answer clearly, accurately, and concisely in clean Markdown (use LaTeX $...$ / $$...$$ for math). ' +
+      'Do not emit raw HTML tags.';
+    const ULTRA_COMPACT_VISION_PROMPT =
+      'Reply clearly and concisely in the user\'s latest language. Analyze the image accurately using Markdown.';
+    const visionHistory: AssistantChatMessage[] = history.slice(-2).map((h) => ({
+      role: h.role,
+      content: String(h.content || '').slice(0, 280),
+    }));
+
+    const shrinkImageForVision = async (
+      srcBase64: string,
+      srcMime: string,
+      maxDim: number,
+      quality: number,
+      minBytesToShrink = 120_000
+    ): Promise<{ base64: string; mimeType: string }> => {
+      try {
+        const buf = Buffer.from(srcBase64, 'base64');
+        if (buf.length < minBytesToShrink && srcMime === 'image/jpeg') {
+          return { base64: srcBase64, mimeType: srcMime };
+        }
+        const sharpMod = await import('sharp');
+        const sharpFn = (sharpMod as any).default || sharpMod;
+        if (typeof sharpFn !== 'function') return { base64: srcBase64, mimeType: srcMime };
+        const out = await sharpFn(buf)
+          .rotate()
+          .resize({ width: maxDim, height: maxDim, fit: 'inside', withoutEnlargement: true })
+          .jpeg({ quality, mozjpeg: true })
+          .toBuffer();
+        if (out && out.length > 0 && out.length < buf.length) {
+          return { base64: out.toString('base64'), mimeType: 'image/jpeg' };
+        }
+      } catch {
+        // Fallback gracefully if sharp is unavailable in serverless runtime
+      }
+      return { base64: srcBase64, mimeType: srcMime };
+    };
+
     const imgOpts = { base64: attachment.base64, mimeType: attachment.mimeType };
     const configuredKeysImg = getConfiguredKeyFlags();
     const imgTimeout = VISION_TIMEOUT_MS;
@@ -1666,8 +1716,9 @@ export async function runAiAssistant(params: {
         configured: configuredKeysImg.GROQ_API_KEY,
         provider: 'groq',
         run: async (signal) => {
-          // Try Groq's fast multimodal vision models, skipping terms-gated models that reject with 400
-          const discCap = Math.min(1_200, visionRemainingMs());
+          // Shrink payload + use compact prompt/history to stay under Groq's free-tier 413 TPM limit
+          const compactImg = await shrinkImageForVision(attachment.base64!, attachment.mimeType, 1024, 74, 130_000);
+          const discCap = Math.min(1_000, visionRemainingMs());
           const discovered = discCap >= 500 ? await discoverGroqVisionModels(discCap, signal) : [];
           const candidates = Array.from(
             new Set([...discovered, 'qwen/qwen3.8-27b'])
@@ -1680,15 +1731,33 @@ export async function runAiAssistant(params: {
             const modelId = candidates[ci];
             const out = await tryGroq(
               baseQuestion,
-              history,
+              visionHistory,
               modelId,
-              systemInstruction,
-              1024,
+              COMPACT_VISION_PROMPT,
+              768,
               Math.min(ci === 0 ? 5_000 : 3_500, left),
               signal,
-              imgOpts
+              compactImg
             );
             if (out.ok) return { ok: true, text: out.text, model: modelId };
+            // If Groq still reports 413 (request too large), retry once with a smaller image and zero history
+            if (out.reason.startsWith('http_413') && !signal.aborted && visionRemainingMs() >= 1_200) {
+              const tinyImg = await shrinkImageForVision(compactImg.base64, compactImg.mimeType, 768, 66, 10_000);
+              const retryOut = await tryGroq(
+                baseQuestion.slice(0, 600),
+                [],
+                modelId,
+                ULTRA_COMPACT_VISION_PROMPT,
+                512,
+                Math.min(4_000, visionRemainingMs()),
+                signal,
+                tinyImg
+              );
+              if (retryOut.ok) return { ok: true, text: retryOut.text, model: modelId };
+              attemptErrs.push(`${modelId}:${retryOut.reason}`);
+              if (retryOut.retryAfterSec) lastRetryAfter = retryOut.retryAfterSec;
+              continue;
+            }
             attemptErrs.push(`${modelId}:${out.reason}`);
             if (out.retryAfterSec) lastRetryAfter = out.retryAfterSec;
             // Stop early on auth errors (bad key won't succeed on next model)
@@ -1702,6 +1771,36 @@ export async function runAiAssistant(params: {
         },
       },
       {
+        envName: 'ZAI_API_KEY',
+        configured: configuredKeysImg.ZAI_API_KEY,
+        provider: 'zai',
+        run: async (signal) => {
+          const zaiVisionModels = ['glm-4.6v-flash', 'glm-4v-flash'];
+          const zaiImg = await shrinkImageForVision(attachment.base64!, attachment.mimeType, 1120, 76, 180_000);
+          const errs: string[] = [];
+          let lastRetryAfter: number | undefined;
+          for (const modelId of zaiVisionModels) {
+            const left = visionRemainingMs();
+            if (signal.aborted || left < 1_000) break;
+            const out = await tryZai(
+              baseQuestion,
+              visionHistory,
+              modelId,
+              COMPACT_VISION_PROMPT,
+              900,
+              Math.min(6_500, left),
+              signal,
+              zaiImg
+            );
+            if (out.ok) return { ok: true, text: out.text, model: modelId };
+            errs.push(`${modelId}:${out.reason}`);
+            if (out.retryAfterSec) lastRetryAfter = out.retryAfterSec;
+            if (out.reason.startsWith('http_401') || out.reason.startsWith('http_403')) break;
+          }
+          return { ok: false, reason: errs.join(' | ') || 'no_vision_model', retryAfterSec: lastRetryAfter };
+        },
+      },
+      {
         envName: 'GEMINI_API_KEY',
         configured: configuredKeysImg.GEMINI_API_KEY,
         provider: 'gemini',
@@ -1710,7 +1809,7 @@ export async function runAiAssistant(params: {
             imageBase64: attachment.base64,
             imageMimeType: attachment.mimeType,
             imageName: attachment.name,
-            timeoutMs: Math.min(5_500, Math.max(1_000, visionRemainingMs())),
+            timeoutMs: Math.min(6_000, Math.max(1_000, visionRemainingMs())),
             signal,
           });
           if (out.ok) return { ok: true, text: out.text, model: 'gemini-2.5-flash' };
@@ -1719,7 +1818,7 @@ export async function runAiAssistant(params: {
               imageBase64: attachment.base64,
               imageMimeType: attachment.mimeType,
               imageName: attachment.name,
-              timeoutMs: Math.min(4_000, visionRemainingMs()),
+              timeoutMs: Math.min(4_500, visionRemainingMs()),
               signal,
             });
             if (lite.ok) return { ok: true, text: lite.text, model: 'gemini-2.5-flash-lite' };
@@ -1728,7 +1827,7 @@ export async function runAiAssistant(params: {
                 imageBase64: attachment.base64,
                 imageMimeType: attachment.mimeType,
                 imageName: attachment.name,
-                timeoutMs: Math.min(3_500, visionRemainingMs()),
+                timeoutMs: Math.min(4_000, visionRemainingMs()),
               });
               if (sdk.ok) return { ok: true, text: sdk.text, model: 'gemini-3.5-flash-lite' };
               return { ok: false, reason: sdk.reason, retryAfterSec: lite.retryAfterSec ?? out.retryAfterSec };
@@ -1744,18 +1843,18 @@ export async function runAiAssistant(params: {
         provider: 'openrouter',
         run: async (signal) => {
           // Discover live $0 vision models on OpenRouter; keep `models` array <= 3 items (OpenRouter hard limit)
-          const discCap = Math.min(1_200, visionRemainingMs());
-          const liveVision = discCap >= 500 ? await discoverOpenRouterFreeVisionModels(discCap, signal) : CURATED_OPENROUTER_VISION_MODELS;
+          const discCap = Math.min(1_000, visionRemainingMs());
+          const liveVision = discCap >= 600 ? await discoverOpenRouterFreeVisionModels(discCap, signal) : CURATED_OPENROUTER_VISION_MODELS;
           const primaryModel = liveVision[0] || CURATED_OPENROUTER_VISION_MODELS[0];
           const backupModels = Array.from(new Set([primaryModel, ...liveVision.slice(1, 2), 'openrouter/free'])).slice(0, 3);
           const firstLeft = Math.max(1_000, visionRemainingMs());
           const out = await tryOpenRouter(
             baseQuestion,
-            history,
+            visionHistory,
             siteUrl,
-            systemInstruction,
+            COMPACT_VISION_PROMPT,
             primaryModel,
-            Math.min(4_500, firstLeft),
+            Math.min(5_000, firstLeft),
             backupModels,
             signal,
             imgOpts
@@ -1764,11 +1863,11 @@ export async function runAiAssistant(params: {
           if (!signal.aborted && !out.reason.startsWith('http_401') && !out.reason.startsWith('http_403') && visionRemainingMs() >= 1_200) {
             const routerOut = await tryOpenRouter(
               baseQuestion,
-              history,
+              visionHistory,
               siteUrl,
-              systemInstruction,
+              COMPACT_VISION_PROMPT,
               'openrouter/free',
-              Math.min(3_500, visionRemainingMs()),
+              Math.min(5_000, visionRemainingMs()),
               undefined,
               signal,
               imgOpts
@@ -1802,7 +1901,7 @@ export async function runAiAssistant(params: {
         body: {
           success: false,
           errors: missingImg,
-          error: 'Chưa cấu hình API Key AI hỗ trợ đọc ảnh (cần `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` hoặc `OPENAI_API_KEY`).',
+          error: 'Chưa cấu hình API Key AI hỗ trợ đọc ảnh (cần `GROQ_API_KEY`, `ZAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` hoặc `OPENAI_API_KEY`).',
           configuredKeys: configuredKeysImg,
         },
       };
